@@ -1,0 +1,18 @@
+name = "ai-life-agent-backend"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash-lite"
+GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
+TIMEZONE = "Asia/Shanghai"
+
+# 东八区每周日 23:55（UTC 周日 15:55）自动触发：基于本周人工修改的反面示例自优化 AI 提示词
+[triggers]
+crons = ["55 15 * * SUN"]
+
+# 请在 Cloudflare 控制台或执行 `wrangler d1 create ai-life-db` 后将 database_id 替换为你的真实 ID
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-life-db"
+database_id = "016b6243-4305-46b6-bd1e-8e5cd5423ad8"

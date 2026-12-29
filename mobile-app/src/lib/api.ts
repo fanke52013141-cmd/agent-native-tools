@@ -1,0 +1,493 @@
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+export interface ClientTimePayload {
+  iso: string;
+  date: string;
+  time: string;
+  weekday: string;
+  timezone: string;
+}
+
+export function buildClientTime(): ClientTimePayload {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';
+  return {
+    iso: now.toISOString(),
+    date: `${y}-${m}-${d}`,
+    time: `${hh}:${mm}`,
+    weekday: WEEKDAYS[now.getDay()],
+    timezone: tz,
+  };
+}
+
+export interface AgentCard {
+  type: 'bill' | 'note' | 'reminder' | 'todo' | 'task_card' | 'checkin' | 'stats' | 'export' | 'category' | 'learning' | 'confirm';
+  title: string;
+  subtitle?: string;
+  statusTag?: string;
+  badgeColor?: 'emerald' | 'amber' | 'rose' | 'indigo' | 'slate';
+  data: Record<string, unknown>;
+}
+
+export interface ChatMessageItem {
+  id: number;
+  sessionDate: string;
+  role: 'user' | 'assistant';
+  content: string;
+  cards: AgentCard[];
+  createdAt: string;
+  failed?: boolean;
+  retryPrompt?: string;
+}
+
+export interface DueReminder {
+  id: number;
+  target_date: string;
+  remind_at: string | null;
+  content: string;
+  reminder_status: string;
+}
+
+export interface CategoryMeta {
+  flow_type: 'expense' | 'income';
+  major_name: string;
+  minor_name: string;
+}
+
+export interface TimeQuery {
+  period: string;
+  start?: string;
+  end?: string;
+}
+
+export interface ApiClientOptions {
+  onUnauthorized?: () => void;
+  onTokenRenewed?: (newToken: string) => void;
+}
+
+export class ApiClient {
+  constructor(
+    public apiBase: string,
+    public token: string,
+    private options: ApiClientOptions = {},
+  ) {}
+
+  buildUrl(path: string): string {
+    const cleanBase = this.apiBase.replace(/\/+$/, '');
+    return `${cleanBase}${path}`;
+  }
+
+  private async request<T>(path: string, init?: RequestInit & { timeoutMs?: number; skipAuthIntercept?: boolean }): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(init?.headers as Record<string, string> | undefined),
+    };
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), init?.timeoutMs || 28_000);
+
+    let resp: Response;
+    try {
+      resp = await fetch(this.buildUrl(path), {
+        ...init,
+        headers,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error('网络响应超时，请稍后重试');
+      }
+      throw new Error('无法连接服务器，请检查网络或服务地址');
+    } finally {
+      clearTimeout(timer);
+    }
+
+    // 滑动无感续期：服务端下发新 Token 时自动持久化更新
+    const renewed = resp.headers.get('X-Renewed-Token');
+    if (renewed && this.options.onTokenRenewed) {
+      this.token = renewed;
+      this.options.onTokenRenewed(renewed);
+    }
+
+    // 全局 401 拦截：彻底消灭登录过期后假死空白页！
+    if (resp.status === 401 && !init?.skipAuthIntercept && path !== '/api/auth/login') {
+      this.options.onUnauthorized?.();
+      throw new Error('登录已过期，请重新登录');
+    }
+
+    const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; message?: string } & T;
+    if (!resp.ok || data.ok === false) {
+      throw new Error(data.message || `请求失败 (${resp.status})`);
+    }
+    return data;
+  }
+
+  async checkHealth(): Promise<{ ok: boolean; version?: string; model?: string }> {
+    return this.request('/api/health', { timeoutMs: 8000, skipAuthIntercept: true });
+  }
+
+  async login(username: string, password: string): Promise<{ token: string; username: string }> {
+    return this.request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+      skipAuthIntercept: true,
+    });
+  }
+
+  async verifySession(): Promise<{ ok: boolean; username: string }> {
+    return this.request('/api/auth/me', { timeoutMs: 8000 });
+  }
+
+  async getBaseline(): Promise<{ baseline: { todayExpense: number; weekExpense: number; monthExpense: number } }> {
+    const ct = buildClientTime();
+    return this.request(`/api/baseline?date=${encodeURIComponent(ct.date)}`);
+  }
+
+  async sendChat(message: string): Promise<{
+    reply: string;
+    cards: AgentCard[];
+    toolCalls: string[];
+    modelUsed: string;
+    compressed: boolean;
+    messageId: number;
+    baseline?: { todayExpense: number; weekExpense: number; monthExpense: number };
+  }> {
+    return this.request('/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({ message, clientTime: buildClientTime() }),
+      timeoutMs: 36_000,
+    });
+  }
+
+  async getChatHistory(beforeId?: number, limit = 30): Promise<{
+    messages: ChatMessageItem[];
+    hasMore: boolean;
+    baseline: { todayExpense: number; weekExpense: number; monthExpense: number };
+  }> {
+    const ct = buildClientTime();
+    const qs = new URLSearchParams({ limit: String(limit), date: ct.date });
+    if (beforeId && beforeId > 0) qs.set('beforeId', String(beforeId));
+    return this.request(`/api/chat/history?${qs.toString()}`);
+  }
+
+  async getDueReminders(): Promise<{ reminders: DueReminder[]; upcomingReminders: DueReminder[] }> {
+    const ct = buildClientTime();
+    return this.request(`/api/reminders/due?date=${encodeURIComponent(ct.date)}&time=${encodeURIComponent(ct.time)}`);
+  }
+
+  async handleReminderAction(id: number, action: 'done' | 'convert_to_todo' | 'snooze_tomorrow' | 'snooze_1h') {
+    const ct = buildClientTime();
+    return this.request<{ message: string }>(`/api/reminders/${id}/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action, today: ct.date, time: ct.time }),
+    });
+  }
+
+  async getCategoryOptions(): Promise<{ categories: CategoryMeta[] }> {
+    return this.request('/api/meta/categories');
+  }
+
+  // ============ 人工轻改、手勾、任务打卡与软删撤销 ============
+  async updateBill(
+    id: number,
+    payload: {
+      flowType?: 'expense' | 'income';
+      majorCategory?: string;
+      minorCategory?: string;
+      amount?: number;
+      billDate?: string;
+      note?: string;
+      tags?: string;
+    },
+  ) {
+    return this.request<{
+      bill: {
+        id: number;
+        flow_type: 'expense' | 'income';
+        major_category: string;
+        minor_category: string;
+        amount: number | null;
+        status: string;
+        bill_date: string;
+        note: string;
+        tags?: string;
+      };
+    }>(`/api/bills/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  }
+
+  async deleteBill(id: number) {
+    return this.request(`/api/bills/${id}`, { method: 'DELETE' });
+  }
+
+  async toggleTodo(id: number) {
+    return this.request<{ id: number; status: 'pending' | 'completed' }>(`/api/todos/${id}/toggle`, { method: 'PATCH' });
+  }
+
+  async postponeOverdueTodos(todoId?: number) {
+    const ct = buildClientTime();
+    return this.request<{ postponedCount: number }>('/api/todos/postpone-overdue', {
+      method: 'POST',
+      body: JSON.stringify({ today: ct.date, todoId }),
+    });
+  }
+
+  async updateTodo(id: number, payload: { title?: string; todoDate?: string; tags?: string }) {
+    return this.request<{ ok: boolean; id: number; tags?: string }>(`/api/todos/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  }
+
+  async deleteTodo(id: number) {
+    return this.request(`/api/todos/${id}`, { method: 'DELETE' });
+  }
+
+  async updateNote(
+    id: number,
+    payload: {
+      content?: string;
+      targetDate?: string;
+      noteType?: 'note' | 'reminder';
+      remindTime?: string;
+      reminderStatus?: 'none' | 'pending' | 'done';
+      tags?: string;
+    },
+  ) {
+    return this.request<{ ok: boolean; id: number; tags?: string }>(`/api/notes/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  }
+
+  async deleteNote(id: number) {
+    return this.request(`/api/notes/${id}`, { method: 'DELETE' });
+  }
+
+  async checkinTaskCard(id: number, date?: string, note?: string) {
+    const ct = buildClientTime();
+    return this.request<{ checkinId: number; done: number; target: number; achieved: boolean }>(
+      `/api/task-cards/${id}/checkins`,
+      { method: 'POST', body: JSON.stringify({ date: date || ct.date, note: note || '' }) },
+    );
+  }
+
+  async deleteTaskCheckin(taskCardId: number, checkinId: number) {
+    return this.request(`/api/task-cards/${taskCardId}/checkins/${checkinId}`, { method: 'DELETE' });
+  }
+
+  async updateTaskCard(
+    id: number,
+    payload: {
+      name?: string;
+      description?: string;
+      cycleType?: 'daily' | 'weekly' | 'monthly';
+      targetCount?: number;
+      status?: 'active' | 'archived';
+      tags?: string;
+    },
+  ) {
+    return this.request<{ ok: boolean; id: number; tags?: string }>(`/api/task-cards/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  }
+
+  async deleteTaskCard(id: number) {
+    return this.request(`/api/task-cards/${id}`, { method: 'DELETE' });
+  }
+
+  async restoreDeleted(entity: 'bill' | 'todo' | 'note' | 'task', id: number) {
+    return this.request(`/api/restore/${entity}/${id}`, { method: 'POST' });
+  }
+
+  // ============ 日程与四板块看板视图 ============
+  async getScheduleView(selectedDate?: string) {
+    const ct = buildClientTime();
+    const d = selectedDate || ct.date;
+    return this.request<{
+      today: string;
+      selectedDate: string;
+      todos: Array<{ id: number; title: string; todo_date: string; status: 'pending' | 'completed'; tags?: string; completed_at: string | null }>;
+      overdueTodos: Array<{ id: number; title: string; todo_date: string; status: 'pending' | 'completed'; tags?: string }>;
+      taskCards: Array<{
+        id: number;
+        name: string;
+        description: string;
+        cycleType: 'daily' | 'weekly' | 'monthly';
+        targetCount: number;
+        status: 'active' | 'archived';
+        tags?: string;
+        currentCycleDone: number;
+        currentCycleAchieved: boolean;
+        completionRate: number;
+        totalCheckins: number;
+        recentDates: string[];
+      }>;
+      notes: Array<{
+        id: number;
+        note_type: 'note' | 'reminder';
+        target_date: string;
+        remind_at: string | null;
+        content: string;
+        tags?: string;
+        reminder_status: 'none' | 'pending' | 'done';
+      }>;
+    }>(`/api/views/schedule?today=${encodeURIComponent(ct.date)}&date=${encodeURIComponent(d)}`);
+  }
+
+  async getTaskCardDetail(id: number) {
+    const ct = buildClientTime();
+    return this.request<{
+      card: { id: number; name: string; description: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number; status: 'active' | 'archived'; tags?: string };
+      stat: { currentCycleDone: number; targetCount: number; completionRate: number; totalCheckins: number } | null;
+      checkins: Array<{ id: number; checkin_date: string; note: string; created_at: string }>;
+    }>(`/api/views/task-cards/${id}?today=${encodeURIComponent(ct.date)}`);
+  }
+
+  private buildTimeParams(tq: TimeQuery): URLSearchParams {
+    const ct = buildClientTime();
+    const qs = new URLSearchParams({ today: ct.date, period: tq.period });
+    if (tq.start) qs.set('start', tq.start);
+    if (tq.end) qs.set('end', tq.end);
+    return qs;
+  }
+
+  async getBillStats(tq: TimeQuery, flowType: 'expense' | 'income') {
+    const qs = this.buildTimeParams(tq);
+    qs.set('flowType', flowType);
+    return this.request<{
+      periodLabel: string;
+      start: string;
+      end: string;
+      flowType: 'expense' | 'income';
+      totalAmount: number;
+      otherFlowTotal: number;
+      totalCount: number;
+      pendingAmountCount: number;
+      pendingItems: Array<{
+        id: number;
+        flow_type: 'expense' | 'income';
+        major_category: string;
+        minor_category: string;
+        amount: number | null;
+        status: string;
+        bill_date: string;
+        note: string;
+        tags?: string;
+      }>;
+      dailyAverage: number;
+      majors: Array<{
+        majorCategory: string;
+        amount: number;
+        count: number;
+        ratio: number;
+        minors: Array<{
+          minorCategory: string;
+          amount: number;
+          count: number;
+          ratioOfMajor: number;
+          ratioOfTotal: number;
+        }>;
+      }>;
+      items: Array<{
+        id: number;
+        flow_type: 'expense' | 'income';
+        major_category: string;
+        minor_category: string;
+        amount: number | null;
+        status: string;
+        bill_date: string;
+        note: string;
+        tags?: string;
+      }>;
+    }>(`/api/views/stats/bills?${qs.toString()}`);
+  }
+
+  async getTaskStats(tq: TimeQuery) {
+    const qs = this.buildTimeParams(tq);
+    return this.request<{
+      periodLabel: string;
+      start: string;
+      end: string;
+      activeCount: number;
+      totalPeriodCheckins: number;
+      overallCompletionRate: number;
+      cards: Array<{
+        id: number;
+        name: string;
+        description: string;
+        cycleType: 'daily' | 'weekly' | 'monthly';
+        targetCount: number;
+        status: 'active' | 'archived';
+        tags?: string;
+        periodCheckins: number;
+        periodTarget: number;
+        completionRate: number;
+        currentCycleDone: number;
+      }>;
+    }>(`/api/views/stats/tasks?${qs.toString()}`);
+  }
+
+  async getTodoStats(tq: TimeQuery) {
+    const qs = this.buildTimeParams(tq);
+    return this.request<{
+      periodLabel: string;
+      start: string;
+      end: string;
+      totalCount: number;
+      completedCount: number;
+      pendingCount: number;
+      completionRate: number;
+      dailyBreakdown: Array<{
+        date: string;
+        total: number;
+        completed: number;
+        pending: number;
+        completionRate: number;
+        allDone: boolean;
+        items: Array<{ id: number; title: string; todo_date: string; status: 'pending' | 'completed'; tags?: string }>;
+      }>;
+    }>(`/api/views/stats/todos?${qs.toString()}`);
+  }
+
+  async getNoteStats(tq: TimeQuery) {
+    const qs = this.buildTimeParams(tq);
+    return this.request<{
+      periodLabel: string;
+      start: string;
+      end: string;
+      totalCount: number;
+      pureNoteCount: number;
+      reminderCount: number;
+      reminderDoneCount: number;
+      reminderPendingCount: number;
+      reminderDoneRate: number;
+      dailyBreakdown: Array<{
+        date: string;
+        total: number;
+        noteCount: number;
+        reminderCount: number;
+        items: Array<{
+          id: number;
+          note_type: 'note' | 'reminder';
+          target_date: string;
+          remind_at: string | null;
+          content: string;
+          tags?: string;
+          reminder_status: 'none' | 'pending' | 'done';
+        }>;
+      }>;
+    }>(`/api/views/stats/notes?${qs.toString()}`);
+  }
+
+  /** 导出地址：不再把长期 Token 拼在 URL Query 里，统一走 Authorization Bearer Header！ */
+  getDirectExportUrl(domain: string, tq: TimeQuery): string {
+    const qs = this.buildTimeParams(tq);
+    qs.set('domain', domain);
+    return this.buildUrl(`/api/reports/export?${qs.toString()}`);
+  }
+
+  getExportDownloadUrl(exportId: string): string {
+    return this.buildUrl(`/api/exports/${encodeURIComponent(exportId)}/download`);
+  }
+}

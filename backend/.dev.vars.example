@@ -1,0 +1,13 @@
+# 本地测试用环境变量示例，请复制为 .dev.vars 后填入你自己的值（.dev.vars 不会上传到 GitHub）
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=change_me_123456
+JWT_SECRET=please_change_to_a_long_random_secret_string_32chars
+GEMINI_API_KEY=your_google_ai_studio_free_api_key
+GEMINI_MODEL=gemini-2.5-flash-lite
+GEMINI_FALLBACK_MODEL=gemini-2.5-flash
+# 可选：若使用 OpenAI 兼容极速国产模型（推荐 qwen3.8-flash + 关闭思考模式），填写以下项将优先走该通道
+# OPENAI_BASE_URL=https://example.com/v1
+# OPENAI_API_KEY=your_openai_compatible_key
+# OPENAI_MODEL=qwen3.8-flash
+# OPENAI_DISABLE_THINKING=true
+TIMEZONE=Asia/Shanghai

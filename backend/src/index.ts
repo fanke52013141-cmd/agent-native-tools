@@ -1,0 +1,951 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { getCronTargetDate, recordNegativeFeedback, runWeeklyPromptOptimization } from './agent/optimizer';
+import { runAgentTurn } from './agent/runtime';
+import { resolveValidCategory } from './agent/tools/bills';
+import { issueToken, resolveAuthSecrets, shouldRenewToken, verifyFixedCredentials, verifyToken } from './auth';
+import { ensureCategoriesSeeded } from './db/bootstrap';
+import { ExportDomain, generateDualSheetExcel } from './services/excel';
+import { getBillStats, getNoteStats, getQuickTodayBaseline, getTaskCardStats, getTodoStats } from './services/stats';
+import { ClientTimeInfo, Env } from './types';
+import { normalizeTags } from './utils/tags';
+import {
+  addDays,
+  getMonthBounds,
+  getShanghaiDateTime,
+  getShanghaiHM,
+  getShanghaiYMD,
+  getTaskCycleKey,
+  normalizeClientTime,
+  resolvePeriodRange,
+} from './utils/time';
+
+const app = new Hono<{ Bindings: Env }>();
+
+// 跨域配置：显式暴露 X-Export-Filename 与 Content-Disposition，并支持 CORS_ORIGINS 环境变量白名单
+app.use('*', async (c, next) => {
+  const allowedRaw = (c.env.CORS_ORIGINS || '').trim();
+  const allowedList = allowedRaw
+    ? allowedRaw.split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
+  const middleware = cors({
+    origin: (origin) => {
+      if (!origin) return '*';
+      if (allowedList.length > 0) {
+        return allowedList.includes(origin) ? origin : allowedList[0];
+      }
+      // 默认放行 Capacitor 原生源、localhost 预览与 Cloudflare Pages
+      return origin;
+    },
+    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization'],
+    exposeHeaders: ['X-Export-Filename', 'Content-Disposition', 'X-Renewed-Token'],
+  });
+  return middleware(c, next);
+});
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+// ==================== 公共接口 ====================
+app.get('/api/health', (c) => {
+  return c.json({
+    ok: true,
+    service: 'ai-life-agent-backend',
+    version: '3.2',
+    model: c.env.OPENAI_MODEL || c.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
+  });
+});
+
+app.post('/api/auth/login', async (c) => {
+  const clientKey = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || 'local';
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  // 登录防爆破限流检查（连续失败 5 次冷却 5 分钟）
+  try {
+    const rate = await c.env.DB.prepare(`SELECT fail_count, locked_until FROM login_rate_limits WHERE client_key = ?`)
+      .bind(clientKey)
+      .first<{ fail_count: number; locked_until: number }>();
+    if (rate && rate.locked_until > nowSec) {
+      const waitMin = Math.max(1, Math.ceil((rate.locked_until - nowSec) / 60));
+      return c.json({ ok: false, message: `尝试次数过多，请 ${waitMin} 分钟后再试` }, 429);
+    }
+  } catch {
+    // 兼容旧库未建表时平滑降级
+  }
+
+  const body = (await c.req.json().catch(() => ({}))) as { username?: string; password?: string };
+  const username = String(body.username || '');
+  const password = String(body.password || '');
+
+  const check = verifyFixedCredentials(username, password, c.env);
+  if (!check.ok || !check.signingKey) {
+    try {
+      const prev = await c.env.DB.prepare(`SELECT fail_count FROM login_rate_limits WHERE client_key = ?`)
+        .bind(clientKey)
+        .first<{ fail_count: number }>();
+      const nextFails = (prev?.fail_count || 0) + 1;
+      const lockedUntil = nextFails >= 5 ? nowSec + 300 : 0;
+      await c.env.DB.prepare(
+        `INSERT INTO login_rate_limits (client_key, fail_count, locked_until, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(client_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`,
+      )
+        .bind(clientKey, nextFails >= 5 ? 0 : nextFails, lockedUntil, nowSec)
+        .run();
+    } catch {
+      // 忽略限流写失败
+    }
+    return c.json({ ok: false, message: check.error || '账号或密码不正确' }, 401);
+  }
+
+  try {
+    await c.env.DB.prepare(`DELETE FROM login_rate_limits WHERE client_key = ?`).bind(clientKey).run();
+  } catch {
+    // 忽略
+  }
+
+  await ensureCategoriesSeeded(c.env.DB);
+  const token = await issueToken(username.trim(), check.signingKey, 30);
+  return c.json({ ok: true, token, username: username.trim() });
+});
+
+// ==================== 鉴权中间件（支持滑动无感续期） ====================
+app.use('/api/*', async (c, next) => {
+  if (c.req.path === '/api/health' || c.req.path === '/api/auth/login') {
+    return next();
+  }
+  const secrets = resolveAuthSecrets(c.env);
+  if (!secrets.ok) {
+    return c.json({ ok: false, message: secrets.error }, 500);
+  }
+
+  const authHeader = c.req.header('Authorization') || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  // 仅保留 Authorization Header 鉴权（彻底移除高风险全局 URL ?token= 泄露面）
+  if (!bearerToken) {
+    return c.json({ ok: false, message: '未登录，请先登录' }, 401);
+  }
+
+  const verified = await verifyToken(bearerToken, secrets.signingKey);
+  if (!verified) {
+    return c.json({ ok: false, message: '登录已过期，请重新登录' }, 401);
+  }
+
+  await ensureCategoriesSeeded(c.env.DB);
+  await next();
+
+  // 活跃用户剩余有效期不足 15 天时通过响应头无感签发新 Token
+  if (shouldRenewToken(verified.exp)) {
+    const renewed = await issueToken(verified.sub, secrets.signingKey, 30);
+    c.header('X-Renewed-Token', renewed);
+  }
+});
+
+app.get('/api/auth/me', (c) => {
+  return c.json({ ok: true, username: c.env.ADMIN_USERNAME || 'admin' });
+});
+
+app.get('/api/baseline', async (c) => {
+  const today = c.req.query('date') || getShanghaiYMD();
+  const baseline = await getQuickTodayBaseline(c.env.DB, today);
+  return c.json({ ok: true, baseline });
+});
+
+// ==================== 1. Agent 对话与历史分页 ====================
+app.post('/api/chat', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    message?: string;
+    clientTime?: Partial<ClientTimeInfo>;
+  };
+
+  const message = String(body.message || '').trim();
+  if (!message) {
+    return c.json({ ok: false, message: '请输入内容' }, 400);
+  }
+
+  const clientTime = normalizeClientTime(body.clientTime);
+  try {
+    const result = await runAgentTurn({
+      env: c.env,
+      userMessage: message,
+      clientTime,
+      ctx: c.executionCtx,
+    });
+    return c.json({ ok: true, ...result });
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : '';
+    const friendly = rawMsg.includes('拥挤') || rawMsg.includes('API Key') || rawMsg.includes('没听清')
+      ? rawMsg
+      : 'AI 响应有点慢或网络波动，请点重试。';
+    return c.json({ ok: false, message: friendly }, 500);
+  }
+});
+
+app.get('/api/chat/history', async (c) => {
+  const limit = Math.min(80, Math.max(10, Number(c.req.query('limit') || 30)));
+  const beforeId = Number(c.req.query('beforeId') || 0);
+
+  const sql =
+    beforeId > 0
+      ? `SELECT id, session_date, role, content, cards_json, created_at FROM chat_messages WHERE id < ? ORDER BY id DESC LIMIT ?`
+      : `SELECT id, session_date, role, content, cards_json, created_at FROM chat_messages ORDER BY id DESC LIMIT ?`;
+
+  const stmt = beforeId > 0 ? c.env.DB.prepare(sql).bind(beforeId, limit + 1) : c.env.DB.prepare(sql).bind(limit + 1);
+  const res = await stmt.all<{
+    id: number;
+    session_date: string;
+    role: string;
+    content: string;
+    cards_json: string;
+    created_at: string;
+  }>();
+
+  const rows = res.results || [];
+  const hasMore = rows.length > limit;
+  const sliced = (hasMore ? rows.slice(0, limit) : rows).reverse();
+
+  const messages = sliced.map((m) => ({
+    id: m.id,
+    sessionDate: m.session_date,
+    role: m.role,
+    content: m.content,
+    cards: (() => {
+      try {
+        return JSON.parse(m.cards_json || '[]');
+      } catch {
+        return [];
+      }
+    })(),
+    createdAt: m.created_at,
+  }));
+
+  const today = c.req.query('date') || getShanghaiYMD();
+  const baseline = await getQuickTodayBaseline(c.env.DB, today);
+
+  return c.json({ ok: true, messages, hasMore, baseline });
+});
+
+// ==================== 2. 人工轻改、待办手勾、任务卡打卡与软删撤销 ====================
+app.get('/api/meta/categories', async (c) => {
+  const res = await c.env.DB.prepare(
+    `SELECT flow_type, major_name, minor_name FROM categories WHERE is_active = 1 ORDER BY flow_type ASC, sort_order ASC, id ASC`,
+  ).all<{ flow_type: 'expense' | 'income'; major_name: string; minor_name: string }>();
+  return c.json({ ok: true, categories: res.results || [] });
+});
+
+app.patch('/api/bills/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const body = (await c.req.json().catch(() => ({}))) as {
+    flowType?: 'expense' | 'income';
+    majorCategory?: string;
+    minorCategory?: string;
+    amount?: number;
+    billDate?: string;
+    note?: string;
+    tags?: string | string[];
+  };
+
+  if (body.amount !== undefined && (Number.isNaN(Number(body.amount)) || Number(body.amount) <= 0)) {
+    return c.json({ ok: false, message: '金额必须大于 0' }, 400);
+  }
+
+  const existing = await c.env.DB.prepare(
+    `SELECT id, flow_type, major_category, minor_category, amount, bill_date, note, tags, raw_input, created_at
+     FROM bills WHERE id = ? AND status != 'deleted'`,
+  )
+    .bind(id)
+    .first<{
+      id: number;
+      flow_type: 'expense' | 'income';
+      major_category: string;
+      minor_category: string;
+      amount: number | null;
+      bill_date: string;
+      note: string;
+      tags: string;
+      raw_input: string;
+      created_at: string;
+    }>();
+
+  if (!existing) return c.json({ ok: false, message: '账单不存在' }, 404);
+
+  const nextFlow = body.flowType === 'income' || body.flowType === 'expense' ? body.flowType : existing.flow_type;
+  const flowChanged = nextFlow !== existing.flow_type;
+  const resolved = await resolveValidCategory(
+    c.env.DB,
+    nextFlow,
+    body.majorCategory || (flowChanged ? '' : existing.major_category),
+    body.minorCategory || existing.minor_category,
+  );
+  const nextAmount =
+    body.amount !== undefined && !Number.isNaN(Number(body.amount)) && Number(body.amount) > 0
+      ? Math.round(Number(body.amount) * 100) / 100
+      : existing.amount;
+  const nextStatus = nextAmount !== null ? 'confirmed' : 'pending_amount';
+  const nextDate = body.billDate && /^\d{4}-\d{2}-\d{2}$/.test(body.billDate) ? body.billDate : existing.bill_date;
+  const nextNote = body.note !== undefined ? String(body.note).trim() : existing.note;
+  const nextTags = body.tags !== undefined ? normalizeTags(body.tags) : existing.tags || '';
+
+  await c.env.DB.prepare(
+    `UPDATE bills
+     SET flow_type = ?, major_category = ?, minor_category = ?, amount = ?, status = ?, bill_date = ?, note = ?, tags = ?, updated_at = datetime('now')
+     WHERE id = ?`,
+  )
+    .bind(nextFlow, resolved.major, resolved.minor, nextAmount, nextStatus, nextDate, nextNote, nextTags, id)
+    .run();
+
+  // 严格排除「纯补填金额 / 纯改金额」，仅把 AI 实质纠偏（收支/分类/日期/备注）记为反面示例！
+  const diffOld: string[] = [];
+  const diffNew: string[] = [];
+  if (flowChanged) {
+    diffOld.push(existing.flow_type === 'income' ? '收入' : '支出');
+    diffNew.push(nextFlow === 'income' ? '收入' : '支出');
+  }
+  if (resolved.major !== existing.major_category || resolved.minor !== existing.minor_category) {
+    diffOld.push(`${existing.major_category}/${existing.minor_category}`);
+    diffNew.push(`${resolved.major}/${resolved.minor}`);
+  }
+  if (nextDate !== existing.bill_date) {
+    diffOld.push(existing.bill_date);
+    diffNew.push(nextDate);
+  }
+  if (nextNote !== existing.note) {
+    diffOld.push(`备注:${existing.note}`);
+    diffNew.push(`备注:${nextNote}`);
+  }
+
+  if (diffOld.length > 0) {
+    await recordNegativeFeedback({
+      db: c.env.DB,
+      entityType: 'bill',
+      entityId: id,
+      rawInput: existing.raw_input || existing.note,
+      aiOutput: diffOld.join(' '),
+      userCorrected: diffNew.join(' '),
+      createdAtUtc: existing.created_at,
+    });
+  }
+
+  return c.json({
+    ok: true,
+    bill: {
+      id,
+      flow_type: nextFlow,
+      major_category: resolved.major,
+      minor_category: resolved.minor,
+      amount: nextAmount,
+      status: nextStatus,
+      bill_date: nextDate,
+      note: nextNote,
+      tags: nextTags,
+    },
+  });
+});
+
+app.delete('/api/bills/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  await c.env.DB.prepare(`UPDATE bills SET status = 'deleted', updated_at = datetime('now') WHERE id = ?`).bind(id).run();
+  return c.json({ ok: true, id });
+});
+
+app.patch('/api/todos/:id/toggle', async (c) => {
+  const id = Number(c.req.param('id'));
+  const existing = await c.env.DB.prepare(`SELECT id, status FROM todos WHERE id = ? AND is_deleted = 0`)
+    .bind(id)
+    .first<{ id: number; status: 'pending' | 'completed' }>();
+  if (!existing) return c.json({ ok: false, message: '待办不存在' }, 404);
+
+  const nextStatus = existing.status === 'completed' ? 'pending' : 'completed';
+  await c.env.DB.prepare(`UPDATE todos SET status = ?, completed_at = ?, updated_at = datetime('now') WHERE id = ?`)
+    .bind(nextStatus, nextStatus === 'completed' ? getShanghaiDateTime() : null, id)
+    .run();
+
+  return c.json({ ok: true, id, status: nextStatus });
+});
+
+app.post('/api/todos/postpone-overdue', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { today?: string; todoId?: number };
+  const today = body.today && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : getShanghaiYMD();
+
+  if (body.todoId) {
+    await c.env.DB.prepare(`UPDATE todos SET todo_date = ?, updated_at = datetime('now') WHERE id = ? AND is_deleted = 0`)
+      .bind(today, Number(body.todoId))
+      .run();
+    return c.json({ ok: true, postponedCount: 1 });
+  }
+
+  const res = await c.env.DB.prepare(
+    `UPDATE todos SET todo_date = ?, updated_at = datetime('now')
+     WHERE is_deleted = 0 AND status = 'pending' AND todo_date < ?`,
+  )
+    .bind(today, today)
+    .run();
+
+  return c.json({ ok: true, postponedCount: Number(res.meta.changes || 0) });
+});
+
+app.patch('/api/todos/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const body = (await c.req.json().catch(() => ({}))) as { title?: string; todoDate?: string; tags?: string | string[] };
+  if (body.title !== undefined && !String(body.title).trim()) {
+    return c.json({ ok: false, message: '待办内容不能为空' }, 400);
+  }
+  const existing = await c.env.DB.prepare(`SELECT id, title, todo_date, tags, raw_input, created_at FROM todos WHERE id = ? AND is_deleted = 0`)
+    .bind(id)
+    .first<{ id: number; title: string; todo_date: string; tags: string; raw_input: string; created_at: string }>();
+  if (!existing) return c.json({ ok: false, message: '待办不存在' }, 404);
+
+  const nextTitle = body.title !== undefined ? String(body.title).trim() : existing.title;
+  const nextDate = body.todoDate && /^\d{4}-\d{2}-\d{2}$/.test(body.todoDate) ? body.todoDate : existing.todo_date;
+  const nextTags = body.tags !== undefined ? normalizeTags(body.tags) : existing.tags || '';
+
+  await c.env.DB.prepare(`UPDATE todos SET title = ?, todo_date = ?, tags = ?, updated_at = datetime('now') WHERE id = ?`)
+    .bind(nextTitle, nextDate, nextTags, id)
+    .run();
+
+  const today = getShanghaiYMD();
+  const isNormalPostpone = existing.todo_date < today && nextDate >= today && nextTitle === existing.title;
+  if (!isNormalPostpone && (nextTitle !== existing.title || nextDate !== existing.todo_date)) {
+    await recordNegativeFeedback({
+      db: c.env.DB,
+      entityType: 'todo',
+      entityId: id,
+      rawInput: existing.raw_input || existing.title,
+      aiOutput: `${existing.todo_date} ${existing.title}`,
+      userCorrected: `${nextDate} ${nextTitle}`,
+      createdAtUtc: existing.created_at,
+    });
+  }
+
+  return c.json({ ok: true, id, tags: nextTags });
+});
+
+app.delete('/api/todos/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  await c.env.DB.prepare(`UPDATE todos SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(id).run();
+  return c.json({ ok: true, id });
+});
+
+app.patch('/api/notes/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const body = (await c.req.json().catch(() => ({}))) as {
+    content?: string;
+    targetDate?: string;
+    noteType?: 'note' | 'reminder';
+    remindTime?: string;
+    reminderStatus?: 'none' | 'pending' | 'done';
+    tags?: string | string[];
+  };
+  if (body.content !== undefined && !String(body.content).trim()) {
+    return c.json({ ok: false, message: '记录内容不能为空' }, 400);
+  }
+
+  const existing = await c.env.DB.prepare(
+    `SELECT id, note_type, target_date, remind_at, content, tags, raw_input, reminder_status, created_at FROM notes WHERE id = ? AND is_deleted = 0`,
+  )
+    .bind(id)
+    .first<{
+      id: number;
+      note_type: 'note' | 'reminder';
+      target_date: string;
+      remind_at: string | null;
+      content: string;
+      tags: string;
+      raw_input: string;
+      reminder_status: 'none' | 'pending' | 'done';
+      created_at: string;
+    }>();
+
+  if (!existing) return c.json({ ok: false, message: '记录不存在' }, 404);
+
+  const nextContent = body.content !== undefined ? String(body.content).trim() : existing.content;
+  const nextDate = body.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(body.targetDate) ? body.targetDate : existing.target_date;
+  const nextType = body.noteType === 'reminder' || body.noteType === 'note' ? body.noteType : existing.note_type;
+  const nextTags = body.tags !== undefined ? normalizeTags(body.tags) : existing.tags || '';
+  const timePart =
+    body.remindTime && /^\d{2}:\d{2}$/.test(body.remindTime)
+      ? body.remindTime
+      : existing.remind_at?.split(' ')[1] || '09:00';
+  const nextRemindAt = nextType === 'reminder' ? `${nextDate} ${timePart}` : null;
+
+  // 改期到未来时间时，若前端未显式指定 done，自动恢复为 pending 让新日期能准点弹窗
+  const nowKey = `${getShanghaiYMD()} ${getShanghaiHM()}`;
+  const dateOrTimeChanged = nextDate !== existing.target_date || nextRemindAt !== existing.remind_at;
+  const nextStatus =
+    body.reminderStatus ||
+    (nextType === 'reminder'
+      ? dateOrTimeChanged && nextRemindAt && nextRemindAt > nowKey
+        ? 'pending'
+        : existing.reminder_status === 'done'
+          ? 'done'
+          : 'pending'
+      : 'none');
+
+  await c.env.DB.prepare(
+    `UPDATE notes SET note_type = ?, target_date = ?, remind_at = ?, content = ?, tags = ?, reminder_status = ?, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(nextType, nextDate, nextRemindAt, nextContent, nextTags, nextStatus, id)
+    .run();
+
+  if (nextType !== existing.note_type || nextDate !== existing.target_date || nextRemindAt !== existing.remind_at || nextContent !== existing.content) {
+    await recordNegativeFeedback({
+      db: c.env.DB,
+      entityType: 'note',
+      entityId: id,
+      rawInput: existing.raw_input || existing.content,
+      aiOutput: `${existing.note_type} ${existing.remind_at || existing.target_date} ${existing.content}`,
+      userCorrected: `${nextType} ${nextRemindAt || nextDate} ${nextContent}`,
+      createdAtUtc: existing.created_at,
+    });
+  }
+
+  return c.json({ ok: true, id, tags: nextTags });
+});
+
+app.delete('/api/notes/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  await c.env.DB.prepare(`UPDATE notes SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(id).run();
+  return c.json({ ok: true, id });
+});
+
+// ==================== 任务卡轻操作：手动打卡 / 补卡 / 撤卡 / 编辑 / 归档 / 删除 ====================
+app.post('/api/task-cards/:id/checkins', async (c) => {
+  const cardId = Number(c.req.param('id'));
+  const body = (await c.req.json().catch(() => ({}))) as { date?: string; note?: string };
+  const card = await c.env.DB.prepare(
+    `SELECT id, name, cycle_type, target_count, status FROM task_cards WHERE id = ? AND is_deleted = 0`,
+  )
+    .bind(cardId)
+    .first<{ id: number; name: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number; status: string }>();
+
+  if (!card) return c.json({ ok: false, message: '任务卡不存在' }, 404);
+  if (card.status === 'archived') return c.json({ ok: false, message: '任务已归档，请先恢复后再打卡' }, 400);
+
+  const checkinDate = body.date && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : getShanghaiYMD();
+  const cycleKey = getTaskCycleKey(card.cycle_type, checkinDate);
+  const note = String(body.note || '').trim().slice(0, 120);
+
+  const ins = await c.env.DB.prepare(
+    `INSERT INTO task_checkins (task_card_id, checkin_date, cycle_key, note) VALUES (?, ?, ?, ?)`,
+  )
+    .bind(cardId, checkinDate, cycleKey, note)
+    .run();
+
+  const cntRow = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM task_checkins WHERE task_card_id = ? AND cycle_key = ? AND is_deleted = 0`,
+  )
+    .bind(cardId, cycleKey)
+    .first<{ cnt: number }>();
+
+  const done = Number(cntRow?.cnt || 0);
+  return c.json({
+    ok: true,
+    checkinId: Number(ins.meta.last_row_id),
+    done,
+    target: card.target_count,
+    achieved: done >= card.target_count,
+  });
+});
+
+app.delete('/api/task-cards/:id/checkins/:checkinId', async (c) => {
+  const cardId = Number(c.req.param('id'));
+  const checkinId = Number(c.req.param('checkinId'));
+  await c.env.DB.prepare(`UPDATE task_checkins SET is_deleted = 1 WHERE id = ? AND task_card_id = ?`)
+    .bind(checkinId, cardId)
+    .run();
+  return c.json({ ok: true });
+});
+
+app.patch('/api/task-cards/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const body = (await c.req.json().catch(() => ({}))) as {
+    name?: string;
+    description?: string;
+    cycleType?: 'daily' | 'weekly' | 'monthly';
+    targetCount?: number;
+    status?: 'active' | 'archived';
+    tags?: string | string[];
+  };
+  if (body.name !== undefined && !String(body.name).trim()) {
+    return c.json({ ok: false, message: '任务名称不能为空' }, 400);
+  }
+  const existing = await c.env.DB.prepare(
+    `SELECT id, name, description, cycle_type, target_count, status, tags, raw_input, created_at FROM task_cards WHERE id = ? AND is_deleted = 0`,
+  )
+    .bind(id)
+    .first<{
+      id: number;
+      name: string;
+      description: string;
+      cycle_type: 'daily' | 'weekly' | 'monthly';
+      target_count: number;
+      status: 'active' | 'archived';
+      tags: string;
+      raw_input: string;
+      created_at: string;
+    }>();
+  if (!existing) return c.json({ ok: false, message: '任务卡不存在' }, 404);
+
+  const nextName = body.name !== undefined ? String(body.name).trim().slice(0, 40) : existing.name;
+  const nextDesc = body.description !== undefined ? String(body.description).trim().slice(0, 200) : existing.description;
+  const nextCycle =
+    body.cycleType === 'daily' || body.cycleType === 'weekly' || body.cycleType === 'monthly'
+      ? body.cycleType
+      : existing.cycle_type;
+  const nextTarget =
+    body.targetCount !== undefined ? Math.max(1, Math.min(99, Math.round(Number(body.targetCount)))) : existing.target_count;
+  const nextStatus = body.status === 'active' || body.status === 'archived' ? body.status : existing.status;
+  const nextTags = body.tags !== undefined ? normalizeTags(body.tags) : existing.tags || '';
+
+  await c.env.DB.prepare(
+    `UPDATE task_cards SET name = ?, description = ?, cycle_type = ?, target_count = ?, status = ?, tags = ?, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(nextName, nextDesc, nextCycle, nextTarget, nextStatus, nextTags, id)
+    .run();
+
+  if (nextName !== existing.name || nextCycle !== existing.cycle_type || nextTarget !== existing.target_count) {
+    await recordNegativeFeedback({
+      db: c.env.DB,
+      entityType: 'task',
+      entityId: id,
+      rawInput: existing.raw_input || existing.name,
+      aiOutput: `${existing.name} ${existing.cycle_type}/${existing.target_count}`,
+      userCorrected: `${nextName} ${nextCycle}/${nextTarget}`,
+      createdAtUtc: existing.created_at,
+    });
+  }
+
+  return c.json({ ok: true, id, tags: nextTags });
+});
+
+app.delete('/api/task-cards/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE task_cards SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(id),
+    c.env.DB.prepare(`UPDATE task_checkins SET is_deleted = 1 WHERE task_card_id = ?`).bind(id),
+  ]);
+  return c.json({ ok: true, id });
+});
+
+// ==================== 软删 5 秒撤销恢复接口 ====================
+app.post('/api/restore/:entity/:id', async (c) => {
+  const entity = c.req.param('entity');
+  const id = Number(c.req.param('id'));
+  if (entity === 'bill') {
+    await c.env.DB.prepare(
+      `UPDATE bills SET status = CASE WHEN amount IS NULL THEN 'pending_amount' ELSE 'confirmed' END, updated_at = datetime('now') WHERE id = ?`,
+    )
+      .bind(id)
+      .run();
+    return c.json({ ok: true });
+  }
+  if (entity === 'todo') {
+    await c.env.DB.prepare(`UPDATE todos SET is_deleted = 0, updated_at = datetime('now') WHERE id = ?`).bind(id).run();
+    return c.json({ ok: true });
+  }
+  if (entity === 'note') {
+    await c.env.DB.prepare(`UPDATE notes SET is_deleted = 0, updated_at = datetime('now') WHERE id = ?`).bind(id).run();
+    return c.json({ ok: true });
+  }
+  if (entity === 'task') {
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE task_cards SET is_deleted = 0, updated_at = datetime('now') WHERE id = ?`).bind(id),
+      c.env.DB.prepare(`UPDATE task_checkins SET is_deleted = 0 WHERE task_card_id = ?`).bind(id),
+    ]);
+    return c.json({ ok: true });
+  }
+  return c.json({ ok: false, message: '不支持的恢复类型' }, 400);
+});
+
+// ==================== 3. 到期提醒拉取 & 确定性快捷操作（不走 LLM，秒级响应不污染聊天！） ====================
+app.get('/api/reminders/due', async (c) => {
+  const today = c.req.query('date') || getShanghaiYMD();
+  const nowHm = c.req.query('time') || getShanghaiHM();
+  const currentKey = `${today} ${nowHm}`;
+
+  const [dueRes, upcomingRes] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, target_date, remind_at, content, reminder_status
+       FROM notes
+       WHERE is_deleted = 0
+         AND note_type = 'reminder'
+         AND reminder_status = 'pending'
+         AND (target_date < ? OR (target_date = ? AND (remind_at IS NULL OR remind_at <= ?)))
+       ORDER BY target_date ASC, remind_at ASC`,
+    )
+      .bind(today, today, currentKey)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT id, target_date, remind_at, content, reminder_status
+       FROM notes
+       WHERE is_deleted = 0
+         AND note_type = 'reminder'
+         AND reminder_status = 'pending'
+         AND target_date >= ?
+       ORDER BY target_date ASC, remind_at ASC LIMIT 20`,
+    )
+      .bind(today)
+      .all(),
+  ]);
+
+  return c.json({
+    ok: true,
+    reminders: dueRes.results || [],
+    upcomingReminders: upcomingRes.results || [],
+  });
+});
+
+app.post('/api/reminders/:id/action', async (c) => {
+  const id = Number(c.req.param('id'));
+  const body = (await c.req.json().catch(() => ({}))) as {
+    action?: 'done' | 'convert_to_todo' | 'snooze_tomorrow' | 'snooze_1h';
+    today?: string;
+    time?: string;
+  };
+  const action = body.action || 'done';
+  const today = body.today && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : getShanghaiYMD();
+
+  const existing = await c.env.DB.prepare(
+    `SELECT id, target_date, remind_at, content FROM notes WHERE id = ? AND is_deleted = 0`,
+  )
+    .bind(id)
+    .first<{ id: number; target_date: string; remind_at: string | null; content: string }>();
+
+  if (!existing) return c.json({ ok: false, message: '提醒不存在' }, 404);
+
+  if (action === 'done') {
+    await c.env.DB.prepare(`UPDATE notes SET reminder_status = 'done', updated_at = datetime('now') WHERE id = ?`).bind(id).run();
+    return c.json({ ok: true, message: '已确认提醒' });
+  }
+
+  if (action === 'convert_to_todo') {
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE notes SET reminder_status = 'done', updated_at = datetime('now') WHERE id = ?`).bind(id),
+      c.env.DB.prepare(`INSERT INTO todos (title, todo_date, status, raw_input) VALUES (?, ?, 'pending', ?)`).bind(
+        existing.content,
+        today,
+        existing.content,
+      ),
+    ]);
+    return c.json({ ok: true, message: '已加入今日待办' });
+  }
+
+  if (action === 'snooze_1h') {
+    const plus1h = getShanghaiDateTime(Date.now() + 3600_000);
+    const nextDate = plus1h.slice(0, 10);
+    await c.env.DB.prepare(
+      `UPDATE notes SET target_date = ?, remind_at = ?, reminder_status = 'pending', updated_at = datetime('now') WHERE id = ?`,
+    )
+      .bind(nextDate, plus1h, id)
+      .run();
+    return c.json({ ok: true, message: `已推迟至 ${plus1h.slice(11)}` });
+  }
+
+  // snooze_tomorrow
+  const nextDate = addDays(today, 1);
+  const timePart = existing.remind_at?.split(' ')[1] || '09:00';
+  const nextRemindAt = `${nextDate} ${timePart}`;
+  await c.env.DB.prepare(
+    `UPDATE notes SET target_date = ?, remind_at = ?, reminder_status = 'pending', updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(nextDate, nextRemindAt, id)
+    .run();
+  return c.json({ ok: true, message: `已推迟至明天 ${timePart}` });
+});
+
+// ==================== 4. 日程视图 & 四板块看板（消除 -31 硬编码 Bug！） ====================
+app.get('/api/views/schedule', async (c) => {
+  const today = c.req.query('today') || getShanghaiYMD();
+  const selectedDate = c.req.query('date') || today;
+  const mb = getMonthBounds(today);
+
+  const [todayTodosRes, overdueTodosRes, taskStats, notesRes] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, title, todo_date, status, tags, completed_at, created_at
+       FROM todos WHERE is_deleted = 0 AND todo_date = ?
+       ORDER BY status DESC, id DESC`,
+    )
+      .bind(selectedDate)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT id, title, todo_date, status, tags, completed_at, created_at
+       FROM todos WHERE is_deleted = 0 AND status = 'pending' AND todo_date < ?
+       ORDER BY todo_date ASC, id DESC`,
+    )
+      .bind(today)
+      .all(),
+    getTaskCardStats(c.env.DB, mb.start, mb.end, today),
+    c.env.DB.prepare(
+      `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
+       FROM notes WHERE is_deleted = 0
+       ORDER BY target_date DESC, id DESC LIMIT 100`,
+    ).all(),
+  ]);
+
+  return c.json({
+    ok: true,
+    today,
+    selectedDate,
+    todos: todayTodosRes.results || [],
+    overdueTodos: overdueTodosRes.results || [],
+    taskCards: taskStats.cards,
+    notes: notesRes.results || [],
+  });
+});
+
+app.get('/api/views/task-cards/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const today = c.req.query('today') || getShanghaiYMD();
+  const mb = getMonthBounds(today);
+  const card = await c.env.DB.prepare(
+    `SELECT id, name, description, cycle_type, target_count, status, tags, created_at
+     FROM task_cards WHERE id = ? AND is_deleted = 0`,
+  )
+    .bind(id)
+    .first();
+
+  if (!card) return c.json({ ok: false, message: '任务卡不存在' }, 404);
+
+  const checkinsRes = await c.env.DB.prepare(
+    `SELECT id, checkin_date, cycle_key, note, created_at
+     FROM task_checkins WHERE task_card_id = ? AND is_deleted = 0
+     ORDER BY checkin_date DESC, id DESC LIMIT 120`,
+  )
+    .bind(id)
+    .all();
+
+  const stats = await getTaskCardStats(c.env.DB, mb.start, mb.end, today);
+  const matchedStat = stats.cards.find((x) => x.id === id) || null;
+
+  return c.json({ ok: true, card, stat: matchedStat, checkins: checkinsRes.results || [] });
+});
+
+app.get('/api/views/stats/bills', async (c) => {
+  const today = c.req.query('today') || getShanghaiYMD();
+  const period = c.req.query('period') || 'month';
+  const flowType: 'expense' | 'income' = c.req.query('flowType') === 'income' ? 'income' : 'expense';
+  const major = c.req.query('major') || undefined;
+  const minor = c.req.query('minor') || undefined;
+  const startParam = c.req.query('start') || undefined;
+  const endParam = c.req.query('end') || undefined;
+
+  const range = resolvePeriodRange(period, today, startParam, endParam);
+  const [stats, otherStats] = await Promise.all([
+    getBillStats(c.env.DB, range.start, range.end, flowType, today, major, minor),
+    getBillStats(c.env.DB, range.start, range.end, flowType === 'expense' ? 'income' : 'expense', today),
+  ]);
+
+  return c.json({
+    ok: true,
+    periodLabel: range.label,
+    otherFlowTotal: otherStats.totalAmount,
+    ...stats,
+  });
+});
+
+app.get('/api/views/stats/tasks', async (c) => {
+  const today = c.req.query('today') || getShanghaiYMD();
+  const period = c.req.query('period') || 'month';
+  const startParam = c.req.query('start') || undefined;
+  const endParam = c.req.query('end') || undefined;
+  const range = resolvePeriodRange(period, today, startParam, endParam);
+  const stats = await getTaskCardStats(c.env.DB, range.start, range.end, today);
+  return c.json({ ok: true, periodLabel: range.label, ...stats });
+});
+
+app.get('/api/views/stats/todos', async (c) => {
+  const today = c.req.query('today') || getShanghaiYMD();
+  const period = c.req.query('period') || 'month';
+  const startParam = c.req.query('start') || undefined;
+  const endParam = c.req.query('end') || undefined;
+  const range = resolvePeriodRange(period, today, startParam, endParam);
+  const stats = await getTodoStats(c.env.DB, range.start, range.end);
+  return c.json({ ok: true, periodLabel: range.label, ...stats });
+});
+
+app.get('/api/views/stats/notes', async (c) => {
+  const today = c.req.query('today') || getShanghaiYMD();
+  const period = c.req.query('period') || 'month';
+  const startParam = c.req.query('start') || undefined;
+  const endParam = c.req.query('end') || undefined;
+  const range = resolvePeriodRange(period, today, startParam, endParam);
+  const stats = await getNoteStats(c.env.DB, range.start, range.end);
+  return c.json({ ok: true, periodLabel: range.label, ...stats });
+});
+
+// ==================== 5. 纯数据 Excel 报表直出（含全量备份支持） ====================
+app.get('/api/reports/export', async (c) => {
+  const today = c.req.query('today') || getShanghaiYMD();
+  const domainRaw = c.req.query('domain') || 'all';
+  const domain: ExportDomain =
+    domainRaw === 'bill' || domainRaw === 'task' || domainRaw === 'todo' || domainRaw === 'note' ? domainRaw : 'all';
+  const period = c.req.query('period') || 'month';
+  const startParam = c.req.query('start') || undefined;
+  const endParam = c.req.query('end') || undefined;
+
+  const range =
+    period === 'all_time'
+      ? { start: '2020-01-01', end: '2099-12-31', label: '全量历史备份' }
+      : resolvePeriodRange(period, today, startParam, endParam);
+
+  const report = await generateDualSheetExcel({
+    db: c.env.DB,
+    domain,
+    contentType: 'both',
+    start: range.start,
+    end: range.end,
+    periodLabel: range.label,
+    today,
+  });
+
+  const encodedName = encodeURIComponent(report.filename);
+  return new Response(report.bytes, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="report.xlsx"; filename*=UTF-8''${encodedName}`,
+      'Content-Length': String(report.sizeBytes),
+      'X-Export-Filename': encodedName,
+    },
+  });
+});
+
+app.get('/api/exports/:id/download', async (c) => {
+  const id = c.req.param('id');
+  const row = await c.env.DB.prepare(`SELECT filename, file_base64 FROM exports WHERE id = ?`)
+    .bind(id)
+    .first<{ filename: string; file_base64: string }>();
+
+  if (!row) {
+    return c.json({ ok: false, message: '文件不存在或已过期' }, 404);
+  }
+
+  const bytes = base64ToUint8Array(row.file_base64);
+  const encodedName = encodeURIComponent(row.filename);
+
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="report.xlsx"; filename*=UTF-8''${encodedName}`,
+      'Content-Length': String(bytes.byteLength),
+      'X-Export-Filename': encodedName,
+    },
+  });
+});
+
+export default {
+  fetch: app.fetch,
+  /** Cloudflare Workers 每周日 23:55 (东八区) 定时任务：基于本周人工修改反面示例静默自优化提示词 */
+  async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext) {
+    await ensureCategoriesSeeded(env.DB);
+    await runWeeklyPromptOptimization(env, { todayOverride: getCronTargetDate() });
+  },
+};

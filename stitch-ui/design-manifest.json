@@ -1,0 +1,324 @@
+{
+  "identity": {
+    "description": "Migrated visual design tokens and aesthetic guidelines deterministically extracted from legacy Hatter project.",
+    "name": "AI Suishouji",
+    "statement": "Migrated visual design tokens and aesthetic guidelines deterministically extracted from legacy Hatter project.",
+    "voice": "- **Clarity First**: Use concise, action-oriented labels for interactive controls and navigation.\n- **Consistent Hierarchy**: Pair clear section headings with scannable supporting copy."
+  },
+  "tokens": {
+    "spacing": [
+      {
+        "value": "24px",
+        "id": "lg",
+        "name": "lg"
+      },
+      {
+        "value": "16px",
+        "id": "md",
+        "name": "md"
+      },
+      {
+        "id": "sm",
+        "name": "sm",
+        "value": "8px"
+      },
+      {
+        "value": "8px",
+        "id": "unit",
+        "name": "unit"
+      },
+      {
+        "value": "32px",
+        "name": "xl",
+        "id": "xl"
+      },
+      {
+        "name": "xs",
+        "id": "xs",
+        "value": "4px"
+      }
+    ],
+    "radius": [
+      {
+        "name": "DEFAULT",
+        "value": "4px",
+        "id": "DEFAULT"
+      },
+      {
+        "name": "full",
+        "value": "9999px",
+        "id": "full"
+      },
+      {
+        "name": "lg",
+        "value": "8px",
+        "id": "lg"
+      },
+      {
+        "name": "md",
+        "id": "md",
+        "value": "6px"
+      },
+      {
+        "value": "2px",
+        "id": "sm",
+        "name": "sm"
+      },
+      {
+        "id": "xl",
+        "name": "xl",
+        "value": "12px"
+      }
+    ],
+    "surface": {
+      "light": {
+        "surface": "#f1f5f9",
+        "outline": "#e2e8f0",
+        "foreground": "#0f172a",
+        "onSurface": "#475569",
+        "background": "#ffffff"
+      },
+      "dark": {
+        "onSurface": "#475569",
+        "outline": "#e2e8f0",
+        "foreground": "#0f172a",
+        "background": "#ffffff",
+        "surface": "#f1f5f9"
+      }
+    },
+    "colors": [
+      {
+        "value": "#f59e0b",
+        "role": "accent",
+        "name": "Accent",
+        "id": "accent"
+      },
+      {
+        "id": "background",
+        "name": "Background",
+        "role": "background",
+        "value": "#ffffff"
+      },
+      {
+        "id": "border",
+        "role": "border",
+        "value": "#e2e8f0",
+        "name": "Border"
+      },
+      {
+        "role": "border-subtle",
+        "name": "Border Subtle",
+        "id": "border-subtle",
+        "value": "#f1f5f9"
+      },
+      {
+        "role": "error",
+        "value": "#ef4444",
+        "id": "error",
+        "name": "Error"
+      },
+      {
+        "role": "neutral",
+        "value": "#ffffff",
+        "id": "neutral",
+        "name": "Neutral"
+      },
+      {
+        "id": "outline",
+        "name": "Outline",
+        "role": "outline",
+        "value": "#e2e8f0"
+      },
+      {
+        "foreground": "#000000",
+        "role": "primary",
+        "id": "primary",
+        "value": "#ffd84d",
+        "name": "Primary"
+      },
+      {
+        "role": "primary-hover",
+        "value": "#d9b841",
+        "id": "primary-hover",
+        "name": "Primary Hover"
+      },
+      {
+        "id": "secondary",
+        "role": "secondary",
+        "value": "#645f3f",
+        "name": "Secondary"
+      },
+      {
+        "role": "success",
+        "name": "Success",
+        "id": "success",
+        "value": "#10b981"
+      },
+      {
+        "foreground": "#0f172a",
+        "value": "#ffffff",
+        "role": "surface",
+        "name": "Surface",
+        "id": "surface"
+      },
+      {
+        "role": "surface-container",
+        "value": "#f1f5f9",
+        "name": "Surface Container",
+        "id": "surface-container"
+      },
+      {
+        "id": "surface-dim",
+        "role": "surface-dim",
+        "value": "#f8fafc",
+        "name": "Surface Dim"
+      },
+      {
+        "name": "Text Muted",
+        "id": "text-muted",
+        "value": "#94a3b8",
+        "role": "text-muted"
+      },
+      {
+        "value": "#0f172a",
+        "role": "text-primary",
+        "id": "text-primary",
+        "name": "Text Primary"
+      },
+      {
+        "role": "text-secondary",
+        "value": "#475569",
+        "name": "Text Secondary",
+        "id": "text-secondary"
+      }
+    ],
+    "type": [
+      {
+        "lineHeight": "1.5",
+        "size": "16px",
+        "id": "body-md",
+        "weight": 400,
+        "family": "Plus Jakarta Sans",
+        "name": "Body MD"
+      },
+      {
+        "id": "body-sm",
+        "size": "14px",
+        "name": "Body SM",
+        "weight": 400,
+        "lineHeight": "1.5",
+        "family": "Plus Jakarta Sans"
+      },
+      {
+        "size": "48px",
+        "id": "display-lg",
+        "weight": 700,
+        "name": "Display LG",
+        "lineHeight": "1.2",
+        "family": "Plus Jakarta Sans"
+      },
+      {
+        "id": "headline-lg",
+        "name": "Headline LG",
+        "lineHeight": "1.25",
+        "family": "Plus Jakarta Sans",
+        "weight": 700,
+        "size": "32px"
+      },
+      {
+        "family": "Plus Jakarta Sans",
+        "weight": 600,
+        "size": "28px",
+        "name": "Headline MD",
+        "id": "headline-md",
+        "lineHeight": "1.25"
+      },
+      {
+        "weight": 600,
+        "id": "headline-sm",
+        "size": "24px",
+        "lineHeight": "1.3",
+        "name": "Headline SM",
+        "family": "Plus Jakarta Sans"
+      },
+      {
+        "size": "12px",
+        "lineHeight": "1.5",
+        "weight": 500,
+        "family": "Plus Jakarta Sans",
+        "id": "label-sm",
+        "name": "Label SM"
+      },
+      {
+        "size": "20px",
+        "family": "Plus Jakarta Sans",
+        "lineHeight": "1.3",
+        "id": "title-lg",
+        "name": "Title LG",
+        "weight": 600
+      }
+    ]
+  },
+  "designMd": "---\nname: 'AI Suishouji'\ndescription: 'Migrated visual design tokens and aesthetic guidelines deterministically extracted from legacy Hatter project.'\ntitle: 'AI Suishouji'\nversion: 1.0.0\ngenerated: true\ncolors:\n  primary: '#ffd84d'\n  on-primary: '#000000'\n  primary-hover: '#d9b841'\n  secondary: '#645f3f'\n  accent: '#f59e0b'\n  neutral: '#ffffff'\n  surface: '#ffffff'\n  on-surface: '#0f172a'\n  on-surface-variant: '#475569'\n  surface-dim: '#f8fafc'\n  surface-container: '#f1f5f9'\n  background: '#ffffff'\n  text-primary: '#0f172a'\n  text-secondary: '#475569'\n  text-muted: '#94a3b8'\n  border: '#e2e8f0'\n  outline: '#e2e8f0'\n  border-subtle: '#f1f5f9'\n  error: '#ef4444'\n  success: '#10b981'\ntypography:\n  display-lg:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 48px\n    fontWeight: 700\n    lineHeight: 1.2\n  display-lg-mobile:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 36px\n    fontWeight: 700\n    lineHeight: 1.25\n  headline-lg:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 32px\n    fontWeight: 700\n    lineHeight: 1.25\n  headline-md:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 28px\n    fontWeight: 600\n    lineHeight: 1.25\n  headline-sm:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 24px\n    fontWeight: 600\n    lineHeight: 1.3\n  title-lg:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 20px\n    fontWeight: 600\n    lineHeight: 1.3\n  body-md:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 16px\n    fontWeight: 400\n    lineHeight: 1.5\n  body-sm:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 14px\n    fontWeight: 400\n    lineHeight: 1.5\n  label-sm:\n    fontFamily: 'Plus Jakarta Sans'\n    fontSize: 12px\n    fontWeight: 500\n    lineHeight: 1.5\nrounded:\n  sm: 2px\n  DEFAULT: 4px\n  md: 6px\n  lg: 8px\n  xl: 12px\n  full: 9999px\nspacing:\n  unit: 8px\n  xs: 4px\n  sm: 8px\n  md: 16px\n  lg: 24px\n  xl: 32px\nmotion:\n  fast:\n    duration: 150ms\n    timingFunction: ease-out\n  standard:\n    duration: 250ms\n    timingFunction: ease-in-out\n---\n\n# Design System Specification\n\n## Overview\nMigrated visual design tokens and aesthetic guidelines deterministically extracted from legacy Hatter project.\n\n## Colors\n- **Primary**: #ffd84d\n- **On-Primary**: #000000\n- **Secondary**: #645f3f\n- **Neutral Surface**: #ffffff\n- **Accent**: #f59e0b\n\n### Color Palette\n| Role | Token | Hex | Swatch | Luminance | Usage |\n| :--- | :--- | :--- | :---: | :---: | :--- |\n| Primary Brand | `colors.primary` | #ffd84d | ■ | 0.71 | Main action buttons, active navigation links, branding accents |\n| On-Primary | `colors.on-primary` | #000000 | ■ | 0.00 | High-contrast text on primary background |\n| Primary Hover | `colors.primary-hover` | #d9b841 | ■ | 0.49 | Hover states for primary interactive elements |\n| Secondary | `colors.secondary` | #645f3f | ■ | 0.11 | Auxiliary badges, chips, secondary highlights |\n| Neutral Surface | `colors.neutral` | #ffffff | ■ | 1.00 | Card surfaces, modal backdrops, containers |\n| Accent | `colors.accent` | #f59e0b | ■ | 0.44 | Highlights, focus rings, callouts |\n| Surface | `colors.surface` | #ffffff | ■ | 1.00 | Card containers, modal backgrounds |\n| Surface Dim | `colors.surface-dim` | #f8fafc | ■ | 0.95 | Table headers, secondary card backgrounds |\n| Surface Container | `colors.surface-container` | #f1f5f9 | ■ | 0.91 | Recessed containers, form input backgrounds |\n| Page Background | `colors.background` | #ffffff | ■ | 1.00 | Main viewport canvas background |\n| Primary Text | `colors.text-primary` | #0f172a | ■ | 0.01 | Headings, primary readable content |\n| Secondary Text | `colors.text-secondary` | #475569 | ■ | 0.09 | Subtitles, helper text |\n| Muted Text | `colors.text-muted` | #94a3b8 | ■ | 0.36 | Placeholder text, disabled labels |\n| Border | `colors.border` | #e2e8f0 | ■ | 0.80 | Dividers, card borders |\n| Border Subtle | `colors.border-subtle` | #f1f5f9 | ■ | 0.91 | Subtle container borders |\n| Error | `colors.error` | #ef4444 | ■ | 0.23 | Destructive actions, validation errors |\n| Success | `colors.success` | #10b981 | ■ | 0.36 | Positive status confirmation |\n\n## Typography\n- **Display Font**: Plus Jakarta Sans\n- **Body Font**: Plus Jakarta Sans\n- **Base Size**: 16px\n- **Scale**: 1.25 (Major Third)\n\n### Typography Scale\n| Level | Font Family | Size | Weight | Line Height | Tailwind Class | Usage |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| Display | Plus Jakarta Sans | 48px | 700 (Bold) | 1.2 | `text-5xl font-bold` | Hero section headlines |\n| Headline | Plus Jakarta Sans | 28px | 600 (Semibold) | 1.25 | `text-2xl font-semibold` | Page section titles, modal headers |\n| Title | Plus Jakarta Sans | 20px | 600 (Semibold) | 1.3 | `text-xl font-semibold` | Card titles, group headers |\n| Body | Plus Jakarta Sans | 16px | 400 (Regular) | 1.5 | `text-base font-normal` | Main paragraph text, list items |\n| Caption | Plus Jakarta Sans | 12px | 500 (Medium) | 1.5 | `text-xs font-medium` | Timestamps, footnotes, tooltips |\n\n## Layout & Spacing\n- **Base Grid**: 8px\n- **Canvas Shelf Spacing**: 80px\n- **Screen Margins**: 24px\n\n### Spacing & Geometry\n- **Base Grid**: 8px baseline (`xs: 4px`, `sm: 8px`, `md: 16px`, `lg: 24px`, `xl: 32px`).\n- **Border Radius**: 2px (`rounded-sm`), 4px (`rounded`), 6px (`rounded-md`), 8px (`rounded-lg`), 12px (`rounded-xl`), 9999px (`rounded-full`).\n\n## Elevation & Depth\n- **Flat Surface (`shadow-none`)**: Base page canvas and inline cards.\n- **Raised Surface (`shadow-sm` / `shadow-md`)**: Interactive cards, dropdown menus, and sticky headers.\n- **Overlay Surface (`shadow-xl`)**: Modals, drawers, and floating popovers.\n\n## Shapes\n- **Border Radius**: rounded-lg (8px)\n- **Card Radius**: rounded-xl (12px)\n\n## Motion & Micro-interaction\n- **Fast (`150ms ease-out`)**: Button hover states, focus rings, and toggle switches.\n- **Standard (`250ms ease-in-out`)**: Drawer transitions, modal entrances, and tab switches.\n\n## Voice & Content Strategy\n- **Clarity First**: Use concise, action-oriented labels for interactive controls and navigation.\n- **Consistent Hierarchy**: Pair clear section headings with scannable supporting copy.\n\n## Components\n\nComponent implementations live as individual HTML sticker sheet files in\n`components/`. Each file contains the canonical, styled HTML components with\n`<!-- COMPONENT: name -->` comment markers. Read each file before use.\n\n- **Button** → `@components/button.html` — `button-primary`, `button-icon`, `button-with-icon`\n- **Card** → `@components/card.html` — `card-elevated`, `card-action`, `card-interactive`, `card-interactive-2`\n- **Input Field** → `@components/input-field.html` — `input-field-text`, `input-field-icon`\n\n## Do's and Don'ts\n- **Do**: Use semantic color and spacing tokens from `DESIGN.md` and `tailwind.config.js`.\n- **Don't**: Introduce ad-hoc hardcoded hex values or off-grid spacing when a design system token exists.\n\n## Component Guidelines\n- **Buttons**: Primary buttons use `bg-primary hover:bg-primary-hover text-white rounded font-medium px-4 py-2`. Secondary buttons use `bg-surface-container hover:bg-surface-dim text-text-primary border border-border rounded px-4 py-2`.\n- **Cards**: Surface containers use `bg-surface border border-border rounded-lg p-6`.\n- **Inputs**: Form fields use `bg-surface border border-border focus:border-primary text-text-primary rounded px-3 py-2`.\n",
+  "source": "harness",
+  "components": [
+    {
+      "name": "Button",
+      "filePath": "components/button.html",
+      "variants": [
+        {
+          "html": "<div class=\"flex flex-wrap items-center gap-md\">\n      <!-- COMPONENT: button-primary -->\n      <button\n        data-component-id=\"button-primary\"\n        data-component-type=\"button\"\n        data-component-variant=\"primary\"\n        type=\"button\"\n        class=\"inline-flex items-center justify-center gap-sm bg-primary hover:bg-primary-hover text-on-primary font-body text-body-sm font-semibold px-lg py-sm rounded-full transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent\"\n      >\n        <span data-design-text-token=\"body-sm\">确认保存</span>\n      </button>\n\n      <!-- COMPONENT: button-primary-disabled -->\n      <button\n        data-component-id=\"button-primary-disabled\"\n        data-component-type=\"button\"\n        data-component-variant=\"primary\"\n        type=\"button\"\n        disabled\n        class=\"inline-flex items-center justify-center gap-sm bg-surface-container text-text-muted font-body text-body-sm font-semibold px-lg py-sm rounded-full cursor-not-allowed\"\n      >\n        <span data-design-text-token=\"body-sm\">已禁用</span>\n      </button>\n    </div>",
+          "name": "Primary"
+        },
+        {
+          "html": "<div class=\"flex flex-wrap items-center gap-md\">\n      <!-- COMPONENT: button-icon -->\n      <button\n        data-component-id=\"button-icon\"\n        data-component-type=\"button\"\n        data-component-variant=\"icon\"\n        type=\"button\"\n        aria-label=\"编辑\"\n        class=\"inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-dim hover:bg-surface-container text-text-secondary hover:text-text-primary transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent\"\n      >\n        <span class=\"material-symbols-outlined text-title-lg\" aria-hidden=\"true\">edit</span>\n      </button>\n\n      <!-- COMPONENT: button-icon-accent -->\n      <button\n        data-component-id=\"button-icon-accent\"\n        data-component-type=\"button\"\n        data-component-variant=\"icon\"\n        type=\"button\"\n        aria-label=\"AI 分析\"\n        class=\"inline-flex items-center justify-center w-10 h-10 rounded-full bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent\"\n      >\n        <span class=\"material-symbols-outlined text-title-lg\" aria-hidden=\"true\">auto_awesome</span>\n      </button>\n    </div>",
+          "name": "Icon"
+        },
+        {
+          "name": "With Icon",
+          "html": "<div class=\"flex flex-wrap items-center gap-md\">\n      <!-- COMPONENT: button-with-icon -->\n      <button\n        data-component-id=\"button-with-icon\"\n        data-component-type=\"button\"\n        data-component-variant=\"with-icon\"\n        type=\"button\"\n        class=\"inline-flex items-center justify-center gap-sm bg-surface border border-border hover:bg-surface-dim text-text-primary font-body text-body-sm font-medium px-md py-sm rounded-full transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent\"\n      >\n        <span class=\"material-symbols-outlined text-body-md text-text-secondary\" aria-hidden=\"true\">add</span>\n        <span data-design-text-token=\"body-sm\">打卡</span>\n      </button>\n    </div>"
+        }
+      ],
+      "id": "button",
+      "category": "Actions"
+    },
+    {
+      "variants": [
+        {
+          "html": "<div class=\"flex flex-wrap items-center gap-md\">\n      <!-- COMPONENT: card-elevated -->\n      <article\n        data-component-id=\"card-elevated\"\n        data-component-type=\"card\"\n        data-component-variant=\"elevated\"\n        class=\"w-full max-w-sm bg-surface border border-border-subtle rounded-xl p-lg shadow-sm flex flex-col gap-sm\"\n      >\n        <header class=\"flex items-center justify-between gap-md\">\n          <div class=\"flex items-center gap-sm\">\n            <span class=\"material-symbols-outlined text-title-lg text-accent\" aria-hidden=\"true\">notifications_active</span>\n            <h3 data-design-text-token=\"title-lg\" class=\"font-headline text-body-md font-semibold text-text-primary\">确认 12 月房租与水电缴费</h3>\n          </div>\n          <span data-design-text-token=\"label-sm\" class=\"font-body text-label-sm text-text-secondary tabular-nums\">12-29 09:00</span>\n        </header>\n        <div>\n          <p data-design-text-token=\"body-sm\" class=\"font-body text-body-sm text-text-secondary\">每月底前核对水电煤账单并完成转账。</p>\n        </div>\n      </article>\n    </div>",
+          "name": "Elevated"
+        },
+        {
+          "name": "Action",
+          "html": "<div class=\"flex flex-wrap items-center gap-md\">\n      <!-- COMPONENT: card-action -->\n      <article\n        data-component-id=\"card-action\"\n        data-component-type=\"card\"\n        data-component-variant=\"action\"\n        class=\"w-full max-w-sm bg-surface border border-border-subtle rounded-xl p-lg shadow-sm flex flex-col gap-md\"\n      >\n        <header class=\"flex items-start justify-between gap-md\">\n          <div class=\"flex items-center gap-sm\">\n            <span class=\"w-9 h-9 rounded-full bg-surface-dim flex items-center justify-center text-accent shrink-0\">\n              <span class=\"material-symbols-outlined text-title-lg\" aria-hidden=\"true\">local_fire_department</span>\n            </span>\n            <div>\n              <h3 data-design-text-token=\"body-md\" class=\"font-headline text-body-md font-semibold text-text-primary\">力量训练与跑步</h3>\n              <p data-design-text-token=\"label-sm\" class=\"font-body text-label-sm text-text-secondary\">每周 3 次</p>\n            </div>\n          </div>\n          <button\n            type=\"button\"\n            aria-label=\"打卡\"\n            class=\"inline-flex items-center justify-center w-9 h-9 rounded-full bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-fast\"\n          >\n            <span class=\"material-symbols-outlined text-body-md\" aria-hidden=\"true\">add</span>\n          </button>\n        </header>\n        <div>\n          <p data-design-text-token=\"body-sm\" class=\"font-body text-body-sm text-text-secondary\">每次至少 30 分钟有氧或力量训练</p>\n        </div>\n        <footer class=\"w-full h-1.5 bg-surface-container rounded-full overflow-hidden\">\n          <div class=\"h-full w-2/3 bg-primary rounded-full\"></div>\n        </footer>\n      </article>\n    </div>"
+        },
+        {
+          "html": "<div class=\"flex flex-wrap items-center gap-md\">\n      <!-- COMPONENT: card-interactive -->\n      <a\n        href=\"#detail\"\n        data-component-id=\"card-interactive\"\n        data-component-type=\"card\"\n        data-component-variant=\"interactive\"\n        class=\"w-full max-w-sm bg-surface border border-border-subtle hover:border-border rounded-xl p-lg shadow-sm transition-colors duration-fast flex items-center justify-between gap-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent\"\n      >\n        <div class=\"flex items-center gap-md\">\n          <span class=\"w-10 h-10 rounded-full bg-surface-dim flex items-center justify-center text-text-primary shrink-0\">\n            <span class=\"material-symbols-outlined text-title-lg\" aria-hidden=\"true\">restaurant</span>\n          </span>\n          <div>\n            <h3 data-design-text-token=\"body-md\" class=\"font-headline text-body-md font-semibold text-text-primary\">早午晚餐 · 早餐</h3>\n            <p data-design-text-token=\"label-sm\" class=\"font-body text-label-sm text-text-secondary\">吃了一个包子</p>\n          </div>\n        </div>\n        <span data-design-text-token=\"body-sm\" class=\"font-body text-body-sm font-semibold text-text-primary tabular-nums\">-¥5.00</span>\n      </a>\n\n      <!-- COMPONENT: card-interactive-2 -->\n      <div\n        role=\"button\"\n        tabindex=\"0\"\n        data-component-id=\"card-interactive-2\"\n        data-component-type=\"card\"\n        data-component-variant=\"interactive\"\n        class=\"w-full max-w-sm bg-surface border border-border-subtle hover:border-border rounded-xl p-lg shadow-sm transition-colors duration-fast flex items-center justify-between gap-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent\"\n      >\n        <div class=\"flex items-center gap-md\">\n          <span class=\"material-symbols-outlined text-title-lg text-text-muted\" aria-hidden=\"true\">radio_button_unchecked</span>\n          <h3 data-design-text-token=\"body-md\" class=\"font-body text-body-md text-text-primary\">核对本月支出报表</h3>\n        </div>\n        <span class=\"material-symbols-outlined text-body-md text-text-muted\" aria-hidden=\"true\">edit</span>\n      </div>\n    </div>",
+          "name": "Interactive"
+        }
+      ],
+      "name": "Card",
+      "category": "Containment",
+      "filePath": "components/card.html",
+      "id": "card"
+    },
+    {
+      "filePath": "components/input-field.html",
+      "id": "input-field",
+      "name": "Input Field",
+      "variants": [
+        {
+          "name": "Text",
+          "html": "<div class=\"flex flex-wrap items-center gap-md\">\n      <!-- COMPONENT: input-field-text -->\n      <label data-component-id=\"input-field-text\" data-component-type=\"input-field\" data-component-variant=\"text\" class=\"flex flex-col gap-xs w-full max-w-sm\">\n        <span data-design-text-token=\"label-sm\" class=\"font-body text-label-sm text-text-secondary\">备注</span>\n        <input\n          type=\"text\"\n          placeholder=\"输入备注内容\"\n          aria-describedby=\"input-field-text-1-hint\"\n          class=\"w-full bg-surface-dim border border-border rounded-xl px-md py-sm font-body text-body-sm text-text-primary placeholder:text-text-secondary focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none transition-colors duration-fast\"\n        >\n        <span id=\"input-field-text-1-hint\" data-design-text-token=\"label-sm\" class=\"font-body text-label-sm text-text-secondary\">简短描述即可</span>\n      </label>\n    </div>"
+        },
+        {
+          "name": "With Icon",
+          "html": "<div class=\"flex flex-wrap items-center gap-md\">\n      <!-- COMPONENT: input-field-icon -->\n      <label data-component-id=\"input-field-icon\" data-component-type=\"input-field\" data-component-variant=\"with-icon\" class=\"flex flex-col gap-xs w-full max-w-sm\">\n        <span data-design-text-token=\"label-sm\" class=\"font-body text-label-sm text-text-secondary\">快速记录</span>\n        <div class=\"relative flex items-center\">\n          <span class=\"material-symbols-outlined text-body-md text-text-muted absolute left-md pointer-events-none\" aria-hidden=\"true\">edit_note</span>\n          <input\n            type=\"text\"\n            placeholder=\"记一笔、建任务或问问情况...\"\n            class=\"w-full bg-surface-dim border border-border rounded-full pl-xl pr-md py-sm font-body text-body-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none transition-colors duration-fast\"\n          >\n        </div>\n      </label>\n    </div>"
+        }
+      ],
+      "category": "Forms"
+    }
+  ],
+  "version": 1,
+  "isGeneratingComponents": false
+}

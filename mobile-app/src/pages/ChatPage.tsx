@@ -1,0 +1,760 @@
+import { FormEvent, Fragment, useEffect, useRef, useState } from 'react';
+import { ArrowUp, Bell, ChevronUp, Loader2, LogOut, PenLine, RotateCcw, User } from 'lucide-react';
+import { AgentCardView } from '../components/AgentCardView';
+import {
+  BillEditDrawer,
+  EditableBill,
+  EditableNote,
+  EditableTaskCard,
+  EditableTodo,
+  NoteEditDrawer,
+  TaskCardEditDrawer,
+  TodoEditDrawer,
+} from '../components/EditDrawers';
+import { MarkdownText } from '../components/MarkdownText';
+import { BrandMark } from '../components/Pickers';
+import { AgentCard, ApiClient, buildClientTime, ChatMessageItem, DueReminder } from '../lib/api';
+
+const QUICK_EXAMPLES = [
+  '早上吃了一个包子花了5块',
+  '买青菜和鸡蛋花了42.5',
+  '明天9点提醒我交房租',
+  '建个每周健身3次的任务卡',
+  '搜一下我最近买咖啡花了多少钱',
+  '分析一下本月的消费情况',
+];
+
+function formatDateDivider(ymd: string, todayYmd: string): string {
+  if (ymd === todayYmd) return '今天';
+  const [y, m, d] = todayYmd.split('-').map(Number);
+  const yest = new Date(y, m - 1, d - 1);
+  const yestStr = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+  if (ymd === yestStr) return '昨天';
+  const parts = ymd.split('-');
+  if (parts.length === 3) return `${Number(parts[1])}月${Number(parts[2])}日`;
+  return ymd;
+}
+
+function cycleUnit(ct: string): string {
+  return ct === 'daily' ? '每天' : ct === 'monthly' ? '每月' : '每周';
+}
+
+interface Props {
+  api: ApiClient;
+  username: string;
+  refreshKey: number;
+  dueReminders: DueReminder[];
+  pendingCommand: string | null;
+  draftPrefill: string | null;
+  onConsumePendingCommand: () => void;
+  onConsumeDraftPrefill: () => void;
+  onOpenReminders: () => void;
+  onLogout: () => void;
+  onUnauthorized: () => void;
+  onDataMutated: () => void;
+  onDeleted: (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
+  onToast: (msg: string) => void;
+  registerBackHandler: (fn: () => boolean) => () => void;
+}
+
+export function ChatPage({
+  api,
+  username,
+  refreshKey,
+  dueReminders,
+  pendingCommand,
+  draftPrefill,
+  onConsumePendingCommand,
+  onConsumeDraftPrefill,
+  onOpenReminders,
+  onLogout,
+  onUnauthorized,
+  onDataMutated,
+  onDeleted,
+  onToast,
+  registerBackHandler,
+}: Props) {
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [baseline, setBaseline] = useState({ todayExpense: 0, weekExpense: 0, monthExpense: 0 });
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [loadingInit, setLoadingInit] = useState(true);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+
+  const [editingBill, setEditingBill] = useState<EditableBill | null>(null);
+  const [editingTodo, setEditingTodo] = useState<EditableTodo | null>(null);
+  const [editingNote, setEditingNote] = useState<EditableNote | null>(null);
+  const [editingTaskCard, setEditingTaskCard] = useState<EditableTaskCard | null>(null);
+
+  const scrollBoxRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const initialScrolledRef = useRef(false);
+  const skipNextAutoScrollRef = useRef(false);
+  const composingRef = useRef(false);
+  const lastRefreshKeyRef = useRef(refreshKey);
+
+  const ct = buildClientTime();
+
+  const overlayStateRef = useRef({
+    accountMenuOpen,
+    logoutConfirmOpen,
+    editingBill,
+    editingTodo,
+    editingNote,
+    editingTaskCard,
+  });
+  overlayStateRef.current = {
+    accountMenuOpen,
+    logoutConfirmOpen,
+    editingBill,
+    editingTodo,
+    editingNote,
+    editingTaskCard,
+  };
+
+  useEffect(() => {
+    return registerBackHandler(() => {
+      const s = overlayStateRef.current;
+      if (s.accountMenuOpen) {
+        setAccountMenuOpen(false);
+        return true;
+      }
+      if (s.logoutConfirmOpen) {
+        setLogoutConfirmOpen(false);
+        return true;
+      }
+      if (s.editingBill) {
+        setEditingBill(null);
+        return true;
+      }
+      if (s.editingTodo) {
+        setEditingTodo(null);
+        return true;
+      }
+      if (s.editingNote) {
+        setEditingNote(null);
+        return true;
+      }
+      if (s.editingTaskCard) {
+        setEditingTaskCard(null);
+        return true;
+      }
+      return false;
+    });
+  }, [registerBackHandler]);
+
+  const loadHistory = async () => {
+    try {
+      const res = await api.getChatHistory(undefined, 30);
+      setMessages(res.messages);
+      setHasMore(res.hasMore);
+      setBaseline(res.baseline);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载失败');
+    } finally {
+      setLoadingInit(false);
+    }
+  };
+
+  useEffect(() => {
+    loadHistory();
+  }, []);
+
+  useEffect(() => {
+    if (lastRefreshKeyRef.current === refreshKey) return;
+    lastRefreshKeyRef.current = refreshKey;
+    api
+      .getBaseline()
+      .then((res) => setBaseline(res.baseline))
+      .catch(() => undefined);
+  }, [refreshKey, api]);
+
+  useEffect(() => {
+    if (loadingInit) return;
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false;
+      return;
+    }
+    if (!initialScrolledRef.current) {
+      initialScrolledRef.current = true;
+      bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+      return;
+    }
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, sending, loadingInit]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 100)}px`;
+  }, [input]);
+
+  // 来自日程页 `+` 快捷预填（仅填入输入框并聚焦，用户说完回车即由 Agent 执行）
+  useEffect(() => {
+    if (draftPrefill) {
+      setInput(draftPrefill);
+      onConsumeDraftPrefill();
+      setTimeout(() => textareaRef.current?.focus(), 60);
+    }
+  }, [draftPrefill]);
+
+  const handleLoadOlder = async () => {
+    if (loadingMore || !hasMore || messages.length === 0) return;
+    const oldestId = messages[0].id;
+    const box = scrollBoxRef.current;
+    const prevScrollHeight = box?.scrollHeight || 0;
+    setLoadingMore(true);
+    try {
+      const res = await api.getChatHistory(oldestId, 30);
+      skipNextAutoScrollRef.current = true;
+      setMessages((prev) => [...res.messages, ...prev]);
+      setHasMore(res.hasMore);
+      requestAnimationFrame(() => {
+        if (box) {
+          box.scrollTop = box.scrollHeight - prevScrollHeight;
+        }
+      });
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载更早记录失败');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const sendText = async (rawText: string, replaceFailedMsgId?: number) => {
+    const text = rawText.trim();
+    if (!text || sending) return;
+    if (!replaceFailedMsgId) {
+      setInput('');
+    }
+    setSending(true);
+
+    const tempUserId = Date.now();
+    setMessages((prev) => {
+      const base = replaceFailedMsgId ? prev.filter((m) => m.id !== replaceFailedMsgId) : prev;
+      return replaceFailedMsgId
+        ? base
+        : [
+            ...base,
+            {
+              id: tempUserId,
+              sessionDate: buildClientTime().date,
+              role: 'user',
+              content: text,
+              cards: [],
+              createdAt: new Date().toISOString(),
+            },
+          ];
+    });
+
+    try {
+      const res = await api.sendChat(text);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: res.messageId || tempUserId + 1,
+          sessionDate: buildClientTime().date,
+          role: 'assistant',
+          content: res.reply,
+          cards: res.cards || [],
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      if (res.baseline) {
+        setBaseline(res.baseline);
+      } else {
+        api
+          .getBaseline()
+          .then((b) => setBaseline(b.baseline))
+          .catch(() => undefined);
+      }
+      onDataMutated();
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : '网络开了小差，请重试';
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: tempUserId + 2,
+          sessionDate: buildClientTime().date,
+          role: 'assistant',
+          content: errMsg,
+          cards: [],
+          createdAt: new Date().toISOString(),
+          failed: true,
+          retryPrompt: text,
+        },
+      ]);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  useEffect(() => {
+    if (pendingCommand && !sending) {
+      const cmd = pendingCommand;
+      onConsumePendingCommand();
+      sendText(cmd);
+    }
+  }, [pendingCommand, sending]);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    sendText(input);
+  };
+
+  const patchCardInMessages = (predicate: (c: AgentCard) => boolean, updater: (c: AgentCard) => AgentCard) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.cards && m.cards.length > 0
+          ? { ...m, cards: m.cards.map((c) => (predicate(c) ? updater(c) : c)) }
+          : m,
+      ),
+    );
+  };
+
+  const markCardDeleted = (entity: 'bill' | 'todo' | 'note' | 'task', id: number) => {
+    patchCardInMessages(
+      (c) => {
+        if (entity === 'bill') return c.type === 'bill' && Number(c.data.id) === id;
+        if (entity === 'note') return (c.type === 'note' || c.type === 'reminder') && Number(c.data.id) === id;
+        if (entity === 'task') return c.type === 'task_card' && Number(c.data.id) === id;
+        return false;
+      },
+      (c) => ({
+        ...c,
+        statusTag: '已删除',
+        badgeColor: 'slate',
+        data: { ...c.data, deleted: true },
+      }),
+    );
+  };
+
+  const handleToggleChatTodo = async (todoId: number) => {
+    const res = await api.toggleTodo(todoId);
+    onToast(res.status === 'completed' ? '已完成' : '已取消完成');
+    onDataMutated();
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-[#f8fafc]">
+      {/* Stitch 优化版极简顶栏：品牌徽标 + 标题，右侧双圆形纯白按钮 */}
+      <header className="shrink-0 bg-[#f8fafc] px-6 py-4 safe-pt flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BrandMark size={36} />
+          <h1 className="text-[20px] font-bold text-[#0f172a] tracking-tight truncate">AI 随手记</h1>
+        </div>
+
+        <div className="flex items-center gap-2 relative">
+          <button
+            type="button"
+            onClick={onOpenReminders}
+            className="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
+            aria-label="提醒通知"
+          >
+            <Bell className="w-5 h-5" />
+            {dueReminders.length > 0 && (
+              <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#ef4444]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAccountMenuOpen((v) => !v)}
+            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
+            aria-label="个人中心"
+          >
+            <User className="w-5 h-5" />
+          </button>
+
+          {accountMenuOpen && (
+            <>
+              <div onClick={() => setAccountMenuOpen(false)} className="fixed inset-0 z-30" />
+              <div className="absolute right-0 top-12 z-40 w-52 rounded-xl bg-white border border-[#e2e8f0] shadow-xl p-2 space-y-1.5">
+                <div className="px-3 py-2 border-b border-[#f1f5f9]">
+                  <div className="text-sm font-semibold text-[#0f172a] truncate">{username || 'admin'}</div>
+                  <div className="text-xs text-[#475569] mt-1 tabular-nums">
+                    今日 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    setLogoutConfirmOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#fef2f2] text-xs font-semibold text-[#dc2626] flex items-center gap-2"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  退出登录
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </header>
+
+      {/* 对话与记录流（px-6 宽裕边距 + gap-5 呼吸感） */}
+      <div ref={scrollBoxRef} className="flex-1 overflow-y-auto px-6 py-2 space-y-5">
+        {loadingInit ? (
+          <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
+        ) : messages.length === 0 ? (
+          <div className="py-4">
+            <div className="rounded-xl bg-white border border-[#f1f5f9] p-6 shadow-sm">
+              <div className="text-base font-bold text-[#0f172a]">记一笔，或吩咐一件事</div>
+              <p className="text-sm text-[#475569] mt-1 leading-relaxed">
+                一句话完成记账、记事设提醒、建待办与任务卡；点下方示例填入试试。
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {QUICK_EXAMPLES.map((ex) => (
+                  <button
+                    key={ex}
+                    type="button"
+                    onClick={() => {
+                      setInput(ex);
+                      textareaRef.current?.focus();
+                    }}
+                    className="text-left text-xs px-3 py-1.5 rounded-full bg-[#f8fafc] hover:bg-[#ffd84d]/30 text-[#0f172a] font-medium border border-[#e2e8f0] active:scale-95 transition"
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {hasMore && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={handleLoadOlder}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#e2e8f0] text-xs text-[#475569] shadow-xs active:scale-95 transition disabled:opacity-50"
+                >
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  {loadingMore ? '加载中…' : '查看更早记录'}
+                </button>
+              </div>
+            )}
+
+            {messages.map((m, idx) => {
+              const prevDate = idx > 0 ? messages[idx - 1].sessionDate : '';
+              const showDateDivider = m.sessionDate && m.sessionDate !== prevDate;
+              return (
+                <Fragment key={m.id}>
+                  {showDateDivider && (
+                    <div className="flex justify-center">
+                      <span className="px-3 py-0.5 rounded-full bg-[#f1f5f9] text-[11px] font-medium text-[#475569] tabular-nums">
+                        {formatDateDivider(m.sessionDate, ct.date)}
+                      </span>
+                    </div>
+                  )}
+                  <div className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-stretch'}`}>
+                    <div
+                      className={
+                        m.role === 'user'
+                          ? 'max-w-[85%] bg-[#ffd84d] text-black rounded-xl px-4 py-3 text-sm font-medium leading-relaxed whitespace-pre-wrap shadow-sm'
+                          : m.failed
+                            ? 'bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-xl px-4 py-3 text-sm leading-relaxed'
+                            : 'bg-white text-[#0f172a] border border-[#f1f5f9] rounded-xl p-5 shadow-sm'
+                      }
+                    >
+                      {m.role === 'assistant' && !m.failed ? <MarkdownText content={m.content} /> : m.content}
+                      {m.failed && m.retryPrompt && (
+                        <div className="mt-2.5 pt-2.5 border-t border-[#fecaca] flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() => sendText(m.retryPrompt!, m.id)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-[#ef4444] text-white active:scale-95 transition disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            重试发送
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInput(m.retryPrompt!);
+                              textareaRef.current?.focus();
+                            }}
+                            className="text-xs font-medium text-[#dc2626] underline"
+                          >
+                            改写内容
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {m.role === 'assistant' && m.cards && m.cards.length > 0 && (
+                      <div className="w-full">
+                        {m.cards.map((card, cIdx) => (
+                          <AgentCardView
+                            key={cIdx}
+                            card={card}
+                            api={api}
+                            onEditBill={setEditingBill}
+                            onEditTodo={setEditingTodo}
+                            onEditNote={setEditingNote}
+                            onEditTaskCard={setEditingTaskCard}
+                            onToggleTodo={handleToggleChatTodo}
+                            onUnauthorized={onUnauthorized}
+                            onToast={onToast}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </Fragment>
+              );
+            })}
+          </>
+        )}
+
+        {sending && (
+          <div className="flex items-start">
+            <div className="inline-flex items-center gap-2 rounded-xl bg-white border border-[#f1f5f9] px-4 py-3 text-xs text-[#475569] shadow-sm">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f59e0b]" />
+              正在处理…
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef} className="h-2" />
+      </div>
+
+      {/* Stitch 优化版悬浮胶囊输入栏 */}
+      <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc] px-6 pt-2 pb-3">
+        <div className="bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] rounded-full px-4 py-1.5 shadow-sm flex items-center gap-2 transition-colors">
+          <PenLine className="w-4.5 h-4.5 text-[#94a3b8] shrink-0" />
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                sendText(input);
+              }
+            }}
+            placeholder="记一笔、建任务或问问情况..."
+            className="flex-1 bg-transparent resize-none text-base text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none max-h-[100px] py-1.5 leading-snug"
+          />
+          <button
+            type="submit"
+            disabled={!input.trim() || sending}
+            className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
+            aria-label="发送"
+          >
+            <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+          </button>
+        </div>
+      </form>
+
+      {/* 退出登录二次确认弹窗 */}
+      {logoutConfirmOpen && (
+        <div
+          onClick={() => setLogoutConfirmOpen(false)}
+          className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[2px] flex items-center justify-center p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-2xl bg-white border border-[#e2e8f0] p-6 shadow-xl space-y-4"
+          >
+            <div>
+              <div className="text-base font-bold text-[#0f172a]">确认退出登录？</div>
+              <p className="text-xs text-[#475569] mt-1.5">退出后需要重新输入账号密码，云端数据不会丢失。</p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="flex-1 py-2.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoutConfirmOpen(false);
+                  onLogout();
+                }}
+                className="flex-1 py-2.5 rounded-full bg-[#ef4444] text-white text-xs font-semibold"
+              >
+                退出登录
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 对话结果卡片原地轻编辑抽屉 */}
+      <BillEditDrawer
+        bill={editingBill}
+        api={api}
+        onClose={() => setEditingBill(null)}
+        onSaved={(updated) => {
+          if (updated) {
+            patchCardInMessages(
+              (c) => c.type === 'bill' && Number(c.data.id) === updated.id,
+              (c) => ({
+                ...c,
+                title: `${updated.major_category} · ${updated.minor_category}`,
+                subtitle: `${updated.bill_date}｜${updated.note || '无备注'}`,
+                statusTag:
+                  updated.amount !== null
+                    ? `${updated.flow_type === 'income' ? '+' : '-'}¥${updated.amount.toFixed(2)}`
+                    : '待补金额',
+                badgeColor: updated.amount === null ? 'amber' : updated.flow_type === 'income' ? 'emerald' : 'indigo',
+                data: {
+                  ...c.data,
+                  flowType: updated.flow_type,
+                  majorCategory: updated.major_category,
+                  minorCategory: updated.minor_category,
+                  amount: updated.amount,
+                  billDate: updated.bill_date,
+                  note: updated.note,
+                  tags: updated.tags ? updated.tags.split(',').filter(Boolean) : [],
+                },
+              }),
+            );
+          }
+          onDataMutated();
+        }}
+        onDeleted={(entity, id, label) => {
+          markCardDeleted(entity, id);
+          onDeleted(entity, id, label);
+        }}
+        onToast={onToast}
+      />
+
+      <TodoEditDrawer
+        todo={editingTodo}
+        api={api}
+        onClose={() => setEditingTodo(null)}
+        onSaved={(updated) => {
+          if (updated) {
+            patchCardInMessages(
+              (c) => c.type === 'todo' && Array.isArray(c.data.items),
+              (c) => ({
+                ...c,
+                data: {
+                  ...c.data,
+                  items: (c.data.items as Array<{ id: number; title: string; todoDate?: string }>).map((it) =>
+                    it.id === updated.id ? { ...it, title: updated.title, todoDate: updated.todo_date } : it,
+                  ),
+                },
+              }),
+            );
+          }
+          onDataMutated();
+        }}
+        onDeleted={(entity, id, label) => {
+          patchCardInMessages(
+            (c) => c.type === 'todo' && Array.isArray(c.data.items),
+            (c) => ({
+              ...c,
+              data: {
+                ...c.data,
+                items: (c.data.items as Array<{ id: number }>).filter((it) => it.id !== id),
+              },
+            }),
+          );
+          onDeleted(entity, id, label);
+        }}
+        onToast={onToast}
+      />
+
+      <NoteEditDrawer
+        note={editingNote}
+        api={api}
+        onClose={() => setEditingNote(null)}
+        onSaved={(updated) => {
+          if (updated) {
+            patchCardInMessages(
+              (c) => (c.type === 'note' || c.type === 'reminder') && Number(c.data.id) === updated.id,
+              (c) => ({
+                ...c,
+                type: updated.note_type === 'reminder' ? 'reminder' : 'note',
+                title: updated.content,
+                subtitle: updated.remind_at || updated.target_date,
+                statusTag:
+                  updated.note_type === 'reminder'
+                    ? updated.reminder_status === 'done'
+                      ? '已提醒'
+                      : '提醒'
+                    : '记事',
+                badgeColor:
+                  updated.note_type === 'reminder'
+                    ? updated.reminder_status === 'done'
+                      ? 'emerald'
+                      : 'amber'
+                    : 'slate',
+                data: {
+                  ...c.data,
+                  noteType: updated.note_type,
+                  targetDate: updated.target_date,
+                  remindAt: updated.remind_at,
+                  content: updated.content,
+                  reminderStatus: updated.reminder_status,
+                  tags: updated.tags ? updated.tags.split(',').filter(Boolean) : [],
+                },
+              }),
+            );
+          }
+          onDataMutated();
+        }}
+        onDeleted={(entity, id, label) => {
+          markCardDeleted(entity, id);
+          onDeleted(entity, id, label);
+        }}
+        onToast={onToast}
+      />
+
+      <TaskCardEditDrawer
+        card={editingTaskCard}
+        api={api}
+        onClose={() => setEditingTaskCard(null)}
+        onSaved={(updated) => {
+          if (updated) {
+            patchCardInMessages(
+              (c) => c.type === 'task_card' && Number(c.data.id) === updated.id,
+              (c) => ({
+                ...c,
+                title: updated.name,
+                subtitle: `${cycleUnit(updated.cycle_type)} ${updated.target_count} 次${updated.description ? ` · ${updated.description}` : ''}`,
+                statusTag: updated.status === 'archived' ? '已归档' : `${cycleUnit(updated.cycle_type)}${updated.target_count}次`,
+                badgeColor: updated.status === 'archived' ? 'slate' : 'amber',
+                data: {
+                  ...c.data,
+                  name: updated.name,
+                  description: updated.description,
+                  cycleType: updated.cycle_type,
+                  targetCount: updated.target_count,
+                  status: updated.status,
+                  tags: updated.tags ? updated.tags.split(',').filter(Boolean) : [],
+                },
+              }),
+            );
+          }
+          onDataMutated();
+        }}
+        onDeleted={(entity, id, label) => {
+          markCardDeleted(entity, id);
+          onDeleted(entity, id, label);
+        }}
+        onToast={onToast}
+      />
+    </div>
+  );
+}

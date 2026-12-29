@@ -1,0 +1,26 @@
+{
+  "name": "ai-life-agent-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --persist-to .wrangler/state --port 8787",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 execute ai-life-db --local --persist-to .wrangler/state --file=./src/db/schema.sql",
+    "db:seed:local": "wrangler d1 execute ai-life-db --local --persist-to .wrangler/state --file=./src/db/seed_categories.sql",
+    "db:init:remote": "wrangler d1 execute ai-life-db --remote --file=./src/db/schema.sql",
+    "db:seed:remote": "wrangler d1 execute ai-life-db --remote --file=./src/db/seed_categories.sql",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "^4.7.10",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250501.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4",
+    "wrangler": "^4.16.0"
+  }
+}

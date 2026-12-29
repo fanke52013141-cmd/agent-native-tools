@@ -1,0 +1,234 @@
+import { getQuickTodayBaseline } from '../services/stats';
+import { ClientTimeInfo } from '../types';
+import { addDays, buildDateAnchorText, getTaskCycleKey } from '../utils/time';
+
+/**
+ * 动态上下文装配器（V3.1 终审加固版）
+ * - 消除任务卡 N+1 查询（单条 SQL 聚合）
+ * - 分类树附带易混大类短辨析（小宝消费 vs 小宝经费、水果零食含咖啡奶茶）
+ * - 待办上下文覆盖至未来 7 天
+ * - 到期提醒精确比对 remind_at 时刻，绝不提前把今晚提醒当到期
+ */
+export async function assembleDynamicContext(db: D1Database, clientTime: ClientTimeInfo): Promise<string> {
+  const today = clientTime.date;
+  const plus7 = addDays(today, 7);
+  const currentKey = `${today} ${clientTime.time}`;
+
+  const [
+    categoriesRes,
+    weeklyPatchRow,
+    recentFeedbackRes,
+    tasksRes,
+    taskCycleCountsRes,
+    todosRes,
+    recentBillsRes,
+    pendingBillsRes,
+    recentNotesRes,
+    dueRemindersRes,
+    baseline,
+  ] = await Promise.all([
+    db
+      .prepare(
+        `SELECT flow_type, major_name, minor_name FROM categories
+         WHERE is_active = 1 ORDER BY flow_type ASC, sort_order ASC, id ASC`,
+      )
+      .all<{ flow_type: string; major_name: string; minor_name: string }>(),
+    db
+      .prepare(`SELECT prompt_patch FROM weekly_prompt_patches WHERE is_active = 1 ORDER BY id DESC LIMIT 1`)
+      .first<{ prompt_patch: string }>(),
+    db
+      .prepare(
+        `SELECT entity_type, raw_input, ai_output, user_corrected
+         FROM ai_feedback_samples WHERE optimized = 0 ORDER BY id DESC LIMIT 8`,
+      )
+      .all<{ entity_type: string; raw_input: string; ai_output: string; user_corrected: string }>(),
+    db
+      .prepare(`SELECT id, name, cycle_type, target_count FROM task_cards WHERE is_deleted = 0 AND status = 'active' ORDER BY id ASC LIMIT 20`)
+      .all<{ id: number; name: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number }>(),
+    db
+      .prepare(
+        `SELECT task_card_id, cycle_key, COUNT(*) AS cnt
+         FROM task_checkins WHERE is_deleted = 0
+         GROUP BY task_card_id, cycle_key`,
+      )
+      .all<{ task_card_id: number; cycle_key: string; cnt: number }>(),
+    db
+      .prepare(
+        `SELECT id, title, todo_date FROM todos
+         WHERE is_deleted = 0 AND status = 'pending' AND todo_date <= ?
+         ORDER BY todo_date ASC, id DESC LIMIT 24`,
+      )
+      .bind(plus7)
+      .all<{ id: number; title: string; todo_date: string }>(),
+    db
+      .prepare(
+        `SELECT id, flow_type, major_category, minor_category, amount, bill_date, note
+         FROM bills WHERE status = 'confirmed' ORDER BY id DESC LIMIT 6`,
+      )
+      .all<{
+        id: number;
+        flow_type: string;
+        major_category: string;
+        minor_category: string;
+        amount: number;
+        bill_date: string;
+        note: string;
+      }>(),
+    db
+      .prepare(
+        `SELECT id, major_category, minor_category, bill_date, note
+         FROM bills WHERE status = 'pending_amount' ORDER BY id DESC LIMIT 3`,
+      )
+      .all<{ id: number; major_category: string; minor_category: string; bill_date: string; note: string }>(),
+    db
+      .prepare(
+        `SELECT id, note_type, target_date, remind_at, content, reminder_status
+         FROM notes WHERE is_deleted = 0 ORDER BY id DESC LIMIT 5`,
+      )
+      .all<{
+        id: number;
+        note_type: string;
+        target_date: string;
+        remind_at: string | null;
+        content: string;
+        reminder_status: string;
+      }>(),
+    db
+      .prepare(
+        `SELECT id, target_date, remind_at, content
+         FROM notes
+         WHERE is_deleted = 0 AND note_type = 'reminder' AND reminder_status = 'pending'
+           AND (target_date < ? OR (target_date = ? AND (remind_at IS NULL OR remind_at <= ?)))
+         ORDER BY target_date ASC, id ASC LIMIT 5`,
+      )
+      .bind(today, today, currentKey)
+      .all<{ id: number; target_date: string; remind_at: string | null; content: string }>(),
+    getQuickTodayBaseline(db, today),
+  ]);
+
+  const buildCatTree = (flow: 'expense' | 'income') => {
+    const map = new Map<string, string[]>();
+    for (const row of categoriesRes.results || []) {
+      if (row.flow_type !== flow) continue;
+      const list = map.get(row.major_name) || [];
+      list.push(row.minor_name);
+      map.set(row.major_name, list);
+    }
+    return Array.from(map.entries())
+      .map(([maj, mins]) => `${maj}(${mins.join('/')})`)
+      .join(' | ');
+  };
+  const expenseTree = buildCatTree('expense') || '其他(未细分)';
+  const incomeTree = buildCatTree('income') || '其他收入(未细分)';
+
+  // 单次 Map 聚合任务卡当期进度（零 N+1 查询）
+  const countMap = new Map<string, number>();
+  for (const r of taskCycleCountsRes.results || []) {
+    countMap.set(`${r.task_card_id}:${r.cycle_key}`, Number(r.cnt || 0));
+  }
+  const activeTasks = tasksRes.results || [];
+  const taskLines =
+    activeTasks.length > 0
+      ? activeTasks
+          .map((t) => {
+            const key = getTaskCycleKey(t.cycle_type, today);
+            const cnt = countMap.get(`${t.id}:${key}`) || 0;
+            const unit = t.cycle_type === 'daily' ? '日' : t.cycle_type === 'weekly' ? '周' : '月';
+            return `[T${t.id}]${t.name}(${unit}${cnt}/${t.target_count})`;
+          })
+          .join(' ')
+      : '无';
+
+  const tomorrow = addDays(today, 1);
+  const pendingTodos = todosRes.results || [];
+  const todoLines =
+    pendingTodos.length > 0
+      ? pendingTodos
+          .map((t) => {
+            const tag =
+              t.todo_date === today
+                ? '今日'
+                : t.todo_date === tomorrow
+                  ? '明日'
+                  : t.todo_date < today
+                    ? `逾期${t.todo_date}`
+                    : t.todo_date;
+            return `[D${t.id}]${t.title}(${tag})`;
+          })
+          .join(' ')
+      : '无';
+
+  const recentBillLines =
+    (recentBillsRes.results || [])
+      .map((b) => `[B${b.id}]${b.bill_date} ${b.major_category}/${b.minor_category} ¥${b.amount} ${b.note}`)
+      .join(' ; ') || '无';
+  const pendingBillLines =
+    (pendingBillsRes.results || [])
+      .map((b) => `[B${b.id}]${b.bill_date} ${b.major_category}/${b.minor_category} 金额待补(${b.note})`)
+      .join(' ; ') || '无';
+  const recentNoteLines =
+    (recentNotesRes.results || [])
+      .map((n) => `[N${n.id}]${n.remind_at || n.target_date}${n.note_type === 'reminder' ? '(提醒)' : '(记事)'}:${n.content.slice(0, 24)}`)
+      .join(' ; ') || '无';
+
+  const weeklyPatchText = weeklyPatchRow?.prompt_patch?.trim() || '暂无';
+  const recentNegLines =
+    (recentFeedbackRes.results || [])
+      .map((c) => `[${c.entity_type}]“${c.raw_input.slice(0, 18)}”勿判(${c.ai_output})，应为(${c.user_corrected})`)
+      .join(' ; ') || '无';
+
+  const dueLines =
+    (dueRemindersRes.results || [])
+      .map((r) => `[N${r.id}]${r.remind_at || r.target_date}:${r.content}`)
+      .join(' ; ') || '无';
+
+  return `你是「AI 随手记」个人生活助手，负责用工具帮用户记账、记事设提醒、管理待办与周期任务卡，并基于真实统计数据给出清晰分析。
+
+【核心准则】
+0. 【铁律】凡涉及记账、改删、建待办、勾待办、设提醒、建任务卡、打卡、搜索历史记录/流水、查统计或导出，必须真实调用对应工具函数；下方「最近账单/最近记事」仅展示最近几条供定位编号，绝非全量数据库，严禁不调工具就凭印象口头回复“已记下/已创建/已打卡/已找到/共花了多少”！
+1. 严格依据「实时时空锚点」换算相对日期（前天/昨天/今天/明天/上周/上月/去年），严禁算错日期。
+2. 账单分类是固定成熟体系，大类与小类必须 100% 取自下方分类树，严禁编造新名称。
+   - 易混辨析：买菜做饭食材->买菜菜；日常正餐->早午晚餐；聚餐大餐火锅烧烤->腐败海吃；咖啡奶茶饮品/水果零食->水果零食；给小宝买衣物玩具日用->小宝消费；小宝班级/活动/零花/教育杂费->小宝经费。
+   - 优先遵守「每周自优化补丁」与「本周反面示例」。
+3. 一句话含多个动作（如批量记多笔账、记账+打卡+勾待办）时，一次并行调用多个工具！
+4. 记账备注精简提炼；浓缩失败填原话。每次新增账单、记事、提醒、待办或任务卡时，顺手在参数 tags 中打上 1~3 个极简中文搜索标签（不带#，如 拿铁/通勤/小宝/房租/健身）。未提金额时照常调 add_bill（不填 amount）并问花了多少；若存在待补金额账单且用户回复纯数字，必须传对应 bill_id 调 update_bill 补填。
+5. 搜索与分析：凡用户说“搜一下/找一下/查一下某笔流水、某关键词、某标签(#xxx)或某金额区间”，必须调用 search_records（绝不可直接凭上下文瞎猜）；收到“分析/为什么贵了/对比上月”请求时，调用统计工具读取数据，用清晰分点输出结论与 1~2 条可执行建议。
+6. 报表导出只调 export_report 生成纯数据双 Sheet Excel。
+7. 回复自然简洁，不说技术名词或工具函数名，也严禁输出 [记账...]、[提醒...]、[待办...]、[打卡...] 等方括号内部记录标记。
+
+【实时时空锚点】
+${buildDateAnchorText(clientTime)}
+
+【支出基线】
+今日 ¥${baseline.todayExpense.toFixed(2)} | 本周 ¥${baseline.weekExpense.toFixed(2)} | 本月 ¥${baseline.monthExpense.toFixed(2)}
+
+【固定支出分类树】
+${expenseTree}
+
+【固定收入分类树】
+${incomeTree}
+
+【每周自优化提示词补丁】
+${weeklyPatchText}
+
+【本周最新反面示例】
+${recentNegLines}
+
+【活跃任务卡】
+${taskLines}
+
+【未完成待办（含未来7天）】
+${todoLines}
+
+【最近账单】
+${recentBillLines}
+
+【待补金额账单】
+${pendingBillLines}
+
+【最近记事与提醒】
+${recentNoteLines}
+
+【当前已到期未读提醒】
+${dueLines}`;
+}

@@ -1,0 +1,161 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 — AI 随手记</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="53d95e317a5c1539===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#ffd84d',
+        'on-primary': '#0f172a',
+        'primary-hover': '#f2c938',
+        'secondary': '#645f3f',
+        'accent': '#f59e0b',
+        'neutral': '#ffffff',
+        'surface': '#ffffff',
+        'on-surface': '#0f172a',
+        'on-surface-variant': '#475569',
+        'surface-dim': '#f7f4ec',
+        'surface-container': '#f2efe6',
+        'background': '#faf8f2',
+        'text-primary': '#0f172a',
+        'text-secondary': '#475569',
+        'text-muted': '#687281',
+        'border': '#eae5d9',
+        'outline': '#eae5d9',
+        'border-subtle': '#f4f1e8',
+        'error': '#D83D3D',
+        'success': '#0C875E',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '14px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'unit': '8px',
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '1.2', fontWeight: '700' }],
+        'display-lg-mobile': ['36px', { lineHeight: '1.25', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '1.25', fontWeight: '700' }],
+        'headline-md': ['28px', { lineHeight: '1.25', fontWeight: '600' }],
+        'headline-sm': ['24px', { lineHeight: '1.3', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '1.3', fontWeight: '600' }],
+        'body-md': ['16px', { lineHeight: '1.5', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '1.5', fontWeight: '400' }],
+        'label-sm': ['12px', { lineHeight: '1.5', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'fast': '150ms',
+        'standard': '250ms',
+      },
+      transitionTimingFunction: {
+        'fast': 'ease-out',
+        'standard': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <main class="min-h-screen flex flex-col justify-center px-6 py-10 max-w-md mx-auto">
+    <!-- Brand Mark & Title -->
+    <div class="flex flex-col items-center text-center mb-10">
+      <div class="w-16 h-16 rounded-xl bg-primary flex items-center justify-center mb-4">
+        <div class="w-9 h-9 rounded-lg bg-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-primary text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">auto_awesome</span>
+        </div>
+      </div>
+      <h1 class="font-headline text-headline-md text-text-primary tracking-tight" data-design-text-token="headline-md">AI 随手记</h1>
+      <p class="text-body-sm text-text-secondary mt-1.5" data-design-text-token="body-sm">一句话记账 · 记事提醒 · 待办 · 任务卡</p>
+    </div>
+
+    <!-- Clean Flat Login Card -->
+    <section class="bg-surface border border-border rounded-xl p-6 flex flex-col gap-5">
+      <form class="flex flex-col gap-4" onsubmit="event.preventDefault();">
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-1.5">
+          <span class="text-label-sm font-medium text-text-secondary" data-design-text-token="label-sm">账号</span>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-body-md text-text-muted absolute left-3.5 pointer-events-none" aria-hidden="true">person</span>
+            <input type="text" value="admin" placeholder="请输入账号" class="w-full bg-surface-dim border border-border rounded-full pl-10 pr-4 py-2.5 text-body-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-on-primary focus:ring-0 transition-colors duration-fast">
+          </div>
+        </label>
+
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-1.5">
+          <span class="text-label-sm font-medium text-text-secondary" data-design-text-token="label-sm">密码</span>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-body-md text-text-muted absolute left-3.5 pointer-events-none" aria-hidden="true">lock</span>
+            <input id="password-input" type="password" placeholder="请输入密码" autocomplete="current-password" class="w-full bg-surface-dim border border-border rounded-full pl-10 pr-10 py-2.5 text-body-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-on-primary focus:ring-0 transition-colors duration-fast">
+            <button type="button" id="toggle-password" aria-label="显示或隐藏密码" class="absolute right-3.5 text-text-muted hover:text-text-primary inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+        </label>
+
+        <!-- Collapsible Server Address -->
+        <div class="pt-1">
+          <button type="button" id="toggle-server" class="w-full flex items-center justify-between py-2 text-body-sm text-text-secondary hover:text-text-primary transition-colors duration-fast">
+            <span class="inline-flex items-center gap-2">
+              <span class="material-symbols-outlined text-body-md text-text-muted" aria-hidden="true">dns</span>
+              <span data-design-text-token="body-sm">服务地址</span>
+            </span>
+            <span class="material-symbols-outlined text-body-md text-text-muted" aria-hidden="true">expand_more</span>
+          </button>
+          <div id="server-panel" hidden class="pt-2">
+            <input type="url" value="https://api.suishouji.local" placeholder="https://..." class="w-full bg-surface-dim border border-border rounded-lg px-3.5 py-2 text-body-sm text-text-primary focus:outline-none focus:border-on-primary focus:ring-0">
+          </div>
+        </div>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full mt-2 inline-flex items-center justify-center bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body-md py-3 rounded-full transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-primary">
+          <span data-design-text-token="body-md">登录</span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const pwdInput = document.getElementById('password-input');
+    const pwdBtn = document.getElementById('toggle-password');
+    if (pwdBtn && pwdInput) {
+      pwdBtn.addEventListener('click', () => {
+        const isPwd = pwdInput.type === 'password';
+        pwdInput.type = isPwd ? 'text' : 'password';
+        pwdBtn.querySelector('span').textContent = isPwd ? 'visibility_off' : 'visibility';
+      });
+    }
+    const srvBtn = document.getElementById('toggle-server');
+    const srvPanel = document.getElementById('server-panel');
+    if (srvBtn && srvPanel) {
+      srvBtn.addEventListener('click', () => {
+        srvPanel.hidden = !srvPanel.hidden;
+      });
+    }
+  </script>
+
+
+</body></html>

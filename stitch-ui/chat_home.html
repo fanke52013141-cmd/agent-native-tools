@@ -1,0 +1,231 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>助手主页 — AI 随手记</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="334689750c27b10e===../../tailwind.config.js">globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  content: [
+    "./screens/**/*.{html,js}",
+    "./components/**/*.{html,js}",
+    "./*.html",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        primary: '#ffd84d',
+        'primary-hover': '#d9b841',
+        'on-primary': '#000000',
+        secondary: '#645f3f',
+        neutral: '#ffffff',
+        accent: '#f59e0b',
+        surface: '#ffffff',
+        'on-surface': '#0f172a',
+        'on-surface-variant': '#475569',
+        'surface-dim': '#f8fafc',
+        'surface-container': '#f1f5f9',
+        background: '#ffffff',
+        'text-primary': '#0f172a',
+        'text-secondary': '#475569',
+        'text-muted': '#94a3b8',
+        border: '#e2e8f0',
+        outline: '#e2e8f0',
+        'border-subtle': '#f1f5f9',
+        error: '#ef4444',
+        success: '#10b981',
+      },
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', 'sans-serif'],
+        headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+        title: ['"Plus Jakarta Sans"', 'sans-serif'],
+        body: ['"Plus Jakarta Sans"', 'sans-serif'],
+        label: ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '1.2', fontWeight: '700' }],
+        'display-lg-mobile': ['36px', { lineHeight: '1.25', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '1.25', fontWeight: '700' }],
+        'headline-md': ['28px', { lineHeight: '1.25', fontWeight: '600' }],
+        'headline-sm': ['24px', { lineHeight: '1.3', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '1.3', fontWeight: '600' }],
+        'body-md': ['16px', { lineHeight: '1.5', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '1.5', fontWeight: '400' }],
+        'label-sm': ['12px', { lineHeight: '1.5', fontWeight: '500' }],
+      },
+      borderRadius: {
+        sm: '2px',
+        DEFAULT: '4px',
+        md: '6px',
+        lg: '8px',
+        xl: '12px',
+        full: '9999px',
+      },
+      spacing: {
+        xs: '4px',
+        sm: '8px',
+        md: '16px',
+        lg: '24px',
+        xl: '32px',
+      },
+      transitionDuration: {
+        fast: '150ms',
+        standard: '250ms',
+      },
+      transitionTimingFunction: {
+        fast: 'ease-out',
+        standard: 'ease-in-out',
+      },
+    },
+  },
+  plugins: [],
+};</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface-dim text-text-primary antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-surface-dim">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-20 bg-surface-dim px-lg py-md flex items-center justify-between gap-md">
+      <div class="flex items-center gap-sm">
+        <span class="w-9 h-9 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">auto_awesome</span>
+        </span>
+        <h1 data-design-text-token="title-lg" class="font-headline text-title-lg font-bold text-text-primary">AI 随手记</h1>
+      </div>
+
+      <div class="flex items-center gap-sm">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="提醒通知" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-border-subtle hover:bg-surface-container text-text-secondary hover:text-text-primary transition-colors duration-fast">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+          <span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-error"></span>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="个人中心" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-border-subtle hover:bg-surface-container text-text-secondary hover:text-text-primary transition-colors duration-fast">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Conversation & Feed -->
+    <main class="flex-1 px-lg py-sm flex flex-col gap-lg">
+
+      <!-- Clean Record Card: Bill -->
+      <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-border-subtle rounded-xl p-md shadow-sm flex items-center justify-between gap-md">
+        <div class="flex items-center gap-md min-w-0">
+          <span class="w-10 h-10 rounded-full bg-surface-dim flex items-center justify-center text-accent shrink-0">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">restaurant</span>
+          </span>
+          <div class="min-w-0">
+            <h2 data-design-text-token="body-md" class="font-headline text-body-md font-semibold text-text-primary truncate">早午晚餐 · 早餐</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary truncate">吃了一个包子</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-sm shrink-0">
+          <span data-design-text-token="body-md" class="font-body text-body-md font-semibold text-text-primary tabular-nums">-¥5.00</span>
+          <button type="button" aria-label="编辑账单" class="w-8 h-8 rounded-full hover:bg-surface-dim flex items-center justify-center text-text-secondary transition-colors duration-fast">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">edit</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- Clean Record Card: Habit Check-in -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border-subtle rounded-xl p-md shadow-sm flex items-center justify-between gap-md">
+        <div class="flex items-center gap-md min-w-0">
+          <span class="w-10 h-10 rounded-full bg-surface-dim flex items-center justify-center text-accent shrink-0">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">local_fire_department</span>
+          </span>
+          <div class="min-w-0">
+            <h2 data-design-text-token="body-md" class="font-headline text-body-md font-semibold text-text-primary truncate">力量训练与跑步</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary truncate">已完成今日打卡</p>
+          </div>
+        </div>
+        <span class="w-9 h-9 rounded-full bg-surface-dim flex items-center justify-center text-success shrink-0" aria-label="已打卡">
+          <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+        </span>
+      </article>
+
+      <!-- User Query Bubble -->
+      <div class="flex justify-end">
+        <div class="bg-primary text-on-primary rounded-xl px-md py-md max-w-[85%] shadow-sm">
+          <p data-design-text-token="body-sm" class="font-body text-body-sm font-medium text-pretty">
+            请结合 12 月支出数据，给我一份简明的分析报告和改进建议
+          </p>
+        </div>
+      </div>
+
+      <!-- AI Response Card -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border-subtle rounded-xl p-lg shadow-sm flex flex-col gap-md">
+        <header class="flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm">
+            <span class="material-symbols-outlined text-title-lg text-accent" aria-hidden="true">insights</span>
+            <h2 data-design-text-token="body-md" class="font-headline text-body-md font-bold text-text-primary">12 月支出概览与建议</h2>
+          </div>
+        </header>
+
+        <ul class="flex flex-col gap-md font-body text-body-sm text-text-secondary text-pretty">
+          <li class="flex items-start gap-sm">
+            <span class="material-symbols-outlined text-body-md text-success mt-0.5 shrink-0" aria-hidden="true">eco</span>
+            <span data-design-text-token="body-sm"><strong class="text-text-primary font-semibold">饮食结构健康</strong>：买菜菜占比 56.0%，居家烹饪比例高。</span>
+          </li>
+          <li class="flex items-start gap-sm">
+            <span class="material-symbols-outlined text-body-md text-accent mt-0.5 shrink-0" aria-hidden="true">shopping_basket</span>
+            <span data-design-text-token="body-sm"><strong class="text-text-primary font-semibold">最大细分项</strong>：肉蛋奶水产 ¥526.40，建议下周优先消耗冰箱库存。</span>
+          </li>
+          <li class="flex items-start gap-sm">
+            <span class="material-symbols-outlined text-body-md text-text-secondary mt-0.5 shrink-0" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="body-sm"><strong class="text-text-primary font-semibold">待补全金额</strong>：还有一笔拿铁待补金额，可前往看板一键补填。</span>
+          </li>
+        </ul>
+      </article>
+
+    </main>
+
+    <!-- Bottom Dock: Composer + Navigation -->
+    <div class="sticky bottom-0 z-20 bg-surface-dim pt-sm">
+      <!-- Composer -->
+      <div class="px-lg pb-md">
+        <div class="bg-surface border border-border rounded-full px-md py-xs shadow-sm flex items-center gap-sm">
+          <span class="material-symbols-outlined text-title-lg text-text-secondary shrink-0" aria-hidden="true">edit_note</span>
+          <input type="text" placeholder="记一笔、建任务或问问情况..." aria-label="输入指令或记录" class="flex-1 bg-transparent border-0 p-xs font-body text-body-sm text-text-primary placeholder:text-text-secondary focus:ring-0 focus:outline-none">
+          <button type="button" aria-label="语音输入" class="w-9 h-9 rounded-full hover:bg-surface-dim flex items-center justify-center text-text-secondary transition-colors duration-fast shrink-0">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">mic</span>
+          </button>
+          <button type="button" aria-label="发送" class="w-9 h-9 rounded-full bg-primary hover:bg-primary-hover text-on-primary flex items-center justify-center transition-colors duration-fast shrink-0">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_upward</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Shared Bottom Navigation -->
+      <nav aria-label="主导航" class="bg-surface border-t border-border-subtle px-lg py-sm grid grid-cols-3 gap-sm">
+        <a href="../assistant-home/AssistantHome.html" class="flex flex-col items-center gap-xs py-xs text-text-primary" aria-current="page">
+          <span class="px-md py-xs rounded-full bg-primary text-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">chat_bubble</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-body text-label-sm font-semibold">助手</span>
+        </a>
+        <a href="../schedule/Schedule.html" class="flex flex-col items-center gap-xs py-xs text-text-secondary hover:text-text-primary transition-colors duration-fast">
+          <span class="px-md py-xs rounded-full flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calendar_today</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-body text-label-sm">日程</span>
+        </a>
+        <a href="../dashboard/Dashboard.html" class="flex flex-col items-center gap-xs py-xs text-text-secondary hover:text-text-primary transition-colors duration-fast">
+          <span class="px-md py-xs rounded-full flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">bar_chart</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-body text-label-sm">看板</span>
+        </a>
+      </nav>
+    </div>
+
+  </div>
+
+
+</body></html>

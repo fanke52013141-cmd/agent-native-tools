@@ -1,0 +1,283 @@
+import { GeminiFunctionDeclaration } from '../gemini';
+
+/** V3.0 精炼 18 个内部原子工具（固定成熟分类体系 + 每周后台自动自优化，不再暴露 C 端分类修改与手动学习工具） */
+export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
+  // ================ 1. 账单域（4个） ================
+  {
+    name: 'add_bill',
+    description: '记录一笔新账单（支出或收入）。必须从固定分类树中选择大类和小类；未提及金额则省略 amount，系统将标为待补金额；备注浓缩失败则填原话。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        flow_type: { type: 'STRING', description: 'expense(支出，默认) 或 income(收入)' },
+        major_category: { type: 'STRING', description: '大类名称，必须匹配固定分类树' },
+        minor_category: { type: 'STRING', description: '小类名称，匹配该大类下的小类；不确定填未细分' },
+        amount: { type: 'NUMBER', description: '金额数字（元）。用户未说金额请留空' },
+        bill_date: { type: 'STRING', description: '日期 YYYY-MM-DD，默认当天' },
+        note: { type: 'STRING', description: '简短备注；浓缩失败填原话' },
+        tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1~3个便于搜索的简短中文标签（不带#），如 ["包子","早餐"]' },
+      },
+      required: ['major_category'],
+    },
+  },
+  {
+    name: 'update_bill',
+    description: '修改已有账单（含补填金额、纠错分类、改日期/备注）。修改后系统自动采集反面示例供每周提示词自优化。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        bill_id: { type: 'INTEGER', description: '账单ID数字（如 [B88] 传 88）；不传默认最近一笔' },
+        amount: { type: 'NUMBER', description: '新金额（元）' },
+        major_category: { type: 'STRING', description: '新大类' },
+        minor_category: { type: 'STRING', description: '新小类' },
+        bill_date: { type: 'STRING', description: '新日期 YYYY-MM-DD' },
+        note: { type: 'STRING', description: '新备注' },
+        tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '可选：新标签数组（1~3个）' },
+        flow_type: { type: 'STRING', description: 'expense 或 income' },
+      },
+    },
+  },
+  {
+    name: 'delete_bill',
+    description: '删除（撤销）一笔账单。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        bill_id: { type: 'INTEGER', description: '账单ID数字；不传默认删除最近一笔' },
+      },
+    },
+  },
+  {
+    name: 'query_bills_stats',
+    description: '查询指定月、年或自定义时间范围的账单汇总、大类消费降序排行、大类下钻小类排行及流水，用于回答查询或生成AI财务分析报告。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        period: { type: 'STRING', description: 'today / week / month / last_month / year / YYYY-MM / YYYY' },
+        start_date: { type: 'STRING', description: '自定义开始日期 YYYY-MM-DD' },
+        end_date: { type: 'STRING', description: '自定义结束日期 YYYY-MM-DD' },
+        flow_type: { type: 'STRING', description: 'expense(默认) 或 income' },
+        major_category: { type: 'STRING', description: '可选：下钻查看指定大类' },
+        minor_category: { type: 'STRING', description: '可选：筛选指定小类' },
+      },
+    },
+  },
+
+  // ================ 2. 记事与提醒域（5个） ================
+  {
+    name: 'add_note',
+    description: '记录一条普通记事。默认归档到当天，涉及其他日期则自动归档至对应 target_date。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        content: { type: 'STRING', description: '记事内容' },
+        target_date: { type: 'STRING', description: '归档日期 YYYY-MM-DD，默认当天' },
+        tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1~3个便于搜索的简短中文标签（不带#）' },
+      },
+      required: ['content'],
+    },
+  },
+  {
+    name: 'add_reminder',
+    description: '创建定时提醒，到达目标日期/时刻时弹出提醒弹窗。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        content: { type: 'STRING', description: '提醒事项' },
+        target_date: { type: 'STRING', description: '提醒日期 YYYY-MM-DD' },
+        remind_time: { type: 'STRING', description: '具体时刻 HH:mm，默认 09:00' },
+        tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1~3个便于搜索的简短中文标签（不带#）' },
+      },
+      required: ['content', 'target_date'],
+    },
+  },
+  {
+    name: 'update_note_or_reminder',
+    description: '修改记事/提醒、标记已提醒、推迟明天或转为今日待办。修改内容/日期自动记录反面示例。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        note_id: { type: 'INTEGER', description: '记录ID数字；不传默认最近一条' },
+        content: { type: 'STRING', description: '新内容' },
+        target_date: { type: 'STRING', description: '新日期 YYYY-MM-DD' },
+        remind_time: { type: 'STRING', description: '新时刻 HH:mm' },
+        note_type: { type: 'STRING', description: '可选：切换为 note(纯记事) 或 reminder(提醒)' },
+        action: { type: 'STRING', description: 'update(默认) / mark_done / snooze_tomorrow / convert_to_todo' },
+      },
+    },
+  },
+  {
+    name: 'delete_note_or_reminder',
+    description: '删除一条记事或提醒。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        note_id: { type: 'INTEGER', description: '记录ID数字' },
+      },
+      required: ['note_id'],
+    },
+  },
+  {
+    name: 'query_notes',
+    description: '查询指定月、年或自定义时间范围的记事与提醒统计及清单，用于查询或生成记事板块 AI 分析。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        period: { type: 'STRING', description: 'today / week / month / year / upcoming / YYYY-MM / YYYY' },
+        start_date: { type: 'STRING', description: '自定义开始日期 YYYY-MM-DD' },
+        end_date: { type: 'STRING', description: '自定义结束日期 YYYY-MM-DD' },
+        note_type: { type: 'STRING', description: 'all(默认) / note / reminder' },
+        keyword: { type: 'STRING', description: '可选搜索关键词' },
+      },
+    },
+  },
+
+  // ================ 3. 每日待办域（4个） ================
+  {
+    name: 'add_todos',
+    description: '构建一条或多条每日待办事项。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        titles: { type: 'ARRAY', items: { type: 'STRING' }, description: '待办标题数组' },
+        todo_date: { type: 'STRING', description: '日期 YYYY-MM-DD，默认当天' },
+        tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1~3个便于搜索的简短中文标签（不带#）' },
+      },
+      required: ['titles'],
+    },
+  },
+  {
+    name: 'toggle_todos',
+    description: '勾选完成或取消完成一条/多条待办。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        todo_ids: { type: 'ARRAY', items: { type: 'INTEGER' }, description: '待办ID数组' },
+        keyword: { type: 'STRING', description: '模糊关键词匹配' },
+        completed: { type: 'BOOLEAN', description: 'true=已完成(默认)，false=取消完成' },
+      },
+    },
+  },
+  {
+    name: 'update_or_delete_todo',
+    description: '修改待办标题/日期、顺延逾期待办至今日或删除待办。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'update / delete / postpone_overdue_to_today' },
+        todo_id: { type: 'INTEGER', description: '待办ID数字' },
+        title: { type: 'STRING', description: '新标题' },
+        todo_date: { type: 'STRING', description: '新日期 YYYY-MM-DD' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'query_todos_stats',
+    description: '查询指定月、年或自定义时间范围的每日待办完成统计与明细，用于回答查询或生成待办板块 AI 分析。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        period: { type: 'STRING', description: 'today / week / month / last_month / year / YYYY-MM / YYYY' },
+        start_date: { type: 'STRING', description: '自定义开始日期 YYYY-MM-DD' },
+        end_date: { type: 'STRING', description: '自定义结束日期 YYYY-MM-DD' },
+      },
+    },
+  },
+
+  // ================ 4. 任务卡与周期打卡域（4个） ================
+  {
+    name: 'create_task_card',
+    description: '构建周期任务卡（每天、每周或每月目标次数与任务描述）；若用户同时说顺便今天打个卡，直接设 checkin_today=true 一次完成。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        name: { type: 'STRING', description: '任务名称' },
+        description: { type: 'STRING', description: '任务描述' },
+        cycle_type: { type: 'STRING', description: 'daily / weekly / monthly' },
+        target_count: { type: 'INTEGER', description: '每周期目标次数，默认 1' },
+        checkin_today: { type: 'BOOLEAN', description: '若用户要求建卡同时完成今日打卡，设为 true' },
+        tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1~3个便于搜索的简短中文标签（不带#），如 ["运动","健康"]' },
+      },
+      required: ['name', 'cycle_type'],
+    },
+  },
+  {
+    name: 'checkin_task_card',
+    description: '任务卡打卡 +1 或撤销当日打卡。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        task_card_id: { type: 'INTEGER', description: '任务卡ID数字' },
+        task_name: { type: 'STRING', description: '任务名称' },
+        action: { type: 'STRING', description: 'checkin(默认) 或 undo' },
+        checkin_date: { type: 'STRING', description: '打卡日期 YYYY-MM-DD，默认当天' },
+        note: { type: 'STRING', description: '打卡备注' },
+      },
+    },
+  },
+  {
+    name: 'update_or_archive_task_card',
+    description: '修改任务卡、归档、恢复或删除任务卡。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'update / archive / restore / delete' },
+        task_card_id: { type: 'INTEGER', description: '任务卡ID数字' },
+        task_name: { type: 'STRING', description: '任务名称' },
+        new_name: { type: 'STRING', description: '新名称' },
+        description: { type: 'STRING', description: '新描述' },
+        cycle_type: { type: 'STRING', description: 'daily / weekly / monthly' },
+        target_count: { type: 'INTEGER', description: '新目标次数' },
+        confirmed: { type: 'BOOLEAN', description: '删除确认后传 true' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'query_task_cards_stats',
+    description: '查询指定月、年或自定义时间范围的任务卡进度与完成率统计，用于回答查询或生成任务板块 AI 分析。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        period: { type: 'STRING', description: 'week / month(默认) / year / YYYY-MM / YYYY' },
+        start_date: { type: 'STRING', description: '自定义开始日期 YYYY-MM-DD' },
+        end_date: { type: 'STRING', description: '自定义结束日期 YYYY-MM-DD' },
+      },
+    },
+  },
+
+  // ================ 5. 全域/流水智能搜索与报表导出工具（2个） ================
+  {
+    name: 'search_records',
+    description: '按关键词、标签(#tag)、板块(bill/note/todo/task/all)、时间范围或金额区间搜索历史账单流水、记事提醒、待办和任务卡。用户问“搜一下/找一下/最近买了哪些XX/带XX标签的记录/超过XX元的消费”时调用。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: '搜索关键词（可空格分隔多个词，匹配备注/标题/正文/分类/标签）' },
+        tag: { type: 'STRING', description: '按标签筛选（不带 # 号，如 拿铁 / 小宝 / 房租）' },
+        domain: { type: 'STRING', description: 'all(全板块，默认) / bill(仅账单流水) / note(记事提醒) / todo(待办) / task(任务卡)' },
+        flow_type: { type: 'STRING', description: 'all(默认) / expense / income（仅账单有效）' },
+        period: { type: 'STRING', description: '可选时间范围：today / week / month / last_month / year / YYYY-MM / YYYY；不传则搜索全部历史' },
+        start_date: { type: 'STRING', description: '可选自定义开始日期 YYYY-MM-DD' },
+        end_date: { type: 'STRING', description: '可选自定义结束日期 YYYY-MM-DD' },
+        min_amount: { type: 'NUMBER', description: '可选最低金额（元）' },
+        max_amount: { type: 'NUMBER', description: '可选最高金额（元）' },
+        limit: { type: 'INTEGER', description: '最多返回条数，默认 12' },
+      },
+    },
+  },
+  {
+    name: 'export_report',
+    description: '导出纯数据双 Sheet Excel 报表（Sheet1: 分类汇总, Sheet2: 原始明细）。支持按月、按年或自定义时间范围。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        domain: { type: 'STRING', description: 'all(综合，默认) / bill(账单) / task(任务) / todo(待办) / note(记事)' },
+        period: { type: 'STRING', description: 'week / month(默认) / last_month / year / YYYY-MM / YYYY' },
+        start_date: { type: 'STRING', description: '自定义开始日期 YYYY-MM-DD' },
+        end_date: { type: 'STRING', description: '自定义结束日期 YYYY-MM-DD' },
+      },
+    },
+  },
+];
