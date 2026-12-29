@@ -329,7 +329,7 @@ async function callSingleGeminiModel(params: {
   const generationConfig: Record<string, unknown> = {
     temperature,
     maxOutputTokens,
-    thinkingConfig: { thinkingBudget: 0 },
+    thinkingConfig: /^gemini-3/i.test(model) ? { thinkingLevel: 'MINIMAL' } : { thinkingBudget: 0 },
   };
   if (responseMimeType) {
     generationConfig.responseMimeType = responseMimeType;
@@ -457,8 +457,8 @@ export async function callGeminiWithRetry(params: {
     throw lastError instanceof Error ? lastError : new Error('AI 识别失败，请稍后重试');
   }
 
-  const primaryModel = params.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
-  const fallbackModel = params.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash';
+  const primaryModel = params.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const fallbackModel = params.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash';
   const apiKey = params.env.GEMINI_API_KEY;
 
   if (!apiKey) {

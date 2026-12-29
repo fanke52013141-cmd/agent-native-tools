@@ -3,8 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2025-05-01"
 
 [vars]
-GEMINI_MODEL = "gemini-2.5-flash-lite"
-GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODEL = "gemini-3.5-flash"
 TIMEZONE = "Asia/Shanghai"
 
 # 东八区每周日 23:55（UTC 周日 15:55）自动触发：基于本周人工修改的反面示例自优化 AI 提示词
