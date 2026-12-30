@@ -366,3 +366,18 @@ CREATE TABLE IF NOT EXISTS bi_meta (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- ==================== 用户反馈收集表（通过 Agent 工具触发，供后台定期清理与编程优化） ====================
+CREATE TABLE IF NOT EXISTS user_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  content TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'bug' CHECK (category IN ('bug', 'ux', 'feature', 'other')),
+  severity TEXT NOT NULL DEFAULT 'normal' CHECK (severity IN ('low', 'normal', 'high')),
+  page_context TEXT NOT NULL DEFAULT '',
+  raw_input TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'cleaned', 'resolved')),
+  resolution_note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  cleaned_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_user_feedback_status ON user_feedback(status, id DESC);

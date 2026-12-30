@@ -252,6 +252,19 @@ async function ensureSchemaMigrated(db: D1Database): Promise<void> {
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
+    `CREATE TABLE IF NOT EXISTS user_feedback (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      content TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'bug',
+      severity TEXT NOT NULL DEFAULT 'normal',
+      page_context TEXT NOT NULL DEFAULT '',
+      raw_input TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      resolution_note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      cleaned_at TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_user_feedback_status ON user_feedback(status, id DESC)`,
   ];
   for (const sql of migrations) {
     try {

@@ -2,6 +2,7 @@ import { readAnalyticsSnapshot } from '../../analytics/reader';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
 import { toolAddBill, toolDeleteBill, toolQueryBillsStats, toolUpdateBill } from './bills';
 import { toolExportReport } from './exportAndLearn';
+import { toolSubmitUserFeedback } from './feedback';
 import { toolSearchRecords } from './search';
 import {
   toolAddNote,
@@ -96,6 +97,9 @@ export async function executeAgentTool(
           llmPayload: res.body,
         };
       }
+
+      case 'submit_user_feedback':
+        return await toolSubmitUserFeedback(env, args, rawUserInput);
 
       case 'export_report':
         return await toolExportReport(env, args, ct);

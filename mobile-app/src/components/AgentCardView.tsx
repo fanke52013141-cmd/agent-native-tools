@@ -6,6 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   Flame,
+  MessageSquarePlus,
   Pencil,
   Receipt,
   Sparkles,
@@ -31,6 +32,8 @@ function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: bool
       return <Flame className={`${cls} text-[#f59e0b]`} />;
     case 'export':
       return <FileSpreadsheet className={`${cls} text-[#10b981]`} />;
+    case 'feedback':
+      return <MessageSquarePlus className={`${cls} text-[#f59e0b]`} />;
     default:
       return <Sparkles className={`${cls} text-[#f59e0b]`} />;
   }
@@ -150,7 +153,7 @@ export function AgentCardView({
           <div className="min-w-0">
             <div
               className={`text-sm font-semibold text-[#0f172a] ${
-                card.type === 'note' || card.type === 'reminder' ? 'line-clamp-3 leading-snug' : 'truncate'
+                card.type === 'note' || card.type === 'reminder' || card.type === 'feedback' ? 'line-clamp-3 leading-snug' : 'truncate'
               }`}
             >
               {card.title}

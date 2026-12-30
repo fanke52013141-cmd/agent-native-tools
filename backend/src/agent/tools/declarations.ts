@@ -287,6 +287,20 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
     },
   },
   {
+    name: 'submit_user_feedback',
+    description: '收集「用户反馈」（软件问题、Bug、体验不好、界面槽点或新功能建议），写入后台用户反馈表供后续统一清理与优化。注意：不要把用户对本软件自身的吐槽或改进需求误记成待办或记事；若用户只说“我要反馈”但未说明具体问题，先追问具体内容。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        content: { type: 'STRING', description: '清晰浓缩后的问题反馈或建议内容' },
+        category: { type: 'STRING', description: 'bug(报错/异常/失效) / ux(界面/交互/文案体验) / feature(新功能建议) / other(其他)' },
+        severity: { type: 'STRING', description: 'low(小优化) / normal(一般，默认) / high(严重/卡死/数据异常)' },
+        page_context: { type: 'STRING', description: '可选：涉及的页面或模块，如 助手 / 日程 / 看板 / 登录 / 安卓提醒' },
+      },
+      required: ['content'],
+    },
+  },
+  {
     name: 'export_report',
     description: '导出纯数据双 Sheet Excel 报表（Sheet1: 分类汇总, Sheet2: 原始明细）。支持按月、按年或自定义时间范围。',
     parameters: {

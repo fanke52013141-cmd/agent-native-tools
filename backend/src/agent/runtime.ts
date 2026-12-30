@@ -41,7 +41,7 @@ function stripInternalLogMarkers(text: string): string {
     .split('\n')
     .filter(
       (line) =>
-        !/^\s*\[(?:记账|改账|删账|提醒|记事|待办|新增待办|改待办|删待办|新建任务卡|任务卡|打卡|撤销打卡|创建任务卡|查账|查待办|查任务|导出|快照)[^\]]*\]/.test(
+        !/^\s*\[(?:记账|改账|删账|提醒|记事|待办|新增待办|改待办|删待办|新建任务卡|任务卡|打卡|撤销打卡|创建任务卡|查账|查待办|查任务|导出|快照|用户反馈|反馈)[^\]]*\]/.test(
           line,
         ),
     )
@@ -50,7 +50,7 @@ function stripInternalLogMarkers(text: string): string {
 }
 
 function looksLikeHallucinatedAction(text: string): boolean {
-  return /(已记下|已记录|已创建|任务卡已创建|已打卡|打卡完成|打卡成功|已更新|已修改|已删除|已添加到|提醒已设|已设置提醒|已勾选|已顺延|已归档|已恢复|已找到|共找到|为你找到|查到\s*\d+|合计\s*¥)/.test(
+  return /(已记下|已记录|已创建|任务卡已创建|已打卡|打卡完成|打卡成功|已更新|已修改|已删除|已添加到|提醒已设|已设置提醒|已勾选|已顺延|已归档|已恢复|已找到|共找到|为你找到|已收集|查到\s*\d+|合计\s*¥)/.test(
     text,
   );
 }
@@ -71,7 +71,7 @@ function isDirectSearchOrExportCommand(userMessage: string): boolean {
 }
 
 function looksLikeToolIntent(userMessage: string): boolean {
-  return /(搜一下|搜索|找一下|查找|带.+标签|#\S+|超过\s*\d+|高于\s*\d+|低于\s*\d+|花了多少|多少钱|花了\s*\d+|块|元|提醒我|建个.+任务|任务卡|打卡|待办|导出)/.test(
+  return /(搜一下|搜索|找一下|查找|带.+标签|#\S+|超过\s*\d+|高于\s*\d+|低于\s*\d+|花了多少|多少钱|花了\s*\d+|块|元|提醒我|建个.+任务|任务卡|打卡|待办|导出|用户反馈|提个?建议|反馈个?问题|报个?\s*bug)/i.test(
     userMessage,
   );
 }

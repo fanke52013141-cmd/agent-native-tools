@@ -26,7 +26,7 @@ export function buildClientTime(): ClientTimePayload {
 }
 
 export interface AgentCard {
-  type: 'bill' | 'note' | 'reminder' | 'todo' | 'task_card' | 'checkin' | 'stats' | 'export' | 'category' | 'learning' | 'confirm';
+  type: 'bill' | 'note' | 'reminder' | 'todo' | 'task_card' | 'checkin' | 'stats' | 'export' | 'category' | 'learning' | 'confirm' | 'feedback';
   title: string;
   subtitle?: string;
   statusTag?: string;

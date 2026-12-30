@@ -997,6 +997,81 @@ app.get('/api/exports/:id/download', async (c) => {
   });
 });
 
+// ==================== 6. 用户反馈后台查询与定期清理接口（供编程侧拉取与核销） ====================
+app.get('/api/feedback', async (c) => {
+  const statusParam = (c.req.query('status') || 'open').toLowerCase();
+  const limitRaw = Number(c.req.query('limit') || 100);
+  const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(1, limitRaw), 200) : 100;
+
+  let res;
+  if (statusParam === 'all') {
+    res = await c.env.DB.prepare(
+      `SELECT id, content, category, severity, page_context, raw_input, status, resolution_note, created_at, cleaned_at
+       FROM user_feedback ORDER BY id DESC LIMIT ?`,
+    )
+      .bind(limit)
+      .all();
+  } else {
+    const valid = statusParam === 'cleaned' || statusParam === 'resolved' ? statusParam : 'open';
+    res = await c.env.DB.prepare(
+      `SELECT id, content, category, severity, page_context, raw_input, status, resolution_note, created_at, cleaned_at
+       FROM user_feedback WHERE status = ? ORDER BY id DESC LIMIT ?`,
+    )
+      .bind(valid, limit)
+      .all();
+  }
+
+  const items = res.results || [];
+  return c.json({ ok: true, count: items.length, items });
+});
+
+app.patch('/api/feedback/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isFinite(id) || id <= 0) {
+    return c.json({ ok: false, message: '反馈 ID 无效' }, 400);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    status?: 'open' | 'cleaned' | 'resolved';
+    resolutionNote?: string;
+  };
+  const nextStatus =
+    body.status === 'cleaned' || body.status === 'resolved' || body.status === 'open' ? body.status : undefined;
+
+  const existing = await c.env.DB.prepare(
+    `SELECT id, status, resolution_note FROM user_feedback WHERE id = ?`,
+  )
+    .bind(id)
+    .first<{ id: number; status: string; resolution_note: string }>();
+
+  if (!existing) {
+    return c.json({ ok: false, message: '用户反馈不存在' }, 404);
+  }
+
+  const finalStatus = nextStatus || existing.status;
+  const finalNote = body.resolutionNote !== undefined ? String(body.resolutionNote).slice(0, 500) : existing.resolution_note;
+
+  await c.env.DB.prepare(
+    `UPDATE user_feedback
+     SET status = ?,
+         resolution_note = ?,
+         cleaned_at = CASE WHEN ? IN ('cleaned', 'resolved') THEN datetime('now') ELSE NULL END
+     WHERE id = ?`,
+  )
+    .bind(finalStatus, finalNote, finalStatus, id)
+    .run();
+
+  return c.json({ ok: true, id, status: finalStatus, resolutionNote: finalNote });
+});
+
+app.delete('/api/feedback/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isFinite(id) || id <= 0) {
+    return c.json({ ok: false, message: '反馈 ID 无效' }, 400);
+  }
+  await c.env.DB.prepare(`DELETE FROM user_feedback WHERE id = ?`).bind(id).run();
+  return c.json({ ok: true, id });
+});
+
 export default {
   fetch: app.fetch,
   /** Cloudflare Workers 每周日 23:55 (东八区) 定时任务：基于本周人工修改反面示例静默自优化提示词 */
