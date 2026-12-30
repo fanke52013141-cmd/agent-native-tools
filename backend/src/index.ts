@@ -25,6 +25,7 @@ import {
   getShanghaiDateTime,
   getShanghaiHM,
   getShanghaiYMD,
+  getWeekBounds,
   normalizeClientTime,
   resolvePeriodRange,
 } from './utils/time';
@@ -793,15 +794,24 @@ app.post('/api/reminders/:id/action', async (c) => {
 app.get('/api/views/schedule', async (c) => {
   const today = c.req.query('today') || getShanghaiYMD();
   const selectedDate = c.req.query('date') || today;
-  const mb = getMonthBounds(selectedDate);
+  const rawRange = (c.req.query('range') || 'day').toLowerCase();
+  const range: 'day' | 'week' | 'month' =
+    rawRange === 'week' ? 'week' : rawRange === 'month' ? 'month' : 'day';
 
-  const [todayTodosRes, overdueTodosRes, taskStats, notesRes] = await Promise.all([
+  const bounds =
+    range === 'week'
+      ? getWeekBounds(selectedDate)
+      : range === 'month'
+        ? getMonthBounds(selectedDate)
+        : { start: selectedDate, end: selectedDate };
+
+  const [rangeTodosRes, overdueTodosRes, taskStats, notesRes, upcomingRes] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, title, todo_date, status, tags, completed_at, created_at
-       FROM todos WHERE is_deleted = 0 AND todo_date = ?
-       ORDER BY status DESC, id DESC`,
+       FROM todos WHERE is_deleted = 0 AND todo_date BETWEEN ? AND ?
+       ORDER BY todo_date ASC, status DESC, id DESC`,
     )
-      .bind(selectedDate)
+      .bind(bounds.start, bounds.end)
       .all(),
     c.env.DB.prepare(
       `SELECT id, title, todo_date, status, tags, completed_at, created_at
@@ -810,11 +820,24 @@ app.get('/api/views/schedule', async (c) => {
     )
       .bind(today)
       .all(),
-    getTaskCardStats(c.env.DB, mb.start, mb.end, selectedDate),
+    getTaskCardStats(c.env.DB, bounds.start, bounds.end, selectedDate),
+    range === 'day'
+      ? c.env.DB.prepare(
+          `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
+           FROM notes WHERE is_deleted = 0
+           ORDER BY target_date DESC, id DESC LIMIT 100`,
+        ).all()
+      : c.env.DB.prepare(
+          `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
+           FROM notes WHERE is_deleted = 0 AND target_date BETWEEN ? AND ?
+           ORDER BY target_date ASC, id DESC LIMIT 300`,
+        )
+          .bind(bounds.start, bounds.end)
+          .all(),
     c.env.DB.prepare(
       `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
-       FROM notes WHERE is_deleted = 0
-       ORDER BY target_date DESC, id DESC LIMIT 100`,
+       FROM notes WHERE is_deleted = 0 AND note_type = 'reminder' AND reminder_status = 'pending'
+       ORDER BY target_date ASC, remind_at ASC LIMIT 20`,
     ).all(),
   ]);
 
@@ -822,10 +845,14 @@ app.get('/api/views/schedule', async (c) => {
     ok: true,
     today,
     selectedDate,
-    todos: todayTodosRes.results || [],
+    range,
+    rangeStart: bounds.start,
+    rangeEnd: bounds.end,
+    todos: rangeTodosRes.results || [],
     overdueTodos: overdueTodosRes.results || [],
     taskCards: taskStats.cards,
     notes: notesRes.results || [],
+    upcomingReminders: upcomingRes.results || [],
   });
 });
 

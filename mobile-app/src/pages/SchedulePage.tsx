@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   CalendarClock,
@@ -35,20 +35,95 @@ interface Props {
   registerBackHandler: (fn: () => boolean) => () => void;
 }
 
+type ScheduleViewMode = 'day' | 'week' | 'month';
 type NoteFilter = 'all' | 'reminder' | 'note';
+
+const WEEKDAYS_SHORT = ['一', '二', '三', '四', '五', '六', '日'];
+const WEEKDAYS_LABEL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 function cycleText(cycleType: string, target: number): string {
   const unit = cycleType === 'daily' ? '每日习惯' : cycleType === 'weekly' ? '每周目标' : '每月目标';
   return `${unit} · 目标 ${target} 次`;
 }
 
-function shiftDate(ymd: string, deltaDays: number): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(y, m - 1, d + deltaDays);
+function fmtYMD(dt: Date): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
-/** 严格对齐 Stitch 优化版日程页：去掉顶部子 Tab 与冗余角标，统一单页顺滑排布「待办 / 习惯打卡 / 记事与提醒」 */
+function parseYMD(ymd: string): Date {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function shiftDate(ymd: string, deltaDays: number): string {
+  const dt = parseYMD(ymd);
+  dt.setDate(dt.getDate() + deltaDays);
+  return fmtYMD(dt);
+}
+
+function shiftMonthClamped(ymd: string, deltaMonths: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const total = y * 12 + (m - 1) + deltaMonths;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  const maxDay = new Date(ny, nm, 0).getDate();
+  return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, maxDay)).padStart(2, '0')}`;
+}
+
+function getWeekDays(ymd: string): string[] {
+  const dt = parseYMD(ymd);
+  const day = dt.getDay();
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  dt.setDate(dt.getDate() + diffToMon);
+  return Array.from({ length: 7 }).map((_, i) => {
+    const cur = new Date(dt);
+    cur.setDate(dt.getDate() + i);
+    return fmtYMD(cur);
+  });
+}
+
+function getMonthCalendarCells(ymd: string): Array<{ date: string; day: number; inMonth: boolean }> {
+  const [y, m] = ymd.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const firstWeekday = first.getDay(); // 0=Sun..6=Sat
+  const offset = firstWeekday === 0 ? 6 : firstWeekday - 1; // Mon=0..Sun=6
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const totalCells = Math.ceil((offset + daysInMonth) / 7) * 7;
+
+  const start = new Date(y, m - 1, 1 - offset);
+  return Array.from({ length: totalCells }).map((_, i) => {
+    const cur = new Date(start);
+    cur.setDate(start.getDate() + i);
+    return {
+      date: fmtYMD(cur),
+      day: cur.getDate(),
+      inMonth: cur.getMonth() === m - 1 && cur.getFullYear() === y,
+    };
+  });
+}
+
+function formatDayHeading(ymd: string, today: string): string {
+  const [, m, d] = ymd.split('-').map(Number);
+  const wd = WEEKDAYS_LABEL[parseYMD(ymd).getDay()];
+  if (ymd === today) return `${m}月${d}日 ${wd} · 今天`;
+  if (ymd === shiftDate(today, 1)) return `${m}月${d}日 ${wd} · 明天`;
+  if (ymd === shiftDate(today, -1)) return `${m}月${d}日 ${wd} · 昨天`;
+  return `${m}月${d}日 ${wd}`;
+}
+
+function formatMonthLabel(ymd: string): string {
+  const [y, m] = ymd.split('-').map(Number);
+  return `${y}年${m}月`;
+}
+
+function formatWeekLabel(ymd: string): string {
+  const days = getWeekDays(ymd);
+  const s = days[0].slice(5).replace('-', '/');
+  const e = days[6].slice(5).replace('-', '/');
+  return `${s} – ${e}`;
+}
+
+/** 日程工作台：支持按「月 / 周 / 日」查看，保留即将到期优先、+1/补打卡防误触与扁平 divide-y 卡片风格 */
 export function SchedulePage({
   api,
   refreshKey,
@@ -59,7 +134,9 @@ export function SchedulePage({
   registerBackHandler,
 }: Props) {
   const today = buildClientTime().date;
+  const [viewMode, setViewMode] = useState<ScheduleViewMode>('month');
   const [selectedDate, setSelectedDate] = useState(today);
+  const [focusedDate, setFocusedDate] = useState<string | null>(null);
   const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
   const [showCompletedTodos, setShowCompletedTodos] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -107,11 +184,11 @@ export function SchedulePage({
     });
   }, [registerBackHandler]);
 
-  const load = async (dateVal = selectedDate) => {
+  const load = async (dateVal = selectedDate, mode = viewMode) => {
     const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
-      const res = await api.getScheduleView(dateVal);
+      const res = await api.getScheduleView(dateVal, mode);
       if (seq === reqSeqRef.current) {
         setData(res);
       }
@@ -127,8 +204,8 @@ export function SchedulePage({
   };
 
   useEffect(() => {
-    load(selectedDate);
-  }, [selectedDate, refreshKey]);
+    load(selectedDate, viewMode);
+  }, [selectedDate, viewMode, refreshKey]);
 
   useEffect(() => {
     if (detailTaskId !== null) {
@@ -138,6 +215,37 @@ export function SchedulePage({
         .catch(() => setDetailTaskId(null));
     }
   }, [refreshKey]);
+
+  const switchMode = (next: ScheduleViewMode) => {
+    if (next === viewMode) return;
+    setViewMode(next);
+    setFocusedDate(null);
+  };
+
+  const stepPeriod = (delta: -1 | 1) => {
+    setFocusedDate(null);
+    if (viewMode === 'day') {
+      setSelectedDate((d) => shiftDate(d, delta));
+    } else if (viewMode === 'week') {
+      setSelectedDate((d) => shiftDate(d, delta * 7));
+    } else {
+      setSelectedDate((d) => shiftMonthClamped(d, delta));
+    }
+  };
+
+  const jumpToCurrent = () => {
+    setSelectedDate(today);
+    setFocusedDate(null);
+  };
+
+  const handleToggleDayCell = (cellDate: string, inMonth = true) => {
+    if (!inMonth) {
+      setSelectedDate(cellDate);
+      setFocusedDate(cellDate);
+      return;
+    }
+    setFocusedDate((prev) => (prev === cellDate ? null : cellDate));
+  };
 
   const handleToggleTodo = async (id: number) => {
     if (togglingIds.has(id)) return;
@@ -171,15 +279,20 @@ export function SchedulePage({
     }
   };
 
+  const actionTargetDate = viewMode === 'day' ? selectedDate : focusedDate || today;
+  const isPastDate = actionTargetDate < today;
+
   const handleQuickCheckin = async (cardId: number, cardName: string) => {
-    // T06/U05: 每次真实点击生成独立 actionId，重发同一次不重复，快速连续点击不丢失！
-    // 若查看的是历史日期（如昨天），显式补打卡到 selectedDate！
-    const targetDate = selectedDate < today ? selectedDate : undefined;
+    const targetDate = actionTargetDate < today ? actionTargetDate : undefined;
     const actionId = `ck_${cardId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setCheckingIds((prev) => new Set(prev).add(cardId));
     try {
       const res = await api.checkinTaskCard(cardId, targetDate, '', actionId);
-      const label = targetDate ? `${cardName} 已补打卡（${res.done}/${res.target}）` : res.achieved ? `${cardName} 已达标（${res.done}/${res.target}）` : `${cardName} +1（${res.done}/${res.target}）`;
+      const label = targetDate
+        ? `${cardName} 已补打卡（${res.done}/${res.target}）`
+        : res.achieved
+          ? `${cardName} 已达标（${res.done}/${res.target}）`
+          : `${cardName} +1（${res.done}/${res.target}）`;
       onToast(label);
       onDataMutated();
     } catch (err) {
@@ -240,435 +353,723 @@ export function SchedulePage({
     }
   };
 
-  const showOverdue = Boolean(data && data.overdueTodos.length > 0 && selectedDate === data.today);
-  const overdueTodos = showOverdue && data ? data.overdueTodos : [];
-  const todayTodos = data?.todos || [];
-  const pendingTodayTodos = todayTodos.filter((t) => t.status !== 'completed');
-  const completedTodayTodos = todayTodos.filter((t) => t.status === 'completed');
+  const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
+  const monthCells = useMemo(() => getMonthCalendarCells(selectedDate), [selectedDate]);
+
+  const includesToday =
+    viewMode === 'day'
+      ? selectedDate === today
+      : viewMode === 'week'
+        ? weekDays.includes(today)
+        : selectedDate.slice(0, 7) === today.slice(0, 7);
+
+  const allRangeTodos = data?.todos || [];
+  const allRangeNotes = data?.notes || [];
+  const overdueTodosRaw = data?.overdueTodos || [];
+  const showOverdue = Boolean(
+    overdueTodosRaw.length > 0 && includesToday && (!focusedDate || focusedDate === today),
+  );
+  const overdueTodos = showOverdue ? overdueTodosRaw : [];
   const taskCards = data?.taskCards || [];
-  const allNotes = data?.notes || [];
-  const upcomingReminders = allNotes.filter((n) => n.note_type === 'reminder' && n.reminder_status === 'pending');
-  const pureNotes = allNotes.filter((n) => n.note_type === 'note');
-  const filteredNotes =
-    noteFilter === 'all'
-      ? pureNotes
-      : noteFilter === 'reminder'
-        ? allNotes.filter((n) => n.note_type === 'reminder')
-        : pureNotes;
-  const isPastDate = selectedDate < today;
+
+  // 全局即将到期提醒（切换上下月也不丢失紧急提醒）
+  const upcomingReminders = useMemo(() => {
+    if (data?.upcomingReminders) return data.upcomingReminders;
+    return allRangeNotes.filter((n) => n.note_type === 'reminder' && n.reminder_status === 'pending');
+  }, [data, allRangeNotes]);
+
+  // 周/月网格每日状态小圆点索引
+  const dayMarkers = useMemo(() => {
+    const map = new Map<string, { pendingTodo: boolean; overdueTodo: boolean; doneTodo: boolean; reminder: boolean; note: boolean }>();
+    const ensure = (d: string) => {
+      let cur = map.get(d);
+      if (!cur) {
+        cur = { pendingTodo: false, overdueTodo: false, doneTodo: false, reminder: false, note: false };
+        map.set(d, cur);
+      }
+      return cur;
+    };
+    for (const t of allRangeTodos) {
+      const m = ensure(t.todo_date);
+      if (t.status === 'completed') m.doneTodo = true;
+      else if (t.todo_date < today) m.overdueTodo = true;
+      else m.pendingTodo = true;
+    }
+    for (const n of allRangeNotes) {
+      const m = ensure(n.target_date);
+      if (n.note_type === 'reminder' && n.reminder_status === 'pending') m.reminder = true;
+      else m.note = true;
+    }
+    return map;
+  }, [allRangeTodos, allRangeNotes, today]);
+
+  // 应用 focusedDate 过滤
+  const visibleTodos = useMemo(() => {
+    if (viewMode === 'day' || !focusedDate) return allRangeTodos;
+    return allRangeTodos.filter((t) => t.todo_date === focusedDate);
+  }, [allRangeTodos, viewMode, focusedDate]);
+
+  const pendingTodos = visibleTodos.filter((t) => t.status !== 'completed');
+  const completedTodos = visibleTodos.filter((t) => t.status === 'completed');
+
+  const todosByDate = useMemo(() => {
+    const map = new Map<string, typeof visibleTodos>();
+    for (const t of pendingTodos) {
+      const arr = map.get(t.todo_date) || [];
+      arr.push(t);
+      map.set(t.todo_date, arr);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [pendingTodos]);
+
+  const filteredNotes = useMemo(() => {
+    const scoped =
+      viewMode === 'day' || !focusedDate
+        ? allRangeNotes
+        : allRangeNotes.filter((n) => n.target_date === focusedDate);
+    return noteFilter === 'reminder'
+      ? scoped.filter((n) => n.note_type === 'reminder')
+      : scoped.filter((n) => n.note_type === 'note');
+  }, [allRangeNotes, viewMode, focusedDate, noteFilter]);
+
+  const quickBackLabel = viewMode === 'day' ? '今天' : viewMode === 'week' ? '本周' : '本月';
+
+  const renderDots = (ymd: string) => {
+    const m = dayMarkers.get(ymd);
+    if (!m) return null;
+    const dots: string[] = [];
+    if (m.overdueTodo) dots.push('#ef4444');
+    else if (m.pendingTodo) dots.push('#0f172a');
+    else if (m.doneTodo) dots.push('#10b981');
+    if (m.reminder) dots.push('#f59e0b');
+    if (m.note && dots.length < 3) dots.push('#94a3b8');
+    if (dots.length === 0) return null;
+    return (
+      <div className="flex items-center justify-center gap-0.5 mt-1 h-1.5">
+        {dots.slice(0, 3).map((color, i) => (
+          <span key={i} className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
+        ))}
+      </div>
+    );
+  };
+
+  const renderTodoRow = (t: (typeof visibleTodos)[number], showDateTag = false) => {
+    const busy = togglingIds.has(t.id);
+    const isOver = t.todo_date < today && t.status !== 'completed';
+    return (
+      <div key={t.id} className="px-4 py-2.5 min-h-[48px] flex items-center gap-3">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => handleToggleTodo(t.id)}
+          className={`w-8 h-8 -ml-1.5 flex items-center justify-center shrink-0 transition active:scale-90 disabled:opacity-40 ${
+            isOver ? 'text-[#ef4444]' : 'text-[#94a3b8]'
+          }`}
+          aria-label="标记完成"
+        >
+          <Circle className="w-5 h-5" />
+        </button>
+        <button type="button" onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 text-left py-1">
+          <div className="text-[15px] text-[#0f172a] truncate">{t.title}</div>
+          {showDateTag && isOver && (
+            <div className="text-[11px] text-[#ef4444] tabular-nums">{t.todo_date.slice(5)} 逾期</div>
+          )}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col h-full bg-[#f8fafc]">
-      {/* Stitch 优化版极简毛玻璃顶栏：无子 Tab、无数字角标，右侧悬浮圆形日期切换胶囊 */}
+      {/* 毛玻璃顶栏：标题 + 日/周/月胶囊切换 + 周期步进器 */}
       <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-transparent lg:border-[#f1f5f9] safe-pt z-10">
-        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 lg:py-5 flex items-center justify-between gap-4">
-          <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none">日程</h1>
+        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 lg:py-5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+          <div className="flex items-center justify-between gap-3 w-full lg:gap-5">
+            <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none shrink-0">日程</h1>
 
-          <div className="flex items-center gap-2">
-            {selectedDate !== today && (
-              <button
-                type="button"
-                onClick={() => setSelectedDate(today)}
-                className="px-2.5 py-1.5 rounded-full bg-[#ffd84d] text-black text-xs font-semibold active:scale-95 transition"
-              >
-                今天
-              </button>
-            )}
-            <div className="flex items-center gap-1 bg-white border border-[#f1f5f9] rounded-full px-2 py-1 shadow-sm">
-              <button
-                type="button"
-                onClick={() => setSelectedDate((d) => shiftDate(d, -1))}
-                className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors"
-                aria-label="前一天"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <DatePillInput value={selectedDate} onChange={setSelectedDate} compact className="px-1 text-sm" />
-              <button
-                type="button"
-                onClick={() => setSelectedDate((d) => shiftDate(d, 1))}
-                className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors"
-                aria-label="后一天"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+            {/* 桌面端日/周/月切换胶囊与标题同行 */}
+            <div className="hidden lg:grid grid-cols-3 gap-1 bg-[#f1f5f9] p-1 rounded-full w-[196px]">
+              {(
+                [
+                  ['day', '日'],
+                  ['week', '周'],
+                  ['month', '月'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => switchMode(id)}
+                  className={`py-1 text-xs font-semibold rounded-full transition ${
+                    viewMode === id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+
+            <div className="flex items-center gap-2 ml-auto shrink-0">
+              {(!includesToday || focusedDate !== null) && (
+                <button
+                  type="button"
+                  onClick={jumpToCurrent}
+                  className="px-2.5 py-1.5 rounded-full bg-[#ffd84d] text-black text-xs font-semibold active:scale-95 transition whitespace-nowrap"
+                >
+                  {quickBackLabel}
+                </button>
+              )}
+              <div className="flex items-center gap-0.5 bg-white border border-[#f1f5f9] rounded-full px-1.5 py-1 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => stepPeriod(-1)}
+                  className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors"
+                  aria-label="上一周期"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                {viewMode === 'day' ? (
+                  <DatePillInput value={selectedDate} onChange={setSelectedDate} compact className="px-1 text-sm" />
+                ) : (
+                  <span className="px-2 text-sm font-semibold text-[#0f172a] tabular-nums whitespace-nowrap">
+                    {viewMode === 'week' ? formatWeekLabel(selectedDate) : formatMonthLabel(selectedDate)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => stepPeriod(1)}
+                  className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors"
+                  aria-label="下一周期"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 移动端日/周/月胶囊切换行 */}
+          <div className="grid lg:hidden grid-cols-3 gap-1 bg-[#f1f5f9] p-1 rounded-full">
+            {(
+              [
+                ['day', '日'],
+                ['week', '周'],
+                ['month', '月'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => switchMode(id)}
+                className={`py-1.5 text-xs font-semibold rounded-full transition ${
+                  viewMode === id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </header>
 
-      {/* 移动端单列按紧迫度排布；桌面端（>=1024px）max-w-5xl 双栏工作台 */}
+      {/* 内容区：周/月顶部提供周条或月历网格，下方保持舒适 max-w-5xl 双栏 */}
       <div className={`flex-1 overflow-y-auto py-2 lg:py-8 pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
-        <div className="w-full max-w-5xl mx-auto px-6 lg:px-8 space-y-6">
-          {isPastDate && (
+        <div className="w-full max-w-5xl mx-auto px-6 lg:px-8 space-y-5 lg:space-y-6">
+          {/* 周视图 7 日条 */}
+          {viewMode === 'week' && (
+            <section className="bg-white border border-[#f1f5f9] rounded-xl p-3 sm:p-4 space-y-2.5">
+              <div className="grid grid-cols-7 gap-1">
+                {weekDays.map((ymd, idx) => {
+                  const isToday = ymd === today;
+                  const isFocused = focusedDate === ymd;
+                  const dayNum = Number(ymd.slice(8, 10));
+                  return (
+                    <button
+                      key={ymd}
+                      type="button"
+                      onClick={() => handleToggleDayCell(ymd, true)}
+                      className="flex flex-col items-center py-2 rounded-xl hover:bg-[#f8fafc] transition"
+                    >
+                      <span className="text-[11px] text-[#94a3b8] mb-1.5">{WEEKDAYS_SHORT[idx]}</span>
+                      <span
+                        className={`w-8 h-8 rounded-full flex items-center justify-center text-sm tabular-nums transition ${
+                          isFocused
+                            ? 'bg-[#0f172a] text-white font-semibold'
+                            : isToday
+                              ? 'bg-[#ffd84d] text-black font-bold'
+                              : 'text-[#0f172a] font-medium'
+                        }`}
+                      >
+                        {dayNum}
+                      </span>
+                      {renderDots(ymd)}
+                    </button>
+                  );
+                })}
+              </div>
+              {focusedDate && (
+                <div className="pt-2 border-t border-[#f1f5f9] flex items-center justify-between text-xs px-1">
+                  <span className="text-[#475569]">已筛选：{formatDayHeading(focusedDate, today)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setFocusedDate(null)}
+                    className="font-semibold text-[#0f172a] hover:underline"
+                  >
+                    看整周
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 月视图完整月历网格 */}
+          {viewMode === 'month' && (
+            <section className="bg-white border border-[#f1f5f9] rounded-xl p-3 sm:p-5 space-y-2">
+              <div className="grid grid-cols-7 gap-1 text-center pb-1">
+                {WEEKDAYS_SHORT.map((wd) => (
+                  <div key={wd} className="text-[11px] font-medium text-[#94a3b8] py-1">
+                    {wd}
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-1">
+                {monthCells.map((cell) => {
+                  const isToday = cell.date === today;
+                  const isFocused = focusedDate === cell.date;
+                  return (
+                    <button
+                      key={cell.date}
+                      type="button"
+                      onClick={() => handleToggleDayCell(cell.date, cell.inMonth)}
+                      className={`min-h-[44px] sm:min-h-[52px] flex flex-col items-center justify-center rounded-xl transition ${
+                        isFocused ? 'bg-[#f8fafc]' : 'hover:bg-[#f8fafc]/80'
+                      }`}
+                    >
+                      <span
+                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs sm:text-sm tabular-nums transition ${
+                          isFocused
+                            ? 'bg-[#0f172a] text-white font-semibold'
+                            : isToday
+                              ? 'bg-[#ffd84d] text-black font-bold'
+                              : cell.inMonth
+                                ? 'text-[#0f172a] font-medium'
+                                : 'text-[#cbd5e1]'
+                        }`}
+                      >
+                        {cell.day}
+                      </span>
+                      {renderDots(cell.date)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="pt-2.5 border-t border-[#f1f5f9] flex items-center justify-between gap-2 text-[11px] text-[#64748b] px-1 flex-wrap">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#0f172a]" />
+                    待办
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
+                    提醒
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                    已清
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#94a3b8]" />
+                    记事
+                  </span>
+                </div>
+                {focusedDate ? (
+                  <button
+                    type="button"
+                    onClick={() => setFocusedDate(null)}
+                    className="font-semibold text-[#0f172a] hover:underline"
+                  >
+                    已筛选 {focusedDate.slice(5)} · 看整月
+                  </button>
+                ) : (
+                  <span>点击日期可筛选当日</span>
+                )}
+              </div>
+            </section>
+          )}
+
+          {isPastDate && (viewMode === 'day' || focusedDate) && (
             <div className="rounded-xl bg-[#fff8dc] border border-[#f5e19a] px-3.5 py-2 text-xs text-[#645f3f] flex items-center justify-between">
-              <span>正在查看 {selectedDate}，打卡将补记到这一天</span>
-              <button type="button" onClick={() => setSelectedDate(today)} className="font-semibold text-[#0f172a] underline">
+              <span>正在查看 {actionTargetDate}，打卡将补记到这一天</span>
+              <button type="button" onClick={jumpToCurrent} className="font-semibold text-[#0f172a] underline">
                 回今天
               </button>
             </div>
           )}
+
           {loading && !data ? (
             <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
           ) : (
             <div className="space-y-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
               <div className="space-y-6 lg:col-span-6">
-            {/* 1. 即将到期的提醒（仅在存在待办提醒时出现，统一白卡片 divide-y，对齐 Stitch 优化版） */}
-            {upcomingReminders.length > 0 && (
-              <section className="space-y-3">
-                <div className="flex items-center justify-between px-0.5">
-                  <div className="flex items-center gap-2">
-                    <Bell className="w-[18px] h-[18px] text-[#475569]" />
-                    <h2 className="text-base font-bold text-[#0f172a]">即将到期</h2>
-                    <span className="text-xs font-medium text-[#f59e0b] tabular-nums">{upcomingReminders.length}</span>
-                  </div>
-                </div>
-                <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
-                  {upcomingReminders.slice(0, 4).map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => setEditingNote(n)}
-                      className="w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[#f8fafc] active:scale-[0.99] transition min-h-[48px]"
-                    >
-                      <span className="text-sm font-medium text-[#0f172a] truncate">{n.content}</span>
-                      <span className="text-xs font-semibold text-[#475569] tabular-nums shrink-0">
-                        {(n.remind_at || n.target_date).replace(/^20\d{2}-/, '')}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
+                {/* 1. 即将到期的提醒 */}
+                {upcomingReminders.length > 0 && (
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between px-0.5">
+                      <div className="flex items-center gap-2">
+                        <Bell className="w-[18px] h-[18px] text-[#475569]" />
+                        <h2 className="text-base font-bold text-[#0f172a]">即将到期</h2>
+                        <span className="text-xs font-medium text-[#f59e0b] tabular-nums">{upcomingReminders.length}</span>
+                      </div>
+                    </div>
+                    <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
+                      {upcomingReminders.slice(0, 4).map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => setEditingNote(n)}
+                          className="w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[#f8fafc] active:scale-[0.99] transition min-h-[48px]"
+                        >
+                          <span className="text-sm font-medium text-[#0f172a] truncate">{n.content}</span>
+                          <span className="text-xs font-semibold text-[#475569] tabular-nums shrink-0">
+                            {(n.remind_at || n.target_date).replace(/^20\d{2}-/, '')}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
-            {/* 2. 已逾期与当日待办（已完成默认折叠） */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between px-0.5">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-[18px] h-[18px] text-[#475569]" />
-                  <h2 className="text-base font-bold text-[#0f172a]">待办</h2>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {overdueTodos.length > 1 && (
-                    <button
-                      type="button"
-                      disabled={postponingId !== null}
-                      onClick={() => handlePostponeTodo()}
-                      className="text-xs font-medium text-[#f59e0b] hover:text-[#d97706] px-2 py-1"
-                    >
-                      逾期全顺延
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const label = selectedDate === today ? '今天待办：' : `${selectedDate} 待办：`;
-                      onPrefillAssistant(label, {
-                        selectedDate,
-                        source: 'schedule',
-                        prefillType: 'todo',
-                      });
-                    }}
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
-                    aria-label="新增待办"
-                    title="新增待办"
-                  >
-                    <Plus className="w-[18px] h-[18px]" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9]">
-                {overdueTodos.length === 0 && todayTodos.length === 0 ? (
-                  <div className="py-7 text-center text-xs text-[#94a3b8]">当日暂无待办</div>
-                ) : (
-                  <>
-                    {/* 逾期未完成项 */}
-                    {overdueTodos.map((t) => {
-                      const busy = togglingIds.has(t.id);
-                      return (
-                        <div key={`od-${t.id}`} className="px-4 py-2.5 min-h-[48px] flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleToggleTodo(t.id)}
-                              className="w-8 h-8 -ml-1.5 flex items-center justify-center text-[#ef4444] shrink-0 disabled:opacity-40"
-                              aria-label="标记完成"
-                            >
-                              <Circle className="w-5 h-5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingTodo(t)}
-                              className="text-left min-w-0 flex-1"
-                            >
-                              <div className="text-[15px] font-medium text-[#0f172a] truncate">{t.title}</div>
-                              <div className="text-[11px] text-[#ef4444] tabular-nums">{t.todo_date.slice(5)} 逾期</div>
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={postponingId !== null}
-                            onClick={() => handlePostponeTodo(t.id)}
-                            className="px-2.5 py-1 rounded-full bg-[#fef2f2] text-[#dc2626] text-[11px] font-medium shrink-0 inline-flex items-center gap-1"
-                            aria-label="顺延至今日"
-                          >
-                            <CalendarClock className="w-3.5 h-3.5" />
-                            顺延
-                          </button>
-                        </div>
-                      );
-                    })}
-
-                    {/* 当日未完成待办（整行点击编辑，去掉重复铅笔图标） */}
-                    {pendingTodayTodos.map((t) => {
-                      const busy = togglingIds.has(t.id);
-                      return (
-                        <div key={t.id} className="px-4 py-2.5 min-h-[48px] flex items-center gap-3">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleToggleTodo(t.id)}
-                            className="w-8 h-8 -ml-1.5 flex items-center justify-center shrink-0 text-[#94a3b8] transition active:scale-90 disabled:opacity-40"
-                            aria-label="标记完成"
-                          >
-                            <Circle className="w-5 h-5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingTodo(t)}
-                            className="flex-1 text-left text-[15px] text-[#0f172a] truncate py-1"
-                          >
-                            {t.title}
-                          </button>
-                        </div>
-                      );
-                    })}
-
-                    {/* 已完成待办：默认折叠，点击展开 */}
-                    {completedTodayTodos.length > 0 && (
-                      <div>
+                {/* 2. 待办（日模式单日清单；周/月未筛选某天时按日期分组） */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-0.5">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-[18px] h-[18px] text-[#475569]" />
+                      <h2 className="text-base font-bold text-[#0f172a]">
+                        待办
+                        {viewMode !== 'day' && !focusedDate && visibleTodos.length > 0 && (
+                          <span className="ml-1.5 text-xs font-medium text-[#94a3b8] tabular-nums">
+                            {pendingTodos.length}/{visibleTodos.length}
+                          </span>
+                        )}
+                      </h2>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {overdueTodos.length > 1 && (
                         <button
                           type="button"
-                          onClick={() => setShowCompletedTodos((v) => !v)}
-                          className="w-full px-4 py-2.5 text-left text-xs font-medium text-[#64748b] flex items-center justify-between hover:bg-[#f8fafc] transition"
+                          disabled={postponingId !== null}
+                          onClick={() => handlePostponeTodo()}
+                          className="text-xs font-medium text-[#f59e0b] hover:text-[#d97706] px-2 py-1"
                         >
-                          <span>已完成（{completedTodayTodos.length}）</span>
-                          <span>{showCompletedTodos ? '收起' : '展开'}</span>
+                          逾期全顺延
                         </button>
-                        {showCompletedTodos && (
-                          <div className="divide-y divide-[#f1f5f9] border-t border-[#f1f5f9]">
-                            {completedTodayTodos.map((t) => (
-                              <div key={t.id} className="px-4 py-2 min-h-[44px] flex items-center gap-3">
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const label = actionTargetDate === today ? '今天待办：' : `${actionTargetDate} 待办：`;
+                          onPrefillAssistant(label, {
+                            selectedDate: actionTargetDate,
+                            source: 'schedule',
+                            prefillType: 'todo',
+                          });
+                        }}
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
+                        aria-label="新增待办"
+                        title="新增待办"
+                      >
+                        <Plus className="w-[18px] h-[18px]" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
+                    {overdueTodos.length === 0 && visibleTodos.length === 0 ? (
+                      <div className="py-7 text-center text-xs text-[#94a3b8]">
+                        {viewMode === 'day' || focusedDate ? '当日暂无待办' : viewMode === 'week' ? '本周暂无待办' : '本月暂无待办'}
+                      </div>
+                    ) : (
+                      <>
+                        {/* 逾期未完成项（仅在不重复出现在范围内时展示） */}
+                        {overdueTodos
+                          .filter((od) => viewMode === 'day' || !pendingTodos.some((p) => p.id === od.id))
+                          .map((t) => {
+                            const busy = togglingIds.has(t.id);
+                            return (
+                              <div key={`od-${t.id}`} className="px-4 py-2.5 min-h-[48px] flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => handleToggleTodo(t.id)}
+                                    className="w-8 h-8 -ml-1.5 flex items-center justify-center text-[#ef4444] shrink-0 disabled:opacity-40"
+                                    aria-label="标记完成"
+                                  >
+                                    <Circle className="w-5 h-5" />
+                                  </button>
+                                  <button type="button" onClick={() => setEditingTodo(t)} className="text-left min-w-0 flex-1">
+                                    <div className="text-[15px] font-medium text-[#0f172a] truncate">{t.title}</div>
+                                    <div className="text-[11px] text-[#ef4444] tabular-nums">{t.todo_date.slice(5)} 逾期</div>
+                                  </button>
+                                </div>
                                 <button
                                   type="button"
-                                  disabled={togglingIds.has(t.id)}
-                                  onClick={() => handleToggleTodo(t.id)}
-                                  className="w-8 h-8 -ml-1.5 flex items-center justify-center shrink-0 text-[#10b981]"
-                                  aria-label="取消完成"
+                                  disabled={postponingId !== null}
+                                  onClick={() => handlePostponeTodo(t.id)}
+                                  className="px-2.5 py-1 rounded-full bg-[#fef2f2] text-[#dc2626] text-[11px] font-medium shrink-0 inline-flex items-center gap-1"
+                                  aria-label="顺延至今日"
                                 >
-                                  <CheckCircle2 className="w-5 h-5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingTodo(t)}
-                                  className="flex-1 text-left text-sm text-[#94a3b8] line-through truncate"
-                                >
-                                  {t.title}
+                                  <CalendarClock className="w-3.5 h-3.5" />
+                                  顺延
                                 </button>
                               </div>
+                            );
+                          })}
+
+                        {/* 未完成待办 */}
+                        {viewMode === 'day' || focusedDate
+                          ? pendingTodos.map((t) => renderTodoRow(t, false))
+                          : todosByDate.map(([ymd, items]) => (
+                              <div key={ymd} className="divide-y divide-[#f1f5f9]">
+                                <div className="px-4 py-2 bg-[#f8fafc] text-xs font-semibold text-[#475569] tabular-nums">
+                                  {formatDayHeading(ymd, today)}
+                                </div>
+                                {items.map((t) => renderTodoRow(t, true))}
+                              </div>
                             ))}
+
+                        {/* 已完成待办：默认折叠 */}
+                        {completedTodos.length > 0 && (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => setShowCompletedTodos((v) => !v)}
+                              className="w-full px-4 py-2.5 text-left text-xs font-medium text-[#64748b] flex items-center justify-between hover:bg-[#f8fafc] transition"
+                            >
+                              <span>已完成（{completedTodos.length}）</span>
+                              <span>{showCompletedTodos ? '收起' : '展开'}</span>
+                            </button>
+                            {showCompletedTodos && (
+                              <div className="divide-y divide-[#f1f5f9] border-t border-[#f1f5f9]">
+                                {completedTodos.map((t) => (
+                                  <div key={t.id} className="px-4 py-2 min-h-[44px] flex items-center gap-3">
+                                    <button
+                                      type="button"
+                                      disabled={togglingIds.has(t.id)}
+                                      onClick={() => handleToggleTodo(t.id)}
+                                      className="w-8 h-8 -ml-1.5 flex items-center justify-center shrink-0 text-[#10b981]"
+                                      aria-label="取消完成"
+                                    >
+                                      <CheckCircle2 className="w-5 h-5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingTodo(t)}
+                                      className="flex-1 min-w-0 text-left flex items-center justify-between gap-2"
+                                    >
+                                      <span className="text-sm text-[#94a3b8] line-through truncate">{t.title}</span>
+                                      {viewMode !== 'day' && !focusedDate && (
+                                        <span className="text-[11px] text-[#94a3b8] tabular-nums shrink-0">{t.todo_date.slice(5)}</span>
+                                      )}
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         )}
-                      </div>
+                      </>
                     )}
-                  </>
-                )}
-              </div>
-            </section>
-
-              </div>
-              <div className="space-y-6 lg:col-span-6">
-            {/* 3. 周期任务分区（统一白卡片 divide-y，保留 0% 为空、分段进度条、+1/补打卡、达标防误触） */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between px-0.5">
-                <div className="flex items-center gap-2">
-                  <Flame className="w-[18px] h-[18px] text-[#475569]" />
-                  <h2 className="text-base font-bold text-[#0f172a]">任务</h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onPrefillAssistant('建个每周 3 次的任务卡：')}
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
-                  aria-label="新建任务"
-                  title="新建任务"
-                >
-                  <Plus className="w-[18px] h-[18px]" />
-                </button>
-              </div>
-
-              {taskCards.length === 0 ? (
-                <div className="bg-white border border-[#f1f5f9] rounded-xl py-8 text-center text-xs text-[#94a3b8]">
-                  暂无任务卡
-                </div>
-              ) : (
-                <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
-                  {taskCards.map((c) => {
-                    const ratio = c.currentCycleDone <= 0 ? 0 : Math.min(100, Math.round((c.currentCycleDone / Math.max(1, c.targetCount)) * 100));
-                    const checking = checkingIds.has(c.id);
-                    const achieved = c.currentCycleAchieved;
-                    const useSegmented = c.targetCount <= 10;
-                    return (
-                      <article
-                        key={c.id}
-                        onClick={() => openTaskDetail(c.id)}
-                        className={`p-5 space-y-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition ${
-                          c.status === 'archived' ? 'opacity-60' : ''
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <h3 className="text-sm font-semibold text-[#0f172a] truncate">{c.name}</h3>
-                            <p className="text-xs text-[#475569] truncate tabular-nums mt-0.5">
-                              {c.status === 'archived'
-                                ? '已归档'
-                                : achieved
-                                  ? `${c.currentCycleDone}/${c.targetCount} · 已达标`
-                                  : `${cycleText(c.cycleType, c.targetCount)} · ${c.currentCycleDone}/${c.targetCount}`}
-                            </p>
-                          </div>
-
-                          {c.status === 'active' &&
-                            (achieved && !isPastDate ? (
-                              <span className="px-3 py-1.5 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-semibold inline-flex items-center gap-1 shrink-0">
-                                <Check className="w-3.5 h-3.5" />
-                                已达标
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={checking}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleQuickCheckin(c.id, c.name);
-                                }}
-                                aria-label={isPastDate ? '补打卡' : '打卡 +1'}
-                                className="min-w-[48px] h-8 px-3 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-xs font-bold shrink-0 transition active:scale-90 disabled:opacity-40 tabular-nums"
-                              >
-                                {isPastDate ? '补打卡' : '+1'}
-                              </button>
-                            ))}
-                        </div>
-
-                        {useSegmented ? (
-                          <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${c.targetCount}, minmax(0, 1fr))` }}>
-                            {Array.from({ length: c.targetCount }).map((_, idx) => (
-                              <div
-                                key={idx}
-                                className={`h-1.5 rounded-full transition-colors ${
-                                  idx < c.currentCycleDone ? (achieved ? 'bg-[#10b981]' : 'bg-[#ffd84d]') : 'bg-[#f1f5f9]'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all ${achieved ? 'bg-[#10b981]' : 'bg-[#ffd84d]'}`}
-                              style={{ width: `${ratio}%` }}
-                            />
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* 4. 普通记事分区 */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-2 px-0.5">
-                <div className="flex items-center gap-2">
-                  <StickyNote className="w-[18px] h-[18px] text-[#475569]" />
-                  <h2 className="text-base font-bold text-[#0f172a]">记事</h2>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
-                    {(
-                      [
-                        ['all', '记事'],
-                        ['reminder', '全部提醒'],
-                      ] as const
-                    ).map(([k, label]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setNoteFilter(k)}
-                        className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full transition ${
-                          noteFilter === k ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onPrefillAssistant('记一下：')}
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
-                    aria-label="新增记事"
-                    title="新增记事"
-                  >
-                    <Plus className="w-[18px] h-[18px]" />
-                  </button>
-                </div>
+                </section>
               </div>
 
-              {filteredNotes.length === 0 ? (
-                <div className="bg-white border border-[#f1f5f9] rounded-xl py-7 text-center text-xs text-[#94a3b8]">
-                  暂无记事
-                </div>
-              ) : (
-                <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
-                  {filteredNotes.map((n) => {
-                    const isRem = n.note_type === 'reminder';
-                    return (
-                      <article
-                        key={n.id}
-                        onClick={() => setEditingNote(n)}
-                        className="p-5 flex items-start gap-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
-                      >
-                        <div className="flex-1 min-w-0 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs text-[#475569] tabular-nums inline-flex items-center gap-1.5">
-                              {isRem && <Bell className="w-3.5 h-3.5 text-[#f59e0b]" />}
-                              {(n.remind_at || n.target_date).replace(/^20\d{2}-/, '')}
-                              {isRem && n.reminder_status === 'done' ? ' · 已提醒' : ''}
-                            </span>
-                          </div>
-                          <p className="text-sm text-[#0f172a] leading-relaxed text-pretty">{n.content}</p>
-                          {n.tags && (
-                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                              {n.tags
-                                .split(',')
-                                .filter(Boolean)
-                                .slice(0, 3)
-                                .map((t) => (
-                                  <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
-                                    #{t}
+              <div className="space-y-6 lg:col-span-6">
+                {/* 3. 任务分区 */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-0.5">
+                    <div className="flex items-center gap-2">
+                      <Flame className="w-[18px] h-[18px] text-[#475569]" />
+                      <h2 className="text-base font-bold text-[#0f172a]">任务</h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onPrefillAssistant('建个每周 3 次的任务卡：')}
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
+                      aria-label="新建任务"
+                      title="新建任务"
+                    >
+                      <Plus className="w-[18px] h-[18px]" />
+                    </button>
+                  </div>
+
+                  {taskCards.length === 0 ? (
+                    <div className="bg-white border border-[#f1f5f9] rounded-xl py-8 text-center text-xs text-[#94a3b8]">
+                      暂无任务卡
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
+                      {taskCards.map((c) => {
+                        const ratio =
+                          c.currentCycleDone <= 0
+                            ? 0
+                            : Math.min(100, Math.round((c.currentCycleDone / Math.max(1, c.targetCount)) * 100));
+                        const checking = checkingIds.has(c.id);
+                        const achieved = c.currentCycleAchieved;
+                        const useSegmented = c.targetCount <= 10;
+                        return (
+                          <article
+                            key={c.id}
+                            onClick={() => openTaskDetail(c.id)}
+                            className={`p-5 space-y-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition ${
+                              c.status === 'archived' ? 'opacity-60' : ''
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-semibold text-[#0f172a] truncate">{c.name}</h3>
+                                <p className="text-xs text-[#475569] truncate tabular-nums mt-0.5">
+                                  {c.status === 'archived'
+                                    ? '已归档'
+                                    : achieved
+                                      ? `${c.currentCycleDone}/${c.targetCount} · 已达标`
+                                      : `${cycleText(c.cycleType, c.targetCount)} · ${c.currentCycleDone}/${c.targetCount}`}
+                                </p>
+                              </div>
+
+                              {c.status === 'active' &&
+                                (achieved && !isPastDate ? (
+                                  <span className="px-3 py-1.5 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-semibold inline-flex items-center gap-1 shrink-0">
+                                    <Check className="w-3.5 h-3.5" />
+                                    已达标
                                   </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={checking}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleQuickCheckin(c.id, c.name);
+                                    }}
+                                    aria-label={isPastDate ? '补打卡' : '打卡 +1'}
+                                    className="min-w-[48px] h-8 px-3 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-xs font-bold shrink-0 transition active:scale-90 disabled:opacity-40 tabular-nums"
+                                  >
+                                    {isPastDate ? '补打卡' : '+1'}
+                                  </button>
                                 ))}
                             </div>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+
+                            {useSegmented ? (
+                              <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${c.targetCount}, minmax(0, 1fr))` }}>
+                                {Array.from({ length: c.targetCount }).map((_, idx) => (
+                                  <div
+                                    key={idx}
+                                    className={`h-1.5 rounded-full transition-colors ${
+                                      idx < c.currentCycleDone ? (achieved ? 'bg-[#10b981]' : 'bg-[#ffd84d]') : 'bg-[#f1f5f9]'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${achieved ? 'bg-[#10b981]' : 'bg-[#ffd84d]'}`}
+                                  style={{ width: `${ratio}%` }}
+                                />
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* 4. 记事分区 */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <div className="flex items-center gap-2">
+                      <StickyNote className="w-[18px] h-[18px] text-[#475569]" />
+                      <h2 className="text-base font-bold text-[#0f172a]">记事</h2>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
+                        {(
+                          [
+                            ['all', '记事'],
+                            ['reminder', '全部提醒'],
+                          ] as const
+                        ).map(([k, label]) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setNoteFilter(k)}
+                            className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full transition ${
+                              noteFilter === k ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onPrefillAssistant(
+                            actionTargetDate === today ? '记一下：' : `${actionTargetDate} 记一下：`,
+                          )
+                        }
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
+                        aria-label="新增记事"
+                        title="新增记事"
+                      >
+                        <Plus className="w-[18px] h-[18px]" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {filteredNotes.length === 0 ? (
+                    <div className="bg-white border border-[#f1f5f9] rounded-xl py-7 text-center text-xs text-[#94a3b8]">
+                      {viewMode === 'day' || focusedDate ? '暂无记事' : viewMode === 'week' ? '本周暂无记事' : '本月暂无记事'}
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
+                      {filteredNotes.map((n) => {
+                        const isRem = n.note_type === 'reminder';
+                        return (
+                          <article
+                            key={n.id}
+                            onClick={() => setEditingNote(n)}
+                            className="p-5 flex items-start gap-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
+                          >
+                            <div className="flex-1 min-w-0 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs text-[#475569] tabular-nums inline-flex items-center gap-1.5">
+                                  {isRem && <Bell className="w-3.5 h-3.5 text-[#f59e0b]" />}
+                                  {(n.remind_at || n.target_date).replace(/^20\d{2}-/, '')}
+                                  {isRem && n.reminder_status === 'done' ? ' · 已提醒' : ''}
+                                </span>
+                              </div>
+                              <p className="text-sm text-[#0f172a] leading-relaxed text-pretty">{n.content}</p>
+                              {n.tags && (
+                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                  {n.tags
+                                    .split(',')
+                                    .filter(Boolean)
+                                    .slice(0, 3)
+                                    .map((t) => (
+                                      <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
+                                        #{t}
+                                      </span>
+                                    ))}
+                                </div>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               </div>
             </div>
           )}

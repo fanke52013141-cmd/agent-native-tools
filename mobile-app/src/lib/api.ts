@@ -403,12 +403,15 @@ export class ApiClient {
   }
 
   // ============ 日程与四板块看板视图 ============
-  async getScheduleView(selectedDate?: string) {
+  async getScheduleView(selectedDate?: string, range: 'day' | 'week' | 'month' = 'day') {
     const ct = buildClientTime();
     const d = selectedDate || ct.date;
     return this.request<{
       today: string;
       selectedDate: string;
+      range?: 'day' | 'week' | 'month';
+      rangeStart?: string;
+      rangeEnd?: string;
       todos: Array<{ id: number; title: string; todo_date: string; status: 'pending' | 'completed'; tags?: string; completed_at: string | null }>;
       overdueTodos: Array<{ id: number; title: string; todo_date: string; status: 'pending' | 'completed'; tags?: string }>;
       taskCards: Array<{
@@ -434,7 +437,16 @@ export class ApiClient {
         tags?: string;
         reminder_status: 'none' | 'pending' | 'done';
       }>;
-    }>(`/api/views/schedule?today=${encodeURIComponent(ct.date)}&date=${encodeURIComponent(d)}`);
+      upcomingReminders?: Array<{
+        id: number;
+        note_type: 'note' | 'reminder';
+        target_date: string;
+        remind_at: string | null;
+        content: string;
+        tags?: string;
+        reminder_status: 'none' | 'pending' | 'done';
+      }>;
+    }>(`/api/views/schedule?today=${encodeURIComponent(ct.date)}&date=${encodeURIComponent(d)}&range=${range}`);
   }
 
   async getTaskCardDetail(id: number) {
