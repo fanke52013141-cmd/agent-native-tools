@@ -347,14 +347,14 @@ export default function App() {
 
   return (
     <div className="h-full w-full bg-[#f8fafc] flex flex-col lg:flex-row relative overflow-hidden">
-      {/* 桌面端固定左侧边栏（>=1024px，严格对齐 DESIGN.md） */}
-      <aside className="hidden lg:flex lg:w-[232px] lg:flex-col shrink-0 bg-white border-r border-[#f1f5f9] px-4 py-6 justify-between select-none">
+      {/* 桌面端固定左侧边栏（>=1024px，对齐 Stitch 优化版） */}
+      <aside className="hidden lg:flex lg:w-60 lg:flex-col shrink-0 bg-white border-r border-[#f1f5f9] px-5 py-6 justify-between select-none">
         <div className="space-y-8">
           <div className="flex items-center gap-3 px-2">
-            <BrandMark size={38} />
+            <BrandMark size={36} />
             <div className="min-w-0">
-              <div className="text-[17px] font-bold text-[#0f172a] tracking-tight leading-tight truncate">AI 随手记</div>
-              <div className="text-[11px] text-[#94a3b8] mt-0.5 truncate">Agent 原生工作台</div>
+              <div className="text-base font-bold text-[#0f172a] tracking-tight leading-tight truncate">AI 随手记</div>
+              <div className="text-[11px] text-[#475569] mt-0.5 truncate">智能生活助手</div>
             </div>
           </div>
 
@@ -366,13 +366,13 @@ export default function App() {
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm transition-colors ${
+                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-full text-sm transition-colors ${
                     active
-                      ? 'bg-[#ffd84d] text-black font-semibold shadow-xs'
-                      : 'text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] font-medium'
+                      ? 'bg-[#ffd84d] text-black font-semibold shadow-sm'
+                      : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] font-medium'
                   }`}
                 >
-                  <Icon className={`w-[18px] h-[18px] ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
+                  <Icon className={`w-5 h-5 ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
                   <span>{label}</span>
                 </button>
               );
@@ -380,7 +380,7 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="space-y-2 pt-4 border-t border-[#f1f5f9]">
+        <div className="space-y-2.5 pt-4 border-t border-[#f1f5f9]">
           <button
             type="button"
             onClick={() => {
@@ -390,32 +390,28 @@ export default function App() {
                 setReminderModalOpen(true);
               }
             }}
-            className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-sm text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] transition-colors"
+            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] transition-colors"
           >
             <span className="inline-flex items-center gap-2.5">
-              <Bell className="w-4 h-4" />
+              <Bell className="w-[18px] h-[18px]" />
               <span>到期提醒</span>
             </span>
-            {dueReminders.length > 0 && (
-              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#ef4444] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums">
-                {dueReminders.length}
-              </span>
-            )}
+            {dueReminders.length > 0 && <span className="w-2 h-2 rounded-full bg-[#ef4444]" />}
           </button>
 
           <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-[#f1f5f9]">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[#0f172a] truncate">{username || 'admin'}</div>
-              <div className="text-[10px] text-[#94a3b8]">已登录</div>
+              <div className="text-[11px] text-[#475569]">已登录</div>
             </div>
             <button
               type="button"
               onClick={() => setSidebarLogoutOpen(true)}
-              className="p-1.5 rounded-lg text-[#64748b] hover:text-[#dc2626] hover:bg-[#fef2f2] transition-colors"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#dc2626] transition-colors"
               title="退出登录"
               aria-label="退出登录"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-[18px] h-[18px]" />
             </button>
           </div>
         </div>

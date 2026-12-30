@@ -15,7 +15,7 @@ import {
   FolderArchive,
   Layers,
   LayoutGrid,
-  Pencil,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   StickyNote,
@@ -300,36 +300,72 @@ export function ReportPage({
 
   return (
     <div className="flex flex-col h-full relative bg-[#f8fafc]">
-      {/* Stitch 优化版极简单行顶栏：标题 + 日期胶囊 + 导出圆形图标 + AI 鹅黄圆形图标 */}
-      <header className="shrink-0 bg-[#f8fafc] border-b border-transparent lg:border-[#f1f5f9] safe-pt">
-        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+      {/* Stitch 优化版毛玻璃单行顶栏 */}
+      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-transparent lg:border-[#f1f5f9] safe-pt z-10">
+        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 lg:py-5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 relative w-full lg:gap-5">
-            <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none shrink-0">看板</h1>
-
-            {/* 桌面端四板块胶囊条与标题同行，节省垂直空间 */}
-            <div className="hidden lg:grid grid-cols-4 gap-1 bg-[#f1f5f9] p-1 rounded-full w-[280px]">
-              {[
-                { id: 'bill', label: '账单' },
-                { id: 'task', label: '任务' },
-                { id: 'todo', label: '待办' },
-                { id: 'note', label: '记事' },
-              ].map((item) => (
+            <div className="flex items-center gap-3 shrink-0">
+              {drillMajor && tab === 'bill' && (
                 <button
-                  key={item.id}
                   type="button"
                   onClick={() => {
-                    setTab(item.id as BoardTab);
                     setDrillMajor(null);
                     setDrillMinor(null);
                   }}
-                  className={`py-1 text-xs font-semibold rounded-full transition ${
-                    tab === item.id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569] hover:text-[#0f172a]'
-                  }`}
+                  aria-label="返回看板"
+                  className="hidden lg:inline-flex w-9 h-9 rounded-full bg-white border border-[#f1f5f9] items-center justify-center text-[#475569] hover:text-[#0f172a] shadow-sm transition-colors"
                 >
-                  {item.label}
+                  <ArrowLeft className="w-[18px] h-[18px]" />
                 </button>
-              ))}
+              )}
+              <div className="flex items-baseline gap-3">
+                <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none shrink-0">
+                  {drillMajor && tab === 'bill' ? (
+                    <>
+                      <span className="lg:hidden">看板</span>
+                      <span className="hidden lg:inline">
+                        {drillMajor}
+                        {drillMinor ? ` · ${drillMinor}` : ''}
+                      </span>
+                    </>
+                  ) : (
+                    '看板'
+                  )}
+                </h1>
+                {!(drillMajor && tab === 'bill') && (
+                  <span className="hidden lg:inline text-sm text-[#475569] font-medium">
+                    {tab === 'bill' ? '账单总览' : tab === 'task' ? '周期任务' : tab === 'todo' ? '待办统计' : '记事与提醒'}
+                  </span>
+                )}
+              </div>
             </div>
+
+            {/* 桌面端四板块胶囊条 */}
+            {!(drillMajor && tab === 'bill') && (
+              <div className="hidden lg:grid grid-cols-4 gap-1 bg-[#f1f5f9] p-1 rounded-full w-[268px]">
+                {[
+                  { id: 'bill', label: '账单' },
+                  { id: 'task', label: '任务' },
+                  { id: 'todo', label: '待办' },
+                  { id: 'note', label: '记事' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setTab(item.id as BoardTab);
+                      setDrillMajor(null);
+                      setDrillMinor(null);
+                    }}
+                    className={`py-1 text-xs font-semibold rounded-full transition ${
+                      tab === item.id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="flex items-center gap-2 ml-auto shrink-0">
             {/* 时间胶囊：左右翻页，点中间切按月/按年/自定义 */}
@@ -526,79 +562,105 @@ export function ReportPage({
         </div>
       </header>
 
-      {/* 主看板内容区（移动端单列；桌面端 max-w-6xl 宽屏双栏展示） */}
-      <div className={`flex-1 overflow-y-auto py-2 lg:py-6 pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}>
-        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 space-y-5">
+      {/* 主看板内容区（按 Stitch 优化版控制各视图舒适阅读宽度） */}
+      <div className={`flex-1 overflow-y-auto py-2 lg:py-8 pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}>
+        <div
+          className={`w-full mx-auto px-6 lg:px-8 space-y-5 lg:space-y-6 ${
+            tab === 'todo' || tab === 'note' ? 'max-w-4xl' : tab === 'task' ? 'max-w-6xl' : 'max-w-5xl'
+          }`}
+        >
         {loading && !billStats ? (
           <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
         ) : tab === 'bill' && billStats ? (
           drillMajor && activeMajorObj ? (
-            /* ========== 账单大类下钻 ========== */
-            <div className="space-y-5">
+            /* ========== 账单大类下钻（Stitch 优化版：5:7 主卡+小类排行 + 通栏明细） ========== */
+            <div className="space-y-5 lg:space-y-6">
               <button
                 type="button"
                 onClick={() => {
                   setDrillMajor(null);
                   setDrillMinor(null);
                 }}
-                className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0f172a]"
+                className="lg:hidden inline-flex items-center gap-1.5 text-sm font-bold text-[#0f172a]"
               >
                 <ArrowLeft className="w-4 h-4 text-[#475569]" />
-                <span>{activeMajorObj.majorCategory}{drillMinor ? ` · ${drillMinor}` : ''}</span>
+                <span>
+                  {activeMajorObj.majorCategory}
+                  {drillMinor ? ` · ${drillMinor}` : ''}
+                </span>
               </button>
 
-              <section className="bg-[#ffd84d] rounded-xl p-6 shadow-sm space-y-2">
-                <div className="flex items-center justify-between text-xs font-medium text-black/75">
-                  <span>{timeDisplayLabel} · {activeMajorObj.majorCategory}</span>
-                  <span>{activeMajorObj.count} 笔 · {activeMajorObj.ratio.toFixed(1)}%</span>
-                </div>
-                <p className="text-[32px] font-bold text-black tabular-nums tracking-tight leading-tight">
-                  ¥{activeMajorObj.amount.toFixed(2)}
-                </p>
-              </section>
+              <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-stretch">
+                <section className="lg:col-span-5 bg-[#ffd84d] rounded-xl p-6 flex flex-col justify-between gap-5">
+                  <div className="flex items-center justify-between text-xs font-medium text-black">
+                    <span>
+                      {timeDisplayLabel} · {activeMajorObj.majorCategory}
+                    </span>
+                    <span className="tabular-nums font-semibold">占比 {activeMajorObj.ratio.toFixed(1)}%</span>
+                  </div>
+                  <p className="text-[36px] font-bold text-black tabular-nums tracking-tight leading-none">
+                    ¥{activeMajorObj.amount.toFixed(2)}
+                  </p>
+                  <div className="pt-3.5 border-t border-black/10 text-xs font-medium text-black tabular-nums">
+                    共 {activeMajorObj.minors.length} 个子类 · {drillMinor ? `当前筛选：${drillMinor}` : `共 ${activeMajorObj.count} 笔`}
+                  </div>
+                </section>
 
-              <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
-              <article className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-base font-bold text-[#0f172a]">小类排行</span>
-                  {drillMinor && (
-                    <button type="button" onClick={() => setDrillMinor(null)} className="text-xs text-[#f59e0b] font-semibold">
-                      全部小类
-                    </button>
-                  )}
-                </div>
-                <div className="space-y-3.5">
-                  {activeMajorObj.minors.map((sub, subIdx) => {
-                    const selected = drillMinor === sub.minorCategory;
-                    const subColor = getCategoryColor(subIdx + activeMajorIdx, flowType);
-                    return (
+                <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-base font-bold text-[#0f172a]">小类排行</span>
+                    {drillMinor && (
                       <button
-                        key={sub.minorCategory}
                         type="button"
-                        onClick={() => setDrillMinor(selected ? null : sub.minorCategory)}
-                        className={`w-full text-left p-3 rounded-xl border transition space-y-2 ${
-                          selected ? 'border-[#0f172a] bg-[#f8fafc]' : 'border-[#f1f5f9] bg-white'
-                        }`}
+                        onClick={() => setDrillMinor(null)}
+                        aria-label="重置筛选"
+                        title="查看全部小类"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs text-[#475569] hover:bg-[#f1f5f9] font-medium transition-colors"
                       >
-                        <div className="flex items-center justify-between text-sm">
-                          <span className="font-medium text-[#0f172a]">{sub.minorCategory}</span>
-                          <span className="font-semibold text-[#0f172a] tabular-nums">
-                            ¥{sub.amount.toFixed(2)} <span className="text-xs text-[#475569] font-normal">{sub.ratioOfMajor.toFixed(1)}%</span>
-                          </span>
-                        </div>
-                        <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full"
-                            style={{ width: `${Math.min(100, sub.ratioOfMajor)}%`, backgroundColor: subColor }}
-                          />
-                        </div>
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        全部小类
                       </button>
-                    );
-                  })}
-                </div>
-              </article>
+                    )}
+                  </div>
+                  <div className="space-y-3.5">
+                    {activeMajorObj.minors.map((sub, subIdx) => {
+                      const selected = drillMinor === sub.minorCategory;
+                      const subColor = getCategoryColor(subIdx + activeMajorIdx, flowType);
+                      return (
+                        <button
+                          key={sub.minorCategory}
+                          type="button"
+                          onClick={() => setDrillMinor(selected ? null : sub.minorCategory)}
+                          className={`w-full text-left space-y-1.5 rounded-lg px-2 py-1 -mx-2 transition ${
+                            selected ? 'bg-[#f8fafc]' : 'hover:bg-[#f8fafc]/70'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="inline-flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: subColor }} />
+                              <span className={selected ? 'font-semibold text-[#0f172a]' : 'font-medium text-[#0f172a]'}>
+                                {sub.minorCategory}
+                              </span>
+                            </span>
+                            <span className="font-semibold text-[#0f172a] tabular-nums">
+                              ¥{sub.amount.toFixed(2)}{' '}
+                              <span className="text-xs text-[#475569] font-normal ml-1">{sub.ratioOfMajor.toFixed(1)}%</span>
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{ width: `${Math.min(100, sub.ratioOfMajor)}%`, backgroundColor: subColor }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </article>
+              </div>
 
-              <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm">
+              <article className="bg-white border border-[#f1f5f9] rounded-xl p-6">
                 <div className="text-base font-bold text-[#0f172a] mb-3">
                   {drillMinor || drillMajor}明细（{filteredDrillItems.length}）
                 </div>
@@ -608,19 +670,21 @@ export function ReportPage({
                       key={b.id}
                       type="button"
                       onClick={() => setEditingBill(b)}
-                      className="w-full text-left py-3 flex items-center justify-between gap-2 active:opacity-70"
+                      className="w-full text-left py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-2 active:opacity-70 transition-colors"
                     >
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
-                        <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
-                          <span>{b.bill_date} · {b.minor_category}</span>
+                        <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-2 flex-wrap">
+                          <span>
+                            {b.bill_date} · {b.minor_category}
+                          </span>
                           {b.tags &&
                             b.tags
                               .split(',')
                               .filter(Boolean)
                               .slice(0, 3)
                               .map((t) => (
-                                <span key={t} className="text-[10px] text-[#64748b] bg-[#f8fafc] border border-[#f1f5f9] rounded-full px-1.5 py-0.25">
+                                <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
                                   #{t}
                                 </span>
                               ))}
@@ -635,42 +699,37 @@ export function ReportPage({
                   ))}
                 </div>
               </article>
-              </div>
             </div>
           ) : (
-            /* ========== Stitch 优化版账单主视图 ========== */
-            <div className="space-y-5">
-              {/* 鹅黄英雄主卡（完全复刻 Stitch 优化版） */}
-              <section className="bg-[#ffd84d] rounded-xl p-6 shadow-sm flex flex-col gap-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-black">
-                    <Wallet className="w-4 h-4" />
-                    <span className="text-sm font-medium">
-                      {timeDisplayLabel} · {flowType === 'expense' ? '支出' : '收入'}
-                    </span>
+            /* ========== Stitch 优化版账单主视图：桌面端 5:7 主卡+分类排行 + 通栏流水 ========== */
+            <div className="space-y-5 lg:space-y-6">
+              <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-stretch">
+                {/* 鹅黄英雄主卡 */}
+                <section className="lg:col-span-5 bg-[#ffd84d] rounded-xl p-6 flex flex-col justify-between gap-6">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-black">
+                      <Wallet className="w-[18px] h-[18px]" />
+                      <span className="text-sm font-medium">
+                        {timeDisplayLabel} · {flowType === 'expense' ? '支出' : '收入'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFlowType((f) => (f === 'expense' ? 'income' : 'expense'))}
+                      aria-label="切换收支视图"
+                      className="w-8 h-8 rounded-full bg-white/85 hover:bg-white text-black flex items-center justify-center transition-colors"
+                    >
+                      <ArrowUpDown className="w-4 h-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setFlowType((f) => (f === 'expense' ? 'income' : 'expense'))}
-                    aria-label="切换收支视图"
-                    className="w-8 h-8 rounded-full bg-white/80 hover:bg-white text-black flex items-center justify-center transition-colors"
-                  >
-                    <ArrowUpDown className="w-4 h-4" />
-                  </button>
-                </div>
 
-                <p className="text-[36px] font-bold text-black tabular-nums tracking-tight leading-none">
-                  ¥{billStats.totalAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </p>
+                  <p className="text-[36px] font-bold text-black tabular-nums tracking-tight leading-none">
+                    ¥{billStats.totalAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
 
-                <div className="grid grid-cols-2 gap-4 pt-3 border-t border-black/10 text-xs text-black tabular-nums">
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span>日均 ¥{billStats.dailyAverage.toFixed(2)}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Wallet className="w-3.5 h-3.5" />
-                    <span>
+                  <div className="grid grid-cols-2 gap-4 pt-3.5 border-t border-black/10 text-xs font-medium text-black tabular-nums">
+                    <div>日均 ¥{billStats.dailyAverage.toFixed(2)}</div>
+                    <div>
                       {billSnap?.status === 'ready' && billSnap.comparisons?.previous?.deltaFen !== undefined
                         ? `较上期 ${billSnap.comparisons.previous.deltaFen >= 0 ? '+' : ''}¥${(billSnap.comparisons.previous.deltaFen / 100).toFixed(0)}${
                             billSnap.comparisons.previous.changeBp !== null && billSnap.comparisons.previous.changeBp !== undefined
@@ -678,13 +737,70 @@ export function ReportPage({
                               : ''
                           }`
                         : `${flowType === 'expense' ? '收入' : '支出'} ¥${billStats.otherFlowTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                    </span>
+                    </div>
                   </div>
-                </div>
-              </section>
+                </section>
 
-              {/* 上下文快捷分析入口（自动携带当前所选时间、收支与分类） */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+                {/* 桌面端直接与主卡并排的分类排行卡片 */}
+                <article
+                  className={`${
+                    billViewMode === 'ranking' ? 'block' : 'hidden lg:block'
+                  } lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-4`}
+                >
+                  <header className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <LayoutGrid className="w-[18px] h-[18px] text-[#475569]" />
+                      <h2 className="text-base font-bold text-[#0f172a]">分类排行</h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBillViewMode('timeline')}
+                      className="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      看流水
+                    </button>
+                  </header>
+
+                  {billStats.majors.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-[#94a3b8]">暂无数据</div>
+                  ) : (
+                    <div className="space-y-3.5">
+                      {billStats.majors.map((m, idx) => {
+                        const color = getCategoryColor(idx, flowType);
+                        return (
+                          <button
+                            key={m.majorCategory}
+                            type="button"
+                            onClick={() => setDrillMajor(m.majorCategory)}
+                            className="w-full text-left space-y-1.5 active:opacity-75 hover:opacity-85 transition"
+                          >
+                            <div className="flex items-center justify-between text-sm">
+                              <div className="flex items-center gap-2.5">
+                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                                <span className="font-medium text-[#0f172a]">{m.majorCategory}</span>
+                                <span className="text-xs text-[#94a3b8]">{m.count}笔</span>
+                              </div>
+                              <span className="font-semibold text-[#0f172a] tabular-nums">
+                                ¥{m.amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                            <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all"
+                                style={{ width: `${Math.max(4, Math.min(100, m.ratio))}%`, backgroundColor: color }}
+                              />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </article>
+              </div>
+
+              {/* 上下文快捷分析入口 */}
+              <div className="flex items-center gap-2.5 overflow-x-auto pb-0.5 no-scrollbar flex-wrap">
                 {(
                   [
                     `${timeDisplayLabel}为什么${flowType === 'expense' ? '花得比较多' : '收入有变化'}？`,
@@ -695,9 +811,9 @@ export function ReportPage({
                     key={prompt}
                     type="button"
                     onClick={() => onRequestAiAnalysis(prompt)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-[#f1f5f9] text-xs font-medium text-[#475569] shadow-xs whitespace-nowrap active:scale-95 transition"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#f1f5f9] text-xs font-medium text-[#475569] hover:text-[#0f172a] whitespace-nowrap active:scale-95 transition"
                   >
-                    <Sparkles className="w-3 h-3 text-[#f59e0b]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#f59e0b]" />
                     {prompt}
                   </button>
                 ))}
@@ -705,7 +821,7 @@ export function ReportPage({
 
               {/* 轻量待补金额提醒（仅当有待补账单时出现） */}
               {billStats.pendingAmountCount > 0 && (
-                <div className="bg-white border border-[#e2e8f0] rounded-xl p-4 shadow-sm space-y-2.5">
+                <div className="bg-white border border-[#e2e8f0] rounded-xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-semibold text-[#0f172a]">
                       <AlertCircle className="w-4 h-4 text-[#f59e0b] shrink-0" />
@@ -743,150 +859,94 @@ export function ReportPage({
                 </div>
               )}
 
-              {/* 分类排行与全部流水：移动端单卡切换，桌面端（>=1024px）左右并排直出 */}
-              <div className="lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start space-y-5 lg:space-y-0">
-                <article
-                  className={`${
-                    billViewMode === 'ranking' ? 'block' : 'hidden lg:block'
-                  } lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4`}
-                >
-                  <header className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <LayoutGrid className="w-5 h-5 text-[#475569]" />
-                      <h2 className="text-base font-bold text-[#0f172a]">分类排行</h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setBillViewMode('timeline')}
-                      className="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      看流水
-                    </button>
-                  </header>
+              {/* 通栏全部流水卡片（桌面端始终展开；移动端通过“看流水”切换） */}
+              <article
+                className={`${
+                  billViewMode === 'timeline' ? 'block' : 'hidden lg:block'
+                } bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-4`}
+              >
+                <header className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-[18px] h-[18px] text-[#475569] hidden lg:block" />
+                    <h2 className="text-base font-bold text-[#0f172a]">全部流水（{billStats.items.length}）</h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBillViewMode('ranking')}
+                    className="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    看排行
+                  </button>
+                </header>
 
-                  {billStats.majors.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-[#94a3b8]">暂无数据</div>
-                  ) : (
-                    <div className="space-y-4">
-                      {billStats.majors.map((m, idx) => {
-                        const color = getCategoryColor(idx, flowType);
-                        return (
-                          <button
-                            key={m.majorCategory}
-                            type="button"
-                            onClick={() => setDrillMajor(m.majorCategory)}
-                            className="w-full text-left space-y-1.5 active:opacity-75 hover:opacity-85 transition"
-                          >
-                            <div className="flex items-center justify-between text-sm">
-                              <div className="flex items-center gap-2">
-                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                                <span className="font-medium text-[#0f172a]">{m.majorCategory}</span>
-                                <span className="text-xs text-[#94a3b8]">{m.count}笔</span>
-                              </div>
-                              <span className="font-semibold text-[#0f172a] tabular-nums">
-                                ¥{m.amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </span>
-                            </div>
-                            <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all"
-                                style={{ width: `${Math.max(4, Math.min(100, m.ratio))}%`, backgroundColor: color }}
-                              />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </article>
-
-                <article
-                  className={`${
-                    billViewMode === 'timeline' ? 'block' : 'hidden lg:block'
-                  } lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4`}
-                >
-                  <header className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-5 h-5 text-[#475569] hidden lg:block" />
-                      <h2 className="text-base font-bold text-[#0f172a]">全部流水（{billStats.items.length}）</h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setBillViewMode('ranking')}
-                      className="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      看排行
-                    </button>
-                  </header>
-
-                  {billStats.items.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-[#94a3b8]">暂无流水</div>
-                  ) : (
-                    <div className="divide-y divide-[#f1f5f9] lg:max-h-[540px] lg:overflow-y-auto lg:pr-1">
-                      {billStats.items.map((b) => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          onClick={() => setEditingBill(b)}
-                          className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-2 active:opacity-70 transition-colors"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
-                            <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
-                              <span>{b.bill_date} · {b.major_category}/{b.minor_category}</span>
-                              {b.tags &&
-                                b.tags
-                                  .split(',')
-                                  .filter(Boolean)
-                                  .slice(0, 3)
-                                  .map((t) => (
-                                    <span key={t} className="text-[10px] text-[#64748b] bg-[#f8fafc] border border-[#f1f5f9] rounded-full px-1.5 py-0.25">
-                                      #{t}
-                                    </span>
-                                  ))}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span
-                              className={`text-sm font-semibold tabular-nums ${
-                                b.amount === null
-                                  ? 'text-[#f59e0b]'
-                                  : b.flow_type === 'income'
-                                    ? 'text-[#10b981]'
-                                    : 'text-[#0f172a]'
-                              }`}
-                            >
-                              {b.amount === null ? '待补' : `${b.flow_type === 'income' ? '+' : '-'}¥${b.amount.toFixed(2)}`}
+                {billStats.items.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-[#94a3b8]">暂无流水</div>
+                ) : (
+                  <div className="divide-y divide-[#f1f5f9]">
+                    {billStats.items.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setEditingBill(b)}
+                        className="w-full text-left py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-2 active:opacity-70 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
+                          <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-2 flex-wrap">
+                            <span>
+                              {b.bill_date} · {b.major_category}/{b.minor_category}
                             </span>
+                            {b.tags &&
+                              b.tags
+                                .split(',')
+                                .filter(Boolean)
+                                .slice(0, 3)
+                                .map((t) => (
+                                  <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
+                                    #{t}
+                                  </span>
+                                ))}
                           </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </article>
-              </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`text-sm font-semibold tabular-nums ${
+                              b.amount === null
+                                ? 'text-[#f59e0b]'
+                                : b.flow_type === 'income'
+                                  ? 'text-[#10b981]'
+                                  : 'text-[#0f172a]'
+                            }`}
+                          >
+                            {b.amount === null ? '待补' : `${b.flow_type === 'income' ? '+' : '-'}¥${b.amount.toFixed(2)}`}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </article>
             </div>
           )
         ) : tab === 'task' && taskStats ? (
-          /* ========== 任务板块看板 ========== */
-          <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
-            <section className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
-              <ProgressRing percent={taskStats.overallCompletionRate} label="综合达成" />
+          /* ========== 任务板块看板（Stitch 优化版：5:7 双栏） ========== */
+          <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-8 lg:space-y-0 lg:items-start">
+            <section className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-6">
+              <ProgressRing percent={taskStats.overallCompletionRate} label="综合达成" size={88} />
               <div className="flex-1 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3">
+                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-4">
                   <div className="text-xs text-[#475569]">活跃任务</div>
-                  <div className="text-xl font-bold text-[#0f172a] mt-1 tabular-nums">{taskStats.activeCount}</div>
+                  <div className="text-xl font-bold text-[#0f172a] mt-1.5 tabular-nums">{taskStats.activeCount}</div>
                 </div>
-                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3">
+                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-4">
                   <div className="text-xs text-[#475569]">周期打卡</div>
-                  <div className="text-xl font-bold text-[#0f172a] mt-1 tabular-nums">{taskStats.totalPeriodCheckins} 次</div>
+                  <div className="text-xl font-bold text-[#0f172a] mt-1.5 tabular-nums">{taskStats.totalPeriodCheckins} 次</div>
                 </div>
               </div>
             </section>
 
-            <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
+            <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold text-[#0f172a]">任务完成率</h2>
                 <span className="text-xs text-[#94a3b8]">点按修改</span>
@@ -934,48 +994,66 @@ export function ReportPage({
             </article>
           </div>
         ) : tab === 'todo' && todoStats ? (
-          /* ========== 待办板块看板 ========== */
-          <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
-            <section className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
-              <ProgressRing percent={todoStats.completionRate} label="完成率" color="#10b981" />
-              <div className="flex-1 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3">
+          /* ========== 待办板块看板（Stitch 优化版：3 列 KPI 条 + 平铺 divide-y 每日清单） ========== */
+          <div className="space-y-5 lg:space-y-6">
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-5">
+              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center gap-4">
+                <ProgressRing percent={todoStats.completionRate} label="" color="#10b981" size={64} strokeWidth={7} />
+                <div>
+                  <div className="text-xs text-[#475569]">完成率</div>
+                  <div className="text-sm font-semibold text-[#0f172a] mt-0.5">{timeDisplayLabel}待办</div>
+                </div>
+              </div>
+              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
+                <div>
                   <div className="text-xs text-[#475569]">已完成</div>
-                  <div className="text-xl font-bold text-[#10b981] mt-1 tabular-nums">{todoStats.completedCount}</div>
+                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{todoStats.completedCount}</div>
                 </div>
-                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3">
+                <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
+                  <CheckCircle2 className="w-5 h-5" />
+                </span>
+              </div>
+              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
+                <div>
                   <div className="text-xs text-[#475569]">待完成</div>
-                  <div className="text-xl font-bold text-[#f59e0b] mt-1 tabular-nums">{todoStats.pendingCount}</div>
+                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{todoStats.pendingCount}</div>
                 </div>
+                <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
+                  <Circle className="w-5 h-5" />
+                </span>
               </div>
             </section>
 
-            <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-3">
-              <h2 className="text-base font-bold text-[#0f172a]">每日完成状态</h2>
+            <article className="bg-white border border-[#f1f5f9] rounded-xl p-6">
+              <h2 className="text-base font-bold text-[#0f172a] mb-4">每日完成状态</h2>
               {todoStats.dailyBreakdown.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[#94a3b8]">暂无待办数据</div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-[#f1f5f9]">
                   {todoStats.dailyBreakdown.map((d) => {
                     const open = expandedDate === d.date;
                     return (
-                      <div key={d.date} className="rounded-xl border border-[#f1f5f9] bg-[#f8fafc] overflow-hidden">
+                      <div key={d.date} className="py-1">
                         <button
                           type="button"
                           onClick={() => setExpandedDate(open ? null : d.date)}
-                          className="w-full px-4 py-3 flex items-center justify-between text-xs"
+                          className="w-full py-2.5 flex items-center justify-between text-sm hover:opacity-80 transition"
                         >
-                          <div className="flex items-center gap-1.5 font-semibold text-[#0f172a] tabular-nums">
-                            {open ? <ChevronDown className="w-4 h-4 text-[#475569]" /> : <ChevronRight className="w-4 h-4 text-[#475569]" />}
+                          <div className="flex items-center gap-2 font-semibold text-[#0f172a] tabular-nums">
+                            {open ? (
+                              <ChevronDown className="w-[18px] h-[18px] text-[#475569]" />
+                            ) : (
+                              <ChevronRight className="w-[18px] h-[18px] text-[#475569]" />
+                            )}
                             <span>{d.date}</span>
                           </div>
-                          <div className="flex items-center gap-2 tabular-nums">
-                            <span className="text-[#475569]">
+                          <div className="flex items-center gap-2.5 tabular-nums">
+                            <span className="text-xs text-[#475569]">
                               {d.completed}/{d.total}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                d.allDone ? 'bg-[#d1fae5] text-[#047857]' : 'bg-[#fef3c7] text-[#92400e]'
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                                d.allDone ? 'bg-[#d1fae5] text-[#047857]' : 'bg-[#f1f5f9] text-[#0f172a]'
                               }`}
                             >
                               {d.allDone ? '全清' : `${d.completionRate.toFixed(0)}%`}
@@ -983,11 +1061,11 @@ export function ReportPage({
                           </div>
                         </button>
                         {open && (
-                          <div className="px-4 pb-3 pt-2 space-y-2 border-t border-[#f1f5f9] bg-white">
+                          <div className="pl-7 pb-3 pt-1.5 space-y-2.5">
                             {d.items.map((item) => {
                               const busy = togglingTodoIds.has(item.id);
                               return (
-                                <div key={item.id} className="flex items-center gap-2.5 py-0.5 text-sm">
+                                <div key={item.id} className="flex items-center gap-2.5 text-sm">
                                   <button
                                     type="button"
                                     disabled={busy}
@@ -996,9 +1074,9 @@ export function ReportPage({
                                     aria-label="切换完成"
                                   >
                                     {item.status === 'completed' ? (
-                                      <CheckCircle2 className="w-4 h-4 text-[#10b981]" />
+                                      <CheckCircle2 className="w-[18px] h-[18px] text-[#475569]" />
                                     ) : (
-                                      <Circle className="w-4 h-4 text-[#cbd5e1]" />
+                                      <Circle className="w-[18px] h-[18px] text-[#e2e8f0]" />
                                     )}
                                   </button>
                                   <button
@@ -1006,10 +1084,9 @@ export function ReportPage({
                                     onClick={() => setEditingTodo(item)}
                                     className="flex-1 min-w-0 text-left flex items-center justify-between gap-2"
                                   >
-                                    <span className={`truncate ${item.status === 'completed' ? 'line-through text-[#94a3b8]' : 'text-[#0f172a]'}`}>
+                                    <span className={`truncate ${item.status === 'completed' ? 'line-through text-[#475569]' : 'text-[#0f172a]'}`}>
                                       {item.title}
                                     </span>
-                                    <Pencil className="w-3.5 h-3.5 text-[#94a3b8] shrink-0" />
                                   </button>
                                 </div>
                               );
@@ -1024,73 +1101,95 @@ export function ReportPage({
             </article>
           </div>
         ) : tab === 'note' && noteStats ? (
-          /* ========== 记事板块看板 ========== */
-          <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
-            <section className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
-              <ProgressRing
-                percent={noteStats.reminderCount > 0 ? noteStats.reminderDoneRate : 0}
-                label="提醒已办"
-                color="#f59e0b"
-              />
-              <div className="flex-1 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3">
+          /* ========== 记事板块看板（Stitch 优化版：3 列 KPI 条 + 平铺 divide-y 日期分布） ========== */
+          <div className="space-y-5 lg:space-y-6">
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-5">
+              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center gap-4">
+                <ProgressRing
+                  percent={noteStats.reminderCount > 0 ? noteStats.reminderDoneRate : 0}
+                  label=""
+                  color="#f59e0b"
+                  size={64}
+                  strokeWidth={7}
+                />
+                <div>
+                  <div className="text-xs text-[#475569]">提醒已办</div>
+                  <div className="text-sm font-semibold text-[#0f172a] mt-0.5">{timeDisplayLabel}完成</div>
+                </div>
+              </div>
+              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
+                <div>
                   <div className="text-xs text-[#475569]">定时提醒</div>
-                  <div className="text-xl font-bold text-[#f59e0b] mt-1 tabular-nums">{noteStats.reminderCount}</div>
+                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{noteStats.reminderCount}</div>
                 </div>
-                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3">
+                <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
+                  <Bell className="w-5 h-5" />
+                </span>
+              </div>
+              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
+                <div>
                   <div className="text-xs text-[#475569]">纯记事</div>
-                  <div className="text-xl font-bold text-[#0f172a] mt-1 tabular-nums">{noteStats.pureNoteCount}</div>
+                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{noteStats.pureNoteCount}</div>
                 </div>
+                <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
+                  <StickyNote className="w-5 h-5" />
+                </span>
               </div>
             </section>
 
-            <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-3">
+            <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-5">
               <h2 className="text-base font-bold text-[#0f172a]">记录分布（{noteStats.totalCount}）</h2>
               {noteStats.dailyBreakdown.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[#94a3b8]">暂无记录</div>
               ) : (
                 noteStats.dailyBreakdown.map((day) => (
-                  <div key={day.date} className="space-y-2 pb-2 border-b border-[#f1f5f9] last:border-none last:pb-0">
+                  <div key={day.date} className="space-y-2 pb-4 border-b border-[#f1f5f9] last:border-none last:pb-0">
                     <div className="text-xs font-semibold text-[#475569] tabular-nums">{day.date}</div>
-                    {day.items.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setEditingNote(item)}
-                        className="w-full text-left flex items-start gap-2.5 rounded-xl bg-[#f8fafc] border border-[#f1f5f9] px-3.5 py-2.5"
-                      >
-                        {item.note_type === 'reminder' ? (
-                          <Bell className="w-4 h-4 text-[#f59e0b] mt-0.5 shrink-0" />
-                        ) : (
-                          <StickyNote className="w-4 h-4 text-[#475569] mt-0.5 shrink-0" />
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm text-[#0f172a] leading-relaxed">{item.content}</div>
-                          {item.note_type === 'reminder' && (
-                            <div className="mt-1 flex items-center gap-2 text-xs">
-                              <span className="text-[#475569] tabular-nums">{item.remind_at || item.target_date}</span>
-                              <span className={item.reminder_status === 'done' ? 'text-[#10b981] font-medium' : 'text-[#f59e0b] font-medium'}>
-                                {item.reminder_status === 'done' ? '已提醒' : '待提醒'}
-                              </span>
-                            </div>
+                    <div className="divide-y divide-[#f1f5f9]">
+                      {day.items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setEditingNote(item)}
+                          className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-start gap-3.5 transition-colors"
+                        >
+                          {item.note_type === 'reminder' ? (
+                            <Bell className="w-[18px] h-[18px] text-[#0f172a] mt-0.5 shrink-0" />
+                          ) : (
+                            <StickyNote className="w-[18px] h-[18px] text-[#475569] mt-0.5 shrink-0" />
                           )}
-                          {item.tags && (
-                            <div className="mt-1 flex flex-wrap gap-1">
-                              {item.tags
-                                .split(',')
-                                .filter(Boolean)
-                                .slice(0, 3)
-                                .map((t) => (
-                                  <span key={t} className="text-[10px] text-[#64748b] bg-white border border-[#e2e8f0] rounded-full px-1.5 py-0.25">
-                                    #{t}
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <div className="text-sm text-[#0f172a] leading-relaxed">{item.content}</div>
+                            <div className="flex items-center gap-2 flex-wrap text-xs text-[#475569] tabular-nums">
+                              {item.note_type === 'reminder' && (
+                                <>
+                                  <span>{item.remind_at || item.target_date}</span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                      item.reminder_status === 'done'
+                                        ? 'bg-[#f1f5f9] text-[#475569]'
+                                        : 'bg-[#f1f5f9] text-[#0f172a]'
+                                    }`}
+                                  >
+                                    {item.reminder_status === 'done' ? '已提醒' : '待提醒'}
                                   </span>
-                                ))}
+                                </>
+                              )}
+                              {item.tags &&
+                                item.tags
+                                  .split(',')
+                                  .filter(Boolean)
+                                  .slice(0, 3)
+                                  .map((t) => (
+                                    <span key={t} className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[11px] text-[#475569]">
+                                      #{t}
+                                    </span>
+                                  ))}
                             </div>
-                          )}
-                        </div>
-                        <Pencil className="w-3.5 h-3.5 text-[#94a3b8] mt-0.5 shrink-0" />
-                      </button>
-                    ))}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ))
               )}

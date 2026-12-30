@@ -151,7 +151,7 @@ export function ProgressRing({
         <span className="text-sm font-bold text-[#0f172a] tabular-nums leading-none">
           {Number.isFinite(percent) ? `${Math.round(percent)}%` : '--'}
         </span>
-        <span className="text-[10px] font-medium text-[#475569] mt-1 leading-none">{label}</span>
+        {label ? <span className="text-[10px] font-medium text-[#475569] mt-1 leading-none">{label}</span> : null}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { FormEvent, Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Bell, ChevronUp, Loader2, LogOut, PenLine, RotateCcw, User } from 'lucide-react';
+import { ArrowUp, Bell, ChevronUp, Loader2, LogOut, PenLine, Plus, RotateCcw, User } from 'lucide-react';
 import { AgentCardView } from '../components/AgentCardView';
 import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
@@ -465,9 +465,9 @@ export function ChatPage({
 
   return (
     <div className="flex flex-col h-full bg-[#f8fafc]">
-      {/* 顶栏：移动端保留品牌徽标与账户按钮；桌面端交由左侧边栏承载，仅显示页面标题与当日统计 */}
-      <header className="shrink-0 bg-[#f8fafc] border-b border-transparent lg:border-[#f1f5f9] safe-pt">
-        <div className="w-full max-w-4xl mx-auto px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+      {/* 顶栏：移动端保留品牌徽标与账户按钮；桌面端毛玻璃顶栏 + 极简圆形新建记录按钮 */}
+      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-transparent lg:border-[#f1f5f9] safe-pt z-10">
+        <div className="w-full max-w-4xl mx-auto px-6 lg:px-8 py-4 lg:py-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="lg:hidden shrink-0">
               <BrandMark size={36} />
@@ -477,11 +477,25 @@ export function ChatPage({
                 <span className="lg:hidden">AI 随手记</span>
                 <span className="hidden lg:inline">助手</span>
               </h1>
-              <p className="hidden lg:block text-xs text-[#64748b] mt-0.5 tabular-nums">
+              <p className="hidden lg:block text-xs text-[#475569] mt-1 tabular-nums">
                 今日支出 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInput('');
+              onClearDraftContext?.();
+              textareaRef.current?.focus();
+            }}
+            aria-label="快速输入"
+            title="聚焦输入框"
+            className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-sm transition-colors"
+          >
+            <Plus className="w-[18px] h-[18px]" />
+          </button>
 
           <div className="flex items-center gap-2 relative lg:hidden">
           <button
@@ -714,10 +728,10 @@ export function ChatPage({
       </div>
 
       {/* Stitch 优化版悬浮胶囊输入栏 */}
-      <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc] pt-2 pb-3 lg:pb-5">
+      <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc]/90 backdrop-blur pt-2 lg:pt-3 pb-3 lg:pb-6">
         <div className="w-full max-w-4xl mx-auto px-6 lg:px-8">
-          <div className="bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] rounded-full px-4 py-1.5 shadow-sm flex items-center gap-2 transition-colors">
-            <PenLine className="w-4.5 h-4.5 text-[#94a3b8] shrink-0" />
+          <div className="bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] rounded-full px-4 lg:px-5 py-1.5 lg:py-2.5 shadow-sm flex items-center gap-2 lg:gap-3 transition-colors">
+            <PenLine className="w-4.5 h-4.5 lg:w-5 lg:h-5 text-[#94a3b8] shrink-0" />
             <textarea
               ref={textareaRef}
               rows={1}
@@ -742,13 +756,13 @@ export function ChatPage({
             <button
               type="submit"
               disabled={!input.trim() || sending}
-              className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
+              className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
               aria-label="发送"
             >
-              <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+              <ArrowUp className="w-4 h-4 lg:w-5 lg:h-5 stroke-[2.5]" />
             </button>
           </div>
-          <p className="hidden lg:block text-center text-[11px] text-[#94a3b8] mt-1.5">
+          <p className="hidden lg:block text-center text-[11px] text-[#475569] mt-2">
             Enter 发送 · Shift + Enter 换行
           </p>
         </div>

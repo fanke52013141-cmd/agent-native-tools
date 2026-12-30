@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
-  FileText,
   Flame,
   Pencil,
   Plus,
@@ -260,9 +259,9 @@ export function SchedulePage({
 
   return (
     <div className="flex flex-col h-full bg-[#f8fafc]">
-      {/* Stitch 优化版极简顶栏：无子 Tab、无数字角标，右侧悬浮圆形日期切换胶囊 */}
-      <header className="shrink-0 bg-[#f8fafc] border-b border-transparent lg:border-[#f1f5f9] safe-pt">
-        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+      {/* Stitch 优化版极简毛玻璃顶栏：无子 Tab、无数字角标，右侧悬浮圆形日期切换胶囊 */}
+      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-transparent lg:border-[#f1f5f9] safe-pt z-10">
+        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 lg:py-5 flex items-center justify-between gap-4">
           <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none">日程</h1>
 
           <div className="flex items-center gap-2">
@@ -298,9 +297,9 @@ export function SchedulePage({
         </div>
       </header>
 
-      {/* 移动端单列按紧迫度排布；桌面端（>=1024px）双栏工作台（左：即将到期+待办；右：周期任务+记事） */}
-      <div className={`flex-1 overflow-y-auto py-2 lg:py-6 pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
-        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 space-y-6">
+      {/* 移动端单列按紧迫度排布；桌面端（>=1024px）max-w-5xl 双栏工作台 */}
+      <div className={`flex-1 overflow-y-auto py-2 lg:py-8 pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
+        <div className="w-full max-w-5xl mx-auto px-6 lg:px-8 space-y-6">
           {isPastDate && (
             <div className="rounded-xl bg-[#fff8dc] border border-[#f5e19a] px-3.5 py-2 text-xs text-[#645f3f] flex items-center justify-between">
               <span>正在查看 {selectedDate}，打卡将补记到这一天</span>
@@ -314,29 +313,26 @@ export function SchedulePage({
           ) : (
             <div className="space-y-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
               <div className="space-y-6 lg:col-span-6">
-            {/* 1. 即将到期的提醒（仅在存在待办提醒时出现，抢占首屏优先级！） */}
+            {/* 1. 即将到期的提醒（仅在存在待办提醒时出现，统一白卡片 divide-y，对齐 Stitch 优化版） */}
             {upcomingReminders.length > 0 && (
               <section className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between px-0.5">
                   <div className="flex items-center gap-2">
-                    <Bell className="w-4.5 h-4.5 text-[#f59e0b]" />
+                    <Bell className="w-[18px] h-[18px] text-[#475569]" />
                     <h2 className="text-base font-bold text-[#0f172a]">即将到期</h2>
                     <span className="text-xs font-medium text-[#f59e0b] tabular-nums">{upcomingReminders.length}</span>
                   </div>
                 </div>
-                <div className="space-y-2.5">
+                <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
                   {upcomingReminders.slice(0, 4).map((n) => (
                     <button
                       key={n.id}
                       type="button"
                       onClick={() => setEditingNote(n)}
-                      className="w-full text-left bg-white border border-[#fef3c7] rounded-xl px-4 py-3 shadow-xs flex items-center justify-between gap-3 active:scale-[0.99] transition min-h-[48px]"
+                      className="w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[#f8fafc] active:scale-[0.99] transition min-h-[48px]"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Bell className="w-4 h-4 text-[#f59e0b] shrink-0" />
-                        <span className="text-sm font-medium text-[#0f172a] truncate">{n.content}</span>
-                      </div>
-                      <span className="text-xs font-semibold text-[#f59e0b] tabular-nums shrink-0">
+                      <span className="text-sm font-medium text-[#0f172a] truncate">{n.content}</span>
+                      <span className="text-xs font-semibold text-[#475569] tabular-nums shrink-0">
                         {(n.remind_at || n.target_date).replace(/^20\d{2}-/, '')}
                       </span>
                     </button>
@@ -347,12 +343,12 @@ export function SchedulePage({
 
             {/* 2. 已逾期与当日待办（已完成默认折叠） */}
             <section className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between px-0.5">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4.5 h-4.5 text-[#f59e0b]" />
+                  <CheckCircle2 className="w-[18px] h-[18px] text-[#475569]" />
                   <h2 className="text-base font-bold text-[#0f172a]">待办</h2>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   {overdueTodos.length > 1 && (
                     <button
                       type="button"
@@ -373,16 +369,16 @@ export function SchedulePage({
                         prefillType: 'todo',
                       });
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-xs font-medium text-[#475569] shadow-xs transition-colors"
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
                     aria-label="新增待办"
+                    title="新增待办"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    添加
+                    <Plus className="w-[18px] h-[18px]" />
                   </button>
                 </div>
               </div>
 
-              <div className="bg-white border border-[#f1f5f9] rounded-xl shadow-sm divide-y divide-[#f1f5f9]">
+              <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9]">
                 {overdueTodos.length === 0 && todayTodos.length === 0 ? (
                   <div className="py-7 text-center text-xs text-[#94a3b8]">当日暂无待办</div>
                 ) : (
@@ -494,30 +490,30 @@ export function SchedulePage({
 
               </div>
               <div className="space-y-6 lg:col-span-6">
-            {/* 3. 周期任务分区（0% 真正为空、≤10 次分段进度条、+1/补打卡按钮、达标防误触） */}
+            {/* 3. 周期任务分区（统一白卡片 divide-y，保留 0% 为空、分段进度条、+1/补打卡、达标防误触） */}
             <section className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between px-0.5">
                 <div className="flex items-center gap-2">
-                  <Flame className="w-4.5 h-4.5 text-[#f59e0b]" />
+                  <Flame className="w-[18px] h-[18px] text-[#475569]" />
                   <h2 className="text-base font-bold text-[#0f172a]">周期任务</h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => onPrefillAssistant('建个每周 3 次的任务卡：')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-xs font-medium text-[#475569] shadow-xs transition-colors"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
                   aria-label="新建任务"
+                  title="新建任务"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  新建
+                  <Plus className="w-[18px] h-[18px]" />
                 </button>
               </div>
 
               {taskCards.length === 0 ? (
-                <div className="bg-white border border-[#f1f5f9] rounded-xl py-8 text-center text-xs text-[#94a3b8] shadow-sm">
+                <div className="bg-white border border-[#f1f5f9] rounded-xl py-8 text-center text-xs text-[#94a3b8]">
                   暂无任务卡
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
                   {taskCards.map((c) => {
                     const ratio = c.currentCycleDone <= 0 ? 0 : Math.min(100, Math.round((c.currentCycleDone / Math.max(1, c.targetCount)) * 100));
                     const checking = checkingIds.has(c.id);
@@ -527,31 +523,20 @@ export function SchedulePage({
                       <article
                         key={c.id}
                         onClick={() => openTaskDetail(c.id)}
-                        className={`bg-white border border-[#f1f5f9] rounded-xl p-4 shadow-sm space-y-3 cursor-pointer active:scale-[0.99] transition ${
+                        className={`p-5 space-y-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition ${
                           c.status === 'archived' ? 'opacity-60' : ''
                         }`}
                       >
                         <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className={`w-10 h-10 rounded-full bg-[#f8fafc] flex items-center justify-center shrink-0 ${
-                                achieved ? 'text-[#10b981]' : 'text-[#f59e0b]'
-                              }`}
-                            >
-                              <Flame className="w-5 h-5" />
-                            </span>
-                            <div className="min-w-0">
-                              <h3 className="text-[15px] font-semibold text-[#0f172a] truncate">{c.name}</h3>
-                              <p className="text-xs text-[#64748b] truncate tabular-nums">
-                                {c.status === 'archived'
-                                  ? '已归档'
-                                  : achieved
-                                    ? c.currentCycleDone > c.targetCount
-                                      ? `${c.currentCycleDone}/${c.targetCount} · 已达标`
-                                      : `${c.currentCycleDone}/${c.targetCount} · 已达标`
-                                    : `${cycleText(c.cycleType, c.targetCount)} · ${c.currentCycleDone}/${c.targetCount}`}
-                              </p>
-                            </div>
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-semibold text-[#0f172a] truncate">{c.name}</h3>
+                            <p className="text-xs text-[#475569] truncate tabular-nums mt-0.5">
+                              {c.status === 'archived'
+                                ? '已归档'
+                                : achieved
+                                  ? `${c.currentCycleDone}/${c.targetCount} · 已达标`
+                                  : `${cycleText(c.cycleType, c.targetCount)} · ${c.currentCycleDone}/${c.targetCount}`}
+                            </p>
                           </div>
 
                           {c.status === 'active' &&
@@ -569,7 +554,7 @@ export function SchedulePage({
                                   handleQuickCheckin(c.id, c.name);
                                 }}
                                 aria-label={isPastDate ? '补打卡' : '打卡 +1'}
-                                className="min-w-[48px] h-9 px-3 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-xs font-bold shrink-0 transition active:scale-90 disabled:opacity-40 tabular-nums"
+                                className="min-w-[48px] h-8 px-3 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-xs font-bold shrink-0 transition active:scale-90 disabled:opacity-40 tabular-nums"
                               >
                                 {isPastDate ? '补打卡' : '+1'}
                               </button>
@@ -577,7 +562,7 @@ export function SchedulePage({
                         </div>
 
                         {useSegmented ? (
-                          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${c.targetCount}, minmax(0, 1fr))` }}>
+                          <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${c.targetCount}, minmax(0, 1fr))` }}>
                             {Array.from({ length: c.targetCount }).map((_, idx) => (
                               <div
                                 key={idx}
@@ -604,12 +589,12 @@ export function SchedulePage({
 
             {/* 4. 普通记事分区 */}
             <section className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 px-0.5">
                 <div className="flex items-center gap-2">
-                  <StickyNote className="w-4.5 h-4.5 text-[#475569]" />
+                  <StickyNote className="w-[18px] h-[18px] text-[#475569]" />
                   <h2 className="text-base font-bold text-[#0f172a]">记事</h2>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
                     {(
                       [
@@ -632,56 +617,46 @@ export function SchedulePage({
                   <button
                     type="button"
                     onClick={() => onPrefillAssistant('记一下：')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-xs font-medium text-[#475569] shadow-xs transition-colors"
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
                     aria-label="新增记事"
+                    title="新增记事"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    记事
+                    <Plus className="w-[18px] h-[18px]" />
                   </button>
                 </div>
               </div>
 
               {filteredNotes.length === 0 ? (
-                <div className="bg-white border border-[#f1f5f9] rounded-xl py-7 text-center text-xs text-[#94a3b8] shadow-sm">
+                <div className="bg-white border border-[#f1f5f9] rounded-xl py-7 text-center text-xs text-[#94a3b8]">
                   暂无记事
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
                   {filteredNotes.map((n) => {
                     const isRem = n.note_type === 'reminder';
                     return (
                       <article
                         key={n.id}
                         onClick={() => setEditingNote(n)}
-                        className="bg-white border border-[#f1f5f9] rounded-xl p-4 shadow-sm flex items-start gap-3 cursor-pointer active:scale-[0.99] transition"
+                        className="p-5 flex items-start gap-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
                       >
-                        <span
-                          className={`w-9 h-9 rounded-full bg-[#f8fafc] flex items-center justify-center shrink-0 ${
-                            isRem
-                              ? n.reminder_status === 'done'
-                                ? 'text-[#10b981]'
-                                : 'text-[#f59e0b]'
-                              : 'text-[#475569]'
-                          }`}
-                        >
-                          {isRem ? <Bell className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
-                        </span>
-                        <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex-1 min-w-0 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs text-[#64748b] tabular-nums">
+                            <span className="text-xs text-[#475569] tabular-nums inline-flex items-center gap-1.5">
+                              {isRem && <Bell className="w-3.5 h-3.5 text-[#f59e0b]" />}
                               {(n.remind_at || n.target_date).replace(/^20\d{2}-/, '')}
                               {isRem && n.reminder_status === 'done' ? ' · 已提醒' : ''}
                             </span>
                           </div>
-                          <p className="text-[15px] text-[#0f172a] leading-relaxed text-pretty">{n.content}</p>
+                          <p className="text-sm text-[#0f172a] leading-relaxed text-pretty">{n.content}</p>
                           {n.tags && (
-                            <div className="flex flex-wrap gap-1 pt-0.5">
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
                               {n.tags
                                 .split(',')
                                 .filter(Boolean)
                                 .slice(0, 3)
                                 .map((t) => (
-                                  <span key={t} className="text-[10px] text-[#64748b] bg-[#f8fafc] border border-[#f1f5f9] rounded-full px-2 py-0.5">
+                                  <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
                                     #{t}
                                   </span>
                                 ))}
