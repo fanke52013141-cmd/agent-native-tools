@@ -64,6 +64,8 @@ export async function toolCreateTaskCard(
     cycleType: String(args.cycle_type || ''),
     targetCount: args.target_count,
     createdDate,
+    startDate: typeof args.start_date === 'string' ? args.start_date : null,
+    endDate: typeof args.end_date === 'string' ? args.end_date : null,
     tags: args.tags,
     rawInput,
   });
@@ -80,6 +82,7 @@ export async function toolCreateTaskCard(
 
   const card = res.data;
   const ruleLabel = `${cycleZh(card.cycle_type)} ${card.target_count} 次`;
+  const spanLabel = card.start_date || card.end_date ? `周期 ${card.start_date || createdDate} ~ ${card.end_date || '长期'}` : '';
   const tagText = formatTagsInline(card.tags);
   const checkinToday = args.checkin_today === true;
 
@@ -103,19 +106,19 @@ export async function toolCreateTaskCard(
       {
         type: checkinToday ? 'checkin' : 'task_card',
         title: card.name,
-        subtitle: `${ruleLabel}${card.description ? ` · ${card.description}` : ''}`,
+        subtitle: [ruleLabel, spanLabel, card.description].filter(Boolean).join(' · '),
         statusTag: achieved ? '已达标' : `${doneCount} / ${card.target_count}`,
         badgeColor: achieved ? 'emerald' : 'amber',
-        data: { id: card.id, shortId: `T${card.id}`, version: card.version, name: card.name, description: card.description, cycleType: card.cycle_type, targetCount: card.target_count, status: 'active', done: doneCount, tags: parseTags(card.tags) },
+        data: { id: card.id, shortId: `T${card.id}`, version: card.version, name: card.name, description: card.description, cycleType: card.cycle_type, targetCount: card.target_count, startDate: card.start_date, endDate: card.end_date, status: 'active', done: doneCount, tags: parseTags(card.tags) },
       },
     ],
     compactSummary: checkinToday
-      ? `[新建任务卡 T${card.id}: ${card.name} (${ruleLabel}) 并完成今日打卡 ${doneCount}/${card.target_count}]`
-      : `[新建任务卡 T${card.id}: ${card.name} (${ruleLabel})]`,
+      ? `[新建任务卡 T${card.id}: ${card.name} (${ruleLabel}${spanLabel ? ' ' + spanLabel : ''}) 并完成今日打卡 ${doneCount}/${card.target_count}]`
+      : `[新建任务卡 T${card.id}: ${card.name} (${ruleLabel}${spanLabel ? ' ' + spanLabel : ''})]`,
     directReply: checkinToday
-      ? `任务卡已创建：【${card.name}】（${ruleLabel}），并已完成今日打卡（${doneCount}/${card.target_count}）${tagText ? `（${tagText}）` : ''}。`
-      : `任务卡已创建：【${card.name}】（${ruleLabel}）${tagText ? `（${tagText}）` : ''}。`,
-    llmPayload: { id: card.id, name: card.name, description: card.description, cycleType: card.cycle_type, targetCount: card.target_count, doneCount, tags: parseTags(card.tags) },
+      ? `任务卡已创建：【${card.name}】（${ruleLabel}${spanLabel ? `，${spanLabel}` : ''}），并已完成今日打卡（${doneCount}/${card.target_count}）${tagText ? `（${tagText}）` : ''}。`
+      : `任务卡已创建：【${card.name}】（${ruleLabel}${spanLabel ? `，${spanLabel}` : ''}）${tagText ? `（${tagText}）` : ''}。`,
+    llmPayload: { id: card.id, name: card.name, description: card.description, cycleType: card.cycle_type, targetCount: card.target_count, startDate: card.start_date, endDate: card.end_date, doneCount, tags: parseTags(card.tags) },
   };
 }
 
@@ -332,6 +335,8 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
     description: args.description !== undefined ? String(args.description) : undefined,
     cycleType: args.cycle_type !== undefined ? String(args.cycle_type) : undefined,
     targetCount: args.target_count !== undefined ? args.target_count : undefined,
+    startDate: args.start_date !== undefined ? (args.start_date ? String(args.start_date) : null) : undefined,
+    endDate: args.end_date !== undefined ? (args.end_date ? String(args.end_date) : null) : undefined,
   });
 
   if (!updRes.ok || !updRes.data) {
@@ -363,10 +368,16 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
       {
         type: 'task_card',
         title: next.name,
-        subtitle: `${cycleZh(next.cycle_type)} ${next.target_count} 次（自 ${next.effectiveFrom} 生效）${next.description ? ` · ${next.description}` : ''}`,
+        subtitle: [
+          `${cycleZh(next.cycle_type)} ${next.target_count} 次（自 ${next.effectiveFrom} 生效）`,
+          next.start_date || next.end_date ? `周期 ${next.start_date || '开始'} ~ ${next.end_date || '长期'}` : '',
+          next.description,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         statusTag: '已更新',
         badgeColor: 'emerald',
-        data: { id: card.id, version: next.version, name: next.name, description: next.description, cycleType: next.cycle_type, targetCount: next.target_count, status: next.status, effectiveFrom: next.effectiveFrom },
+        data: { id: card.id, version: next.version, name: next.name, description: next.description, cycleType: next.cycle_type, targetCount: next.target_count, startDate: next.start_date, endDate: next.end_date, status: next.status, effectiveFrom: next.effectiveFrom },
       },
     ],
     compactSummary: `[改任务卡 T${card.id}: ${next.name} ${cycleZh(next.cycle_type)}${next.target_count}次]`,

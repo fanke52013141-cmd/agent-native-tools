@@ -388,10 +388,12 @@ export class ApiClient {
       cycleType?: 'daily' | 'weekly' | 'monthly';
       targetCount?: number;
       status?: 'active' | 'archived';
+      startDate?: string | null;
+      endDate?: string | null;
       tags?: string;
     },
   ) {
-    return this.request<{ ok: boolean; id: number; tags?: string }>(`/api/task-cards/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    return this.request<{ ok: boolean; id: number; startDate?: string | null; endDate?: string | null; tags?: string }>(`/api/task-cards/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
   }
 
   async deleteTaskCard(id: number) {
@@ -421,6 +423,10 @@ export class ApiClient {
         cycleType: 'daily' | 'weekly' | 'monthly';
         targetCount: number;
         status: 'active' | 'archived';
+        startDate?: string | null;
+        endDate?: string | null;
+        finalRate?: number | null;
+        resultLabel?: '优秀' | '完成' | '失败' | null;
         tags?: string;
         currentCycleDone: number;
         currentCycleAchieved: boolean;
@@ -452,8 +458,27 @@ export class ApiClient {
   async getTaskCardDetail(id: number) {
     const ct = buildClientTime();
     return this.request<{
-      card: { id: number; name: string; description: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number; status: 'active' | 'archived'; tags?: string };
-      stat: { currentCycleDone: number; targetCount: number; completionRate: number; totalCheckins: number } | null;
+      card: {
+        id: number;
+        name: string;
+        description: string;
+        cycle_type: 'daily' | 'weekly' | 'monthly';
+        target_count: number;
+        status: 'active' | 'archived';
+        start_date?: string | null;
+        end_date?: string | null;
+        final_rate?: number | null;
+        result_label?: string | null;
+        tags?: string;
+      };
+      stat: {
+        currentCycleDone: number;
+        targetCount: number;
+        completionRate: number;
+        totalCheckins: number;
+        finalRate?: number | null;
+        resultLabel?: '优秀' | '完成' | '失败' | null;
+      } | null;
       checkins: Array<{ id: number; checkin_date: string; note: string; created_at: string }>;
     }>(`/api/views/task-cards/${id}?today=${encodeURIComponent(ct.date)}`);
   }
@@ -533,6 +558,10 @@ export class ApiClient {
         cycleType: 'daily' | 'weekly' | 'monthly';
         targetCount: number;
         status: 'active' | 'archived';
+        startDate?: string | null;
+        endDate?: string | null;
+        finalRate?: number | null;
+        resultLabel?: '优秀' | '完成' | '失败' | null;
         tags?: string;
         periodCheckins: number;
         periodTarget: number;

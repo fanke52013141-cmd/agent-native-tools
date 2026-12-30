@@ -673,6 +673,10 @@ export interface EditableTaskCard {
   cycle_type: 'daily' | 'weekly' | 'monthly';
   target_count: number;
   status: 'active' | 'archived';
+  start_date?: string | null;
+  end_date?: string | null;
+  final_rate?: number | null;
+  result_label?: string | null;
   tags?: string;
 }
 
@@ -695,6 +699,8 @@ export function TaskCardEditDrawer({
   const [description, setDescription] = useState('');
   const [cycleType, setCycleType] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
   const [targetCount, setTargetCount] = useState(3);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [tags, setTags] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -705,6 +711,8 @@ export function TaskCardEditDrawer({
     setDescription(card.description || '');
     setCycleType(card.cycle_type);
     setTargetCount(Math.max(1, card.target_count));
+    setStartDate(card.start_date || '');
+    setEndDate(card.end_date || '');
     setTags(card.tags || '');
     setConfirmDel(false);
   }, [card?.id]);
@@ -722,6 +730,10 @@ export function TaskCardEditDrawer({
       onToast('任务名称不能为空');
       return;
     }
+    if (startDate && endDate && endDate < startDate) {
+      onToast('结束日期不能早于开始日期');
+      return;
+    }
     const target = Math.max(1, Math.min(99, Math.round(targetCount)));
     setSaving(true);
     try {
@@ -730,6 +742,8 @@ export function TaskCardEditDrawer({
         description: description.trim(),
         cycleType,
         targetCount: target,
+        startDate: startDate || null,
+        endDate: endDate || null,
         tags: tags.trim(),
       });
       onToast('已保存');
@@ -740,6 +754,10 @@ export function TaskCardEditDrawer({
         cycle_type: cycleType,
         target_count: target,
         status: card.status,
+        start_date: startDate || null,
+        end_date: endDate || null,
+        final_rate: card.final_rate,
+        result_label: card.result_label,
         tags: res.tags ?? tags.trim(),
       });
       onClose();
@@ -834,6 +852,42 @@ export function TaskCardEditDrawer({
             onChange={(e) => setTags(e.target.value)}
             className="w-full px-4 py-2 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
           />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-[#475569]">任务周期（可选，到期自动归档并评级）</label>
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate('');
+                  setEndDate('');
+                }}
+                className="text-[11px] font-medium text-[#94a3b8] hover:text-[#0f172a]"
+              >
+                清除
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <span className="block text-[11px] text-[#94a3b8] mb-1">开始日期</span>
+              <DatePillInput
+                value={startDate}
+                onChange={setStartDate}
+                className="w-full py-2 px-3 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-xs"
+              />
+            </div>
+            <div>
+              <span className="block text-[11px] text-[#94a3b8] mb-1">结束日期</span>
+              <DatePillInput
+                value={endDate}
+                onChange={setEndDate}
+                className="w-full py-2 px-3 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-xs"
+              />
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 items-end">

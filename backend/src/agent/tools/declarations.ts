@@ -190,14 +190,16 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
   // ================ 4. 任务卡与周期打卡域（4个） ================
   {
     name: 'create_task_card',
-    description: '构建周期任务卡（每天、每周或每月目标次数与任务描述）；若用户同时说顺便今天打个卡，直接设 checkin_today=true 一次完成。',
+    description: '构建任务卡：区分「打卡周期」(cycle_type: daily/weekly/monthly + target_count) 与「任务周期」(start_date~end_date，到期自动结束归档并按完成率打标：100%=优秀，>90%=完成，其余=失败)。若用户同时说顺便今天打个卡，设 checkin_today=true。',
     parameters: {
       type: 'OBJECT',
       properties: {
         name: { type: 'STRING', description: '任务名称' },
         description: { type: 'STRING', description: '任务描述' },
-        cycle_type: { type: 'STRING', description: 'daily / weekly / monthly' },
-        target_count: { type: 'INTEGER', description: '每周期目标次数，默认 1' },
+        cycle_type: { type: 'STRING', description: '打卡周期：daily / weekly / monthly' },
+        target_count: { type: 'INTEGER', description: '每打卡周期目标次数，默认 1' },
+        start_date: { type: 'STRING', description: '可选：任务周期开始日期 YYYY-MM-DD（有期限时默认当天）' },
+        end_date: { type: 'STRING', description: '可选：任务周期结束日期 YYYY-MM-DD（到期自动归档并评级）' },
         checkin_today: { type: 'BOOLEAN', description: '若用户要求建卡同时完成今日打卡，设为 true' },
         tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1~3个便于搜索的简短中文标签（不带#），如 ["运动","健康"]' },
       },
@@ -231,6 +233,8 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
         description: { type: 'STRING', description: '新描述' },
         cycle_type: { type: 'STRING', description: 'daily / weekly / monthly' },
         target_count: { type: 'INTEGER', description: '新目标次数' },
+        start_date: { type: 'STRING', description: '可选：任务周期开始日期 YYYY-MM-DD' },
+        end_date: { type: 'STRING', description: '可选：任务周期结束日期 YYYY-MM-DD（到期自动归档）' },
         confirmed: { type: 'BOOLEAN', description: '删除确认后传 true' },
       },
       required: ['action'],

@@ -173,6 +173,14 @@ export async function getBillStats(
   };
 }
 
+export type TaskResultLabel = '优秀' | '完成' | '失败';
+
+export function computeTaskGrade(rate: number): TaskResultLabel {
+  if (rate >= 100) return '优秀';
+  if (rate > 90) return '完成';
+  return '失败';
+}
+
 export interface TaskCardRow {
   id: number;
   name: string;
@@ -180,6 +188,10 @@ export interface TaskCardRow {
   cycle_type: 'daily' | 'weekly' | 'monthly';
   target_count: number;
   status: 'active' | 'archived';
+  start_date?: string | null;
+  end_date?: string | null;
+  final_rate?: number | null;
+  result_label?: string | null;
   tags?: string;
   created_at: string;
 }
@@ -191,6 +203,10 @@ export interface TaskCardStatItem {
   cycleType: 'daily' | 'weekly' | 'monthly';
   targetCount: number;
   status: 'active' | 'archived';
+  startDate: string | null;
+  endDate: string | null;
+  finalRate: number | null;
+  resultLabel: TaskResultLabel | null;
   tags: string;
   currentCycleKey: string;
   currentCycleDone: number;
@@ -235,7 +251,7 @@ export async function getTaskCardStats(
   const [cardsRes, rulesRes, periodCheckinsRes, totalCountsRes, currentCycleCountsRes] = await Promise.all([
     db
       .prepare(
-        `SELECT id, name, description, cycle_type, target_count, status, tags, created_at
+        `SELECT id, name, description, cycle_type, target_count, status, start_date, end_date, final_rate, result_label, tags, created_at
          FROM task_cards WHERE is_deleted = 0 ORDER BY status ASC, id DESC`,
       )
       .all<TaskCardRow>(),
@@ -303,8 +319,9 @@ export async function getTaskCardStats(
   const effectiveGlobalEnd = end > today ? today : end;
 
   const cards: TaskCardStatItem[] = [];
+  const autoArchiveStmts: D1PreparedStatement[] = [];
+
   for (const card of rawCards) {
-    if (card.status === 'active') activeCount += 1;
     const cardRules = allRules.filter((r) => r.task_card_id === card.id);
     const activeRuleToday =
       cardRules.find((r) => r.effective_from <= today && (!r.effective_to || r.effective_to > today)) || null;
@@ -318,12 +335,84 @@ export async function getTaskCardStats(
     totalPeriodCheckins += periodCheckins;
 
     const createdDate = toShanghaiDateStr(card.created_at);
-    const earliestCheckin = cardPeriodRows.length > 0 ? cardPeriodRows[cardPeriodRows.length - 1].checkin_date : createdDate;
-    const cardEffectiveOrigin = earliestCheckin < createdDate ? earliestCheckin : createdDate;
-    const effStart = start > cardEffectiveOrigin ? start : cardEffectiveOrigin;
-    const effEnd = effectiveGlobalEnd;
+    const taskStart = card.start_date || createdDate;
+    const taskEnd = card.end_date || null;
 
-    // 按规则版本切分周期目标（T04：修改下周期目标绝不改写上周/历史周期的 periodTarget 与 completionRate！）
+    // 辅助函数：基于全部历史周期统计计算某一段日期 [rangeS, rangeE] 的封顶完成率
+    const computeRateForSpan = (rangeS: string, rangeE: string): number => {
+      if (rangeE < rangeS) return 0;
+      let tSum = 0;
+      let dSum = 0;
+      if (cardRules.length > 0) {
+        const seen = new Set<string>();
+        for (const rule of cardRules) {
+          if (rule.status === 'archived') continue;
+          const rStart = rule.effective_from > rangeS ? rule.effective_from : rangeS;
+          const rMaxEnd = rule.effective_to
+            ? (() => {
+                const [y, m, d] = rule.effective_to.split('-').map(Number);
+                return new Date(Date.UTC(y, m - 1, d - 1, 12, 0, 0)).toISOString().slice(0, 10);
+              })()
+            : rangeE;
+          const rEnd = rMaxEnd < rangeE ? rMaxEnd : rangeE;
+          if (rEnd < rStart) continue;
+          for (const ck of enumerateCycleKeys(rule.cycle_type, rStart, rEnd)) {
+            if (seen.has(ck)) continue;
+            seen.add(ck);
+            tSum += rule.target_count;
+            dSum += Math.min(cycleCountMap.get(`${card.id}:${ck}`) || 0, rule.target_count);
+          }
+        }
+      } else {
+        for (const ck of enumerateCycleKeys(card.cycle_type, rangeS, rangeE)) {
+          tSum += card.target_count;
+          dSum += Math.min(cycleCountMap.get(`${card.id}:${ck}`) || 0, card.target_count);
+        }
+      }
+      return tSum > 0 ? Math.min(100, pct(dSum, tSum)) : (totalCountMap.get(card.id) || 0) > 0 ? 100 : 0;
+    };
+
+    // 任务周期已到期：幂等自动结束归档并按完成率打标（100% 优秀 / >90% 完成 / 其他 失败）
+    let resolvedStatus: 'active' | 'archived' = card.status;
+    let finalRate: number | null =
+      card.final_rate !== null && card.final_rate !== undefined ? Number(card.final_rate) : null;
+    let resultLabel: TaskResultLabel | null =
+      card.result_label === '优秀' || card.result_label === '完成' || card.result_label === '失败'
+        ? card.result_label
+        : null;
+
+    if (resolvedStatus === 'active' && taskEnd && today > taskEnd) {
+      finalRate = computeRateForSpan(taskStart, taskEnd);
+      resultLabel = computeTaskGrade(finalRate);
+      resolvedStatus = 'archived';
+      autoArchiveStmts.push(
+        db
+          .prepare(
+            `UPDATE task_cards SET status = 'archived', final_rate = ?, result_label = ?, updated_at = datetime('now')
+             WHERE id = ? AND status = 'active'`,
+          )
+          .bind(finalRate, resultLabel, card.id),
+      );
+    } else if (resolvedStatus === 'archived') {
+      if (finalRate === null) {
+        finalRate = computeRateForSpan(taskStart, taskEnd && taskEnd < today ? taskEnd : today);
+      }
+      if (!resultLabel) {
+        resultLabel = computeTaskGrade(finalRate);
+      }
+    }
+
+    if (resolvedStatus === 'active') activeCount += 1;
+
+    const earliestCheckin = cardPeriodRows.length > 0 ? cardPeriodRows[cardPeriodRows.length - 1].checkin_date : createdDate;
+    const cardEffectiveOrigin = card.start_date
+      ? card.start_date
+      : earliestCheckin < createdDate
+        ? earliestCheckin
+        : createdDate;
+    const effStart = start > cardEffectiveOrigin ? start : cardEffectiveOrigin;
+    const effEnd = taskEnd && taskEnd < effectiveGlobalEnd ? taskEnd : effectiveGlobalEnd;
+
     let periodTarget = 0;
     let cardCappedDone = 0;
     const perCycleCounts = new Map<string, number>();
@@ -363,9 +452,16 @@ export async function getTaskCardStats(
       }
     }
 
-    const completionRate = periodTarget > 0 ? Math.min(100, pct(cardCappedDone, periodTarget)) : periodCheckins > 0 ? 100 : 0;
+    const completionRate =
+      resolvedStatus === 'archived' && finalRate !== null
+        ? finalRate
+        : periodTarget > 0
+          ? Math.min(100, pct(cardCappedDone, periodTarget))
+          : periodCheckins > 0
+            ? 100
+            : 0;
 
-    if (card.status === 'active' && periodTarget > 0) {
+    if (resolvedStatus === 'active' && periodTarget > 0) {
       cappedTotalDone += cardCappedDone;
       totalTargetSum += periodTarget;
     }
@@ -376,7 +472,11 @@ export async function getTaskCardStats(
       description: card.description,
       cycleType: todayCycleType,
       targetCount: todayTargetCount,
-      status: card.status,
+      status: resolvedStatus,
+      startDate: card.start_date || null,
+      endDate: taskEnd,
+      finalRate,
+      resultLabel,
       tags: card.tags || '',
       currentCycleKey,
       currentCycleDone,
@@ -387,6 +487,10 @@ export async function getTaskCardStats(
       totalCheckins: totalCountMap.get(card.id) || 0,
       recentDates: Array.from(new Set(cardPeriodRows.map((r) => r.checkin_date))).slice(0, 31),
     });
+  }
+
+  if (autoArchiveStmts.length > 0) {
+    await db.batch(autoArchiveStmts).catch(() => undefined);
   }
 
   cards.sort((a, b) => {

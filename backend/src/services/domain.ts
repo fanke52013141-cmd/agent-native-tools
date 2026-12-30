@@ -477,6 +477,8 @@ export async function createTaskCardRecord(
     cycleType: string;
     targetCount: unknown;
     createdDate: string;
+    startDate?: string | null;
+    endDate?: string | null;
     tags?: unknown;
     rawInput: string;
   },
@@ -488,6 +490,8 @@ export async function createTaskCardRecord(
     cycle_type: 'daily' | 'weekly' | 'monthly';
     target_count: number;
     status: 'active';
+    start_date: string | null;
+    end_date: string | null;
     tags: string;
     version: number;
   }>
@@ -499,6 +503,8 @@ export async function createTaskCardRecord(
     cycle_type: 'daily' | 'weekly' | 'monthly';
     target_count: number;
     status: 'active';
+    start_date: string | null;
+    end_date: string | null;
     tags: string;
     version: number;
   }>(db, params.actionId);
@@ -516,7 +522,7 @@ export async function createTaskCardRecord(
       ok: false,
       status: 400,
       errorCode: 'unsupported_cycle',
-      message: '任务卡仅支持「每天 / 每周 / 每月」三种周期，暂不支持按年或其他周期。请改选日/周/月目标。',
+      message: '任务卡仅支持「每天 / 每周 / 每月」三种打卡周期，暂不支持按年或其他周期。请改选日/周/月目标。',
     };
   }
 
@@ -526,17 +532,30 @@ export async function createTaskCardRecord(
       ok: false,
       status: 400,
       errorCode: 'invalid_target_count',
-      message: '每周期目标次数需为 1~99 的整数。',
+      message: '每打卡周期目标次数需为 1~99 的整数。',
     };
   }
 
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const cleanStart = params.startDate && dateRe.test(String(params.startDate).trim()) ? String(params.startDate).trim() : null;
+  const cleanEnd = params.endDate && dateRe.test(String(params.endDate).trim()) ? String(params.endDate).trim() : null;
+  if (cleanStart && cleanEnd && cleanEnd < cleanStart) {
+    return {
+      ok: false,
+      status: 400,
+      errorCode: 'invalid_date_range',
+      message: '任务结束日期不能早于开始日期。',
+    };
+  }
+
+  const effectiveStart = cleanStart || (cleanEnd ? params.createdDate : null);
   const tags = normalizeTags(params.tags, [name.slice(0, 6), '习惯']);
   const ins = await db
     .prepare(
-      `INSERT INTO task_cards (name, description, cycle_type, target_count, status, tags, raw_input, version)
-       VALUES (?, ?, ?, ?, 'active', ?, ?, 1)`,
+      `INSERT INTO task_cards (name, description, cycle_type, target_count, status, start_date, end_date, tags, raw_input, version)
+       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, 1)`,
     )
-    .bind(name, params.description.trim().slice(0, 200), ctRaw, rawTarget, tags, params.rawInput.slice(0, 200))
+    .bind(name, params.description.trim().slice(0, 200), ctRaw, rawTarget, effectiveStart, cleanEnd, tags, params.rawInput.slice(0, 200))
     .run();
 
   const id = Number(ins.meta.last_row_id);
@@ -547,6 +566,8 @@ export async function createTaskCardRecord(
     cycle_type: ctRaw as 'daily' | 'weekly' | 'monthly',
     target_count: rawTarget,
     status: 'active' as const,
+    start_date: effectiveStart,
+    end_date: cleanEnd,
     tags,
     version: 1,
   };
@@ -745,11 +766,13 @@ export async function updateTaskCardRecord(
     cycleType?: string;
     targetCount?: unknown;
     status?: 'active' | 'archived';
+    startDate?: string | null;
+    endDate?: string | null;
     tags?: unknown;
   },
-): Promise<ActionEnvelope<{ id: number; name: string; description: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number; status: 'active' | 'archived'; tags: string; version: number; effectiveFrom: string }>> {
+): Promise<ActionEnvelope<{ id: number; name: string; description: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number; status: 'active' | 'archived'; start_date: string | null; end_date: string | null; tags: string; version: number; effectiveFrom: string }>> {
   const existing = await db
-    .prepare(`SELECT id, name, description, cycle_type, target_count, status, tags, version, raw_input, created_at FROM task_cards WHERE id = ? AND is_deleted = 0`)
+    .prepare(`SELECT id, name, description, cycle_type, target_count, status, start_date, end_date, tags, version, raw_input, created_at FROM task_cards WHERE id = ? AND is_deleted = 0`)
     .bind(params.id)
     .first<{
       id: number;
@@ -758,6 +781,8 @@ export async function updateTaskCardRecord(
       cycle_type: 'daily' | 'weekly' | 'monthly';
       target_count: number;
       status: 'active' | 'archived';
+      start_date: string | null;
+      end_date: string | null;
       tags: string;
       version: number;
       raw_input: string;
@@ -773,7 +798,7 @@ export async function updateTaskCardRecord(
   if (params.cycleType !== undefined) {
     const ctRaw = String(params.cycleType).trim().toLowerCase();
     if (ctRaw !== 'daily' && ctRaw !== 'weekly' && ctRaw !== 'monthly') {
-      return { ok: false, status: 400, errorCode: 'unsupported_cycle', message: '任务卡仅支持「每天 / 每周 / 每月」三种周期' };
+      return { ok: false, status: 400, errorCode: 'unsupported_cycle', message: '任务卡仅支持「每天 / 每周 / 每月」三种打卡周期' };
     }
     nextCycle = ctRaw;
   }
@@ -787,6 +812,23 @@ export async function updateTaskCardRecord(
     nextTarget = n;
   }
 
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const nextStart =
+    params.startDate === undefined
+      ? existing.start_date
+      : params.startDate && dateRe.test(String(params.startDate).trim())
+        ? String(params.startDate).trim()
+        : null;
+  const nextEnd =
+    params.endDate === undefined
+      ? existing.end_date
+      : params.endDate && dateRe.test(String(params.endDate).trim())
+        ? String(params.endDate).trim()
+        : null;
+  if (nextStart && nextEnd && nextEnd < nextStart) {
+    return { ok: false, status: 400, errorCode: 'invalid_date_range', message: '任务结束日期不能早于开始日期' };
+  }
+
   const nextName = params.name !== undefined ? String(params.name).trim().slice(0, 40) : existing.name;
   const nextDesc = params.description !== undefined ? String(params.description).trim().slice(0, 200) : existing.description;
   const nextStatus = params.status === 'active' || params.status === 'archived' ? params.status : existing.status;
@@ -797,14 +839,22 @@ export async function updateTaskCardRecord(
   const effectiveFrom = ruleChanged
     ? getNextCycleStart(existing.cycle_type, params.today)
     : toShanghaiDateStr(existing.created_at);
+  const resetGrade = nextStatus === 'active' && existing.status === 'archived';
 
   const stmts = [
-    db
-      .prepare(
-        `UPDATE task_cards SET name = ?, description = ?, cycle_type = ?, target_count = ?, status = ?, tags = ?, version = ?, updated_at = datetime('now')
-         WHERE id = ? AND version = ? AND is_deleted = 0`,
-      )
-      .bind(nextName, nextDesc, nextCycle, nextTarget, nextStatus, nextTags, nextVersion, existing.id, existing.version),
+    resetGrade
+      ? db
+          .prepare(
+            `UPDATE task_cards SET name = ?, description = ?, cycle_type = ?, target_count = ?, status = ?, start_date = ?, end_date = ?, final_rate = NULL, result_label = '', tags = ?, version = ?, updated_at = datetime('now')
+             WHERE id = ? AND version = ? AND is_deleted = 0`,
+          )
+          .bind(nextName, nextDesc, nextCycle, nextTarget, nextStatus, nextStart, nextEnd, nextTags, nextVersion, existing.id, existing.version)
+      : db
+          .prepare(
+            `UPDATE task_cards SET name = ?, description = ?, cycle_type = ?, target_count = ?, status = ?, start_date = ?, end_date = ?, tags = ?, version = ?, updated_at = datetime('now')
+             WHERE id = ? AND version = ? AND is_deleted = 0`,
+          )
+          .bind(nextName, nextDesc, nextCycle, nextTarget, nextStatus, nextStart, nextEnd, nextTags, nextVersion, existing.id, existing.version),
     buildChangeLogStmt(db, {
       actionId: params.actionId,
       domain: 'task',
@@ -877,6 +927,8 @@ export async function updateTaskCardRecord(
       cycle_type: nextCycle,
       target_count: nextTarget,
       status: nextStatus,
+      start_date: nextStart,
+      end_date: nextEnd,
       tags: nextTags,
       version: nextVersion,
       effectiveFrom,

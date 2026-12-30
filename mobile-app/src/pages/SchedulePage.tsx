@@ -37,8 +37,30 @@ interface Props {
   registerBackHandler: (fn: () => boolean) => () => void;
 }
 
+function gradeBadgeClass(label?: string | null): string {
+  if (label === '优秀') return 'bg-[#ecfdf5] text-[#059669]';
+  if (label === '完成') return 'bg-[#eff6ff] text-[#2563eb]';
+  return 'bg-[#fef2f2] text-[#dc2626]';
+}
+
+function gradeBarColor(label?: string | null): string {
+  if (label === '优秀') return '#10b981';
+  if (label === '完成') return '#3b82f6';
+  return '#ef4444';
+}
+
+function formatTaskSpan(startDate?: string | null, endDate?: string | null): string {
+  if (!startDate && !endDate) return '';
+  const s = startDate ? startDate.slice(5) : '';
+  const e = endDate ? endDate.slice(5) : '';
+  if (s && e) return `${s} ~ ${e}`;
+  if (e) return `至 ${e}`;
+  return `${s} 起`;
+}
+
 type ScheduleViewMode = 'day' | 'week' | 'month';
 type NoteFilter = 'all' | 'reminder' | 'note';
+type TaskStatusTab = 'active' | 'archived';
 
 const WEEKDAYS_SHORT = ['一', '二', '三', '四', '五', '六', '日'];
 const WEEKDAYS_LABEL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -141,6 +163,7 @@ export function SchedulePage({
   const [selectedDate, setSelectedDate] = useState(today);
   const [focusedDate, setFocusedDate] = useState<string | null>(null);
   const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
+  const [taskStatusTab, setTaskStatusTab] = useState<TaskStatusTab>('active');
   const [showCompletedTodos, setShowCompletedTodos] = useState(false);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<Awaited<ReturnType<ApiClient['getScheduleView']>> | null>(null);
@@ -382,6 +405,9 @@ export function SchedulePage({
   );
   const overdueTodos = showOverdue ? overdueTodosRaw : [];
   const taskCards = data?.taskCards || [];
+  const activeTaskCards = useMemo(() => taskCards.filter((c) => c.status === 'active'), [taskCards]);
+  const archivedTaskCards = useMemo(() => taskCards.filter((c) => c.status === 'archived'), [taskCards]);
+  const visibleTaskCards = taskStatusTab === 'active' ? activeTaskCards : archivedTaskCards;
 
   // 全局即将到期提醒（切换上下月也不丢失紧急提醒）
   const upcomingReminders = useMemo(() => {
@@ -899,81 +925,117 @@ export function SchedulePage({
               </div>
 
               <div className="space-y-6 lg:col-span-6">
-                {/* 3. 任务分区 */}
+                {/* 3. 任务分区（支持进行中 / 已归档切换，展示任务周期与评级标签） */}
                 <section className="space-y-3">
-                  <div className="flex items-center justify-between px-0.5">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="flex items-center gap-2.5">
                       <span className="w-7 h-7 rounded-lg bg-[#fef3c7] text-[#d97706] flex items-center justify-center shrink-0">
                         <Target className="w-4 h-4 stroke-[2.2]" />
                       </span>
                       <h2 className="text-base font-bold text-[#0f172a]">任务</h2>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onPrefillAssistant('建个每周 3 次的任务卡：')}
-                      className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
-                      aria-label="新建任务"
-                      title="新建任务"
-                    >
-                      <Plus className="w-[18px] h-[18px]" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
+                        <button
+                          type="button"
+                          onClick={() => setTaskStatusTab('active')}
+                          className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full transition ${
+                            taskStatusTab === 'active' ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
+                          }`}
+                        >
+                          进行中{activeTaskCards.length > 0 ? ` ${activeTaskCards.length}` : ''}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTaskStatusTab('archived')}
+                          className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full transition ${
+                            taskStatusTab === 'archived' ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
+                          }`}
+                        >
+                          已归档{archivedTaskCards.length > 0 ? ` ${archivedTaskCards.length}` : ''}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onPrefillAssistant('建个每周 3 次的任务卡：')}
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
+                        aria-label="新建任务"
+                        title="新建任务"
+                      >
+                        <Plus className="w-[18px] h-[18px]" />
+                      </button>
+                    </div>
                   </div>
 
-                  {taskCards.length === 0 ? (
+                  {visibleTaskCards.length === 0 ? (
                     <div className="bg-white border border-[#f1f5f9] rounded-xl py-8 text-center text-xs text-[#94a3b8]">
-                      暂无任务卡
+                      {taskStatusTab === 'active' ? '暂无进行中的任务卡' : '暂无已归档的任务卡'}
                     </div>
                   ) : (
                     <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
-                      {taskCards.map((c) => {
+                      {visibleTaskCards.map((c) => {
+                        const isArchived = c.status === 'archived';
+                        const spanText = formatTaskSpan(c.startDate, c.endDate);
+                        const finalRateVal = c.finalRate ?? c.completionRate;
+                        const gradeLabel = c.resultLabel || (finalRateVal >= 100 ? '优秀' : finalRateVal > 90 ? '完成' : '失败');
                         const ratio =
-                          c.currentCycleDone <= 0
-                            ? 0
-                            : Math.min(100, Math.round((c.currentCycleDone / Math.max(1, c.targetCount)) * 100));
+                          isArchived
+                            ? Math.max(0, Math.min(100, finalRateVal))
+                            : c.currentCycleDone <= 0
+                              ? 0
+                              : Math.min(100, Math.round((c.currentCycleDone / Math.max(1, c.targetCount)) * 100));
                         const checking = checkingIds.has(c.id);
                         const achieved = c.currentCycleAchieved;
-                        const useSegmented = c.targetCount <= 10;
+                        const useSegmented = !isArchived && c.targetCount <= 10;
                         return (
                           <article
                             key={c.id}
                             onClick={() => openTaskDetail(c.id)}
-                            className={`p-5 space-y-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition ${
-                              c.status === 'archived' ? 'opacity-60' : ''
-                            }`}
+                            className="p-5 space-y-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
                           >
                             <div className="flex items-center justify-between gap-3">
                               <div className="min-w-0">
-                                <h3 className="text-sm font-semibold text-[#0f172a] truncate">{c.name}</h3>
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <h3 className="text-sm font-semibold text-[#0f172a] truncate">{c.name}</h3>
+                                  {isArchived && (
+                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${gradeBadgeClass(gradeLabel)}`}>
+                                      {gradeLabel}
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-xs text-[#475569] truncate tabular-nums mt-0.5">
-                                  {c.status === 'archived'
-                                    ? '已归档'
+                                  {isArchived
+                                    ? `${spanText ? `周期 ${spanText} · ` : ''}${cycleText(c.cycleType, c.targetCount)} · 完成率 ${finalRateVal.toFixed(0)}%`
                                     : achieved
-                                      ? `${c.currentCycleDone}/${c.targetCount} · 已达标`
-                                      : `${cycleText(c.cycleType, c.targetCount)} · ${c.currentCycleDone}/${c.targetCount}`}
+                                      ? `${c.currentCycleDone}/${c.targetCount} · 已达标${spanText ? ` · 周期 ${spanText}` : ''}`
+                                      : `${cycleText(c.cycleType, c.targetCount)} · ${c.currentCycleDone}/${c.targetCount}${spanText ? ` · ${spanText}` : ''}`}
                                 </p>
                               </div>
 
-                              {c.status === 'active' &&
-                                (achieved && !isPastDate ? (
-                                  <span className="h-8 px-3 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-semibold inline-flex items-center gap-1 shrink-0">
-                                    <Check className="w-3.5 h-3.5 stroke-[2.4]" />
-                                    已达标
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={checking}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleQuickCheckin(c.id, c.name);
-                                    }}
-                                    aria-label={isPastDate ? '补打卡' : '完成一次打卡'}
-                                    className="h-8 px-3 rounded-full bg-[#ffd84d] hover:bg-[#facc15] text-black text-xs font-semibold inline-flex items-center gap-1 shrink-0 shadow-xs transition active:scale-95 disabled:opacity-40"
-                                  >
-                                    <Check className="w-3.5 h-3.5 stroke-[2.6]" />
-                                    <span>{isPastDate ? '补打卡' : '打卡'}</span>
-                                  </button>
-                                ))}
+                              {isArchived ? (
+                                <span className="text-sm font-bold text-[#0f172a] tabular-nums shrink-0">
+                                  {finalRateVal.toFixed(0)}%
+                                </span>
+                              ) : achieved && !isPastDate ? (
+                                <span className="h-8 px-3 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-semibold inline-flex items-center gap-1 shrink-0">
+                                  <Check className="w-3.5 h-3.5 stroke-[2.4]" />
+                                  已达标
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={checking}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleQuickCheckin(c.id, c.name);
+                                  }}
+                                  aria-label={isPastDate ? '补打卡' : '完成一次打卡'}
+                                  className="h-8 px-3 rounded-full bg-[#ffd84d] hover:bg-[#facc15] text-black text-xs font-semibold inline-flex items-center gap-1 shrink-0 shadow-xs transition active:scale-95 disabled:opacity-40"
+                                >
+                                  <Check className="w-3.5 h-3.5 stroke-[2.6]" />
+                                  <span>{isPastDate ? '补打卡' : '打卡'}</span>
+                                </button>
+                              )}
                             </div>
 
                             {useSegmented ? (
@@ -990,8 +1052,11 @@ export function SchedulePage({
                             ) : (
                               <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
                                 <div
-                                  className={`h-full rounded-full transition-all ${achieved ? 'bg-[#10b981]' : 'bg-[#ffd84d]'}`}
-                                  style={{ width: `${ratio}%` }}
+                                  className="h-full rounded-full transition-all"
+                                  style={{
+                                    width: `${ratio}%`,
+                                    backgroundColor: isArchived ? gradeBarColor(gradeLabel) : achieved ? '#10b981' : '#ffd84d',
+                                  }}
                                 />
                               </div>
                             )}
@@ -1161,7 +1226,16 @@ export function SchedulePage({
 
             {taskDetail && (
               <>
-                {taskDetail.card.description && <p className="text-xs text-[#475569] mb-4">{taskDetail.card.description}</p>}
+                {(taskDetail.card.description || taskDetail.card.start_date || taskDetail.card.end_date) && (
+                  <p className="text-xs text-[#475569] mb-3 space-x-2">
+                    {(taskDetail.card.start_date || taskDetail.card.end_date) && (
+                      <span className="tabular-nums">
+                        任务周期：{formatTaskSpan(taskDetail.card.start_date, taskDetail.card.end_date)}
+                      </span>
+                    )}
+                    {taskDetail.card.description && <span>{taskDetail.card.description}</span>}
+                  </p>
+                )}
                 <div className="grid grid-cols-3 gap-2.5 mb-4">
                   <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3 text-center">
                     <div className="text-xs text-[#475569]">当期</div>

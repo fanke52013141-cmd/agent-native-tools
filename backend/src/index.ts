@@ -633,6 +633,8 @@ app.patch('/api/task-cards/:id', async (c) => {
     cycleType?: 'daily' | 'weekly' | 'monthly';
     targetCount?: number;
     status?: 'active' | 'archived';
+    startDate?: string | null;
+    endDate?: string | null;
     tags?: string | string[];
     expectedVersion?: number;
     actionId?: string;
@@ -650,6 +652,8 @@ app.patch('/api/task-cards/:id', async (c) => {
     cycleType: body.cycleType,
     targetCount: body.targetCount,
     status: body.status,
+    startDate: body.startDate,
+    endDate: body.endDate,
     tags: body.tags,
   });
   if (!res.ok || !res.data) {
@@ -658,7 +662,15 @@ app.patch('/api/task-cards/:id', async (c) => {
       (res.status || 400) as 400 | 404 | 409,
     );
   }
-  return c.json({ ok: true, id, tags: res.data.tags, version: res.data.version, effectiveFrom: res.data.effectiveFrom });
+  return c.json({
+    ok: true,
+    id,
+    tags: res.data.tags,
+    version: res.data.version,
+    effectiveFrom: res.data.effectiveFrom,
+    startDate: res.data.start_date,
+    endDate: res.data.end_date,
+  });
 });
 
 app.delete('/api/task-cards/:id', async (c) => {
@@ -861,7 +873,7 @@ app.get('/api/views/task-cards/:id', async (c) => {
   const today = c.req.query('today') || getShanghaiYMD();
   const mb = getMonthBounds(today);
   const card = await c.env.DB.prepare(
-    `SELECT id, name, description, cycle_type, target_count, status, tags, created_at
+    `SELECT id, name, description, cycle_type, target_count, status, start_date, end_date, final_rate, result_label, tags, created_at
      FROM task_cards WHERE id = ? AND is_deleted = 0`,
   )
     .bind(id)

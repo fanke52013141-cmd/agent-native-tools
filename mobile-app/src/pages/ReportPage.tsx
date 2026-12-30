@@ -955,7 +955,29 @@ export function ReportPage({
               ) : (
                 <div className="space-y-4">
                   {taskStats.cards.map((c, idx) => {
-                    const color = c.completionRate >= 100 ? '#10b981' : getCategoryColor(idx, 'expense');
+                    const isArchived = c.status === 'archived';
+                    const rateVal = isArchived ? (c.finalRate ?? c.completionRate) : c.completionRate;
+                    const gradeLabel =
+                      isArchived ? c.resultLabel || (rateVal >= 100 ? '优秀' : rateVal > 90 ? '完成' : '失败') : null;
+                    const gradeStyle =
+                      gradeLabel === '优秀'
+                        ? 'bg-[#ecfdf5] text-[#059669]'
+                        : gradeLabel === '完成'
+                          ? 'bg-[#eff6ff] text-[#2563eb]'
+                          : 'bg-[#fef2f2] text-[#dc2626]';
+                    const color = isArchived
+                      ? gradeLabel === '优秀'
+                        ? '#10b981'
+                        : gradeLabel === '完成'
+                          ? '#3b82f6'
+                          : '#ef4444'
+                      : c.completionRate >= 100
+                        ? '#10b981'
+                        : getCategoryColor(idx, 'expense');
+                    const spanLabel =
+                      c.startDate || c.endDate
+                        ? `${c.startDate ? c.startDate.slice(5) : ''} ~ ${c.endDate ? c.endDate.slice(5) : '长期'}`
+                        : '';
                     return (
                       <button
                         key={c.id}
@@ -968,21 +990,37 @@ export function ReportPage({
                             cycle_type: c.cycleType,
                             target_count: c.targetCount,
                             status: c.status,
+                            start_date: c.startDate ?? null,
+                            end_date: c.endDate ?? null,
+                            final_rate: c.finalRate ?? null,
+                            result_label: c.resultLabel ?? null,
                             tags: c.tags || '',
                           })
                         }
                         className="w-full text-left space-y-1.5 active:opacity-75 transition"
                       >
                         <div className="flex items-center justify-between gap-2 text-sm">
-                          <span className="font-medium text-[#0f172a] truncate">{c.name}</span>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-medium text-[#0f172a] truncate">{c.name}</span>
+                            {gradeLabel && (
+                              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${gradeStyle}`}>
+                                {gradeLabel}
+                              </span>
+                            )}
+                            {spanLabel && (
+                              <span className="text-[11px] text-[#94a3b8] tabular-nums shrink-0 hidden sm:inline">
+                                {spanLabel}
+                              </span>
+                            )}
+                          </div>
                           <span className="text-xs tabular-nums text-[#475569] shrink-0">
-                            {c.periodCheckins}/{c.periodTarget} · <strong className="text-[#0f172a]">{c.completionRate.toFixed(0)}%</strong>
+                            {c.periodCheckins}/{c.periodTarget} · <strong className="text-[#0f172a]">{rateVal.toFixed(0)}%</strong>
                           </span>
                         </div>
                         <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all"
-                            style={{ width: `${Math.max(4, Math.min(100, c.completionRate))}%`, backgroundColor: color }}
+                            style={{ width: `${Math.max(4, Math.min(100, rateVal))}%`, backgroundColor: color }}
                           />
                         </div>
                       </button>
