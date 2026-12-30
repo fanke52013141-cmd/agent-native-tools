@@ -467,6 +467,7 @@ export default function App() {
           <SchedulePage
             api={api}
             refreshKey={refreshKey}
+            isActive={activeTab === 'schedule'}
             onDataMutated={handleDataMutated}
             onDeleted={handleDeleted}
             onPrefillAssistant={prefillAssistantInput}

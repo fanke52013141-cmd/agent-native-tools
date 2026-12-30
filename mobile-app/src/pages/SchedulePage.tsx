@@ -29,6 +29,7 @@ import { ApiClient, buildClientTime, ChatContextHint } from '../lib/api';
 interface Props {
   api: ApiClient;
   refreshKey: number;
+  isActive?: boolean;
   onDataMutated: () => void;
   onDeleted: (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
   onPrefillAssistant: (starterText: string, context?: ChatContextHint) => void;
@@ -128,6 +129,7 @@ function formatWeekLabel(ymd: string): string {
 export function SchedulePage({
   api,
   refreshKey,
+  isActive = true,
   onDataMutated,
   onDeleted,
   onPrefillAssistant,
@@ -135,7 +137,7 @@ export function SchedulePage({
   registerBackHandler,
 }: Props) {
   const today = buildClientTime().date;
-  const [viewMode, setViewMode] = useState<ScheduleViewMode>('month');
+  const [viewMode, setViewMode] = useState<ScheduleViewMode>('day');
   const [selectedDate, setSelectedDate] = useState(today);
   const [focusedDate, setFocusedDate] = useState<string | null>(null);
   const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
@@ -203,6 +205,14 @@ export function SchedulePage({
       }
     }
   };
+
+  useEffect(() => {
+    if (isActive) {
+      setViewMode('day');
+      setFocusedDate(null);
+      setSelectedDate(buildClientTime().date);
+    }
+  }, [isActive]);
 
   useEffect(() => {
     load(selectedDate, viewMode);
