@@ -85,7 +85,7 @@ export function LoginPage({ initialApiBase, initialUsername = 'admin', notice, o
 
   return (
     <div className="min-h-full flex flex-col justify-center px-6 py-10 bg-[#f8fafc] safe-pt safe-pb">
-      <div className="w-full max-w-sm mx-auto">
+      <div className="w-full max-w-md mx-auto">
         <div className="flex flex-col items-center text-center mb-10">
           <div className="mb-4">
             <BrandMark size={64} />
@@ -94,7 +94,7 @@ export function LoginPage({ initialApiBase, initialUsername = 'admin', notice, o
           <p className="text-sm text-[#475569] mt-1.5">一句话记账 · 记事提醒 · 待办 · 任务卡</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl p-6 border border-[#e2e8f0] shadow-sm space-y-4">
+        <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-6 lg:p-8 border border-[#e2e8f0] shadow-sm space-y-4">
           {notice && (
             <div className="text-xs text-[#92400e] bg-[#fef3c7] border border-[#fde68a] rounded-xl px-3.5 py-2.5">{notice}</div>
           )}

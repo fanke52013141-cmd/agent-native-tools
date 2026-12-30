@@ -6,7 +6,7 @@ import { DatePillInput, TimePillInput, ToggleSwitch } from './Pickers';
 type UndoableDelete = (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
 
 function SheetHandle() {
-  return <div className="w-10 h-1 rounded-full bg-[#e2e8f0] mx-auto -mt-1 mb-2.5" />;
+  return <div className="lg:hidden w-10 h-1 rounded-full bg-[#e2e8f0] mx-auto -mt-1 mb-2.5" />;
 }
 
 /* ==================== 1. 账单轻编辑抽屉（Stitch 极简 token + 触控分类芯片） ==================== */
@@ -158,10 +158,10 @@ export function BillEditDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end justify-center">
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6">
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white rounded-t-3xl px-6 pt-4 pb-6 space-y-4 max-h-[86vh] overflow-y-auto safe-pb border-t border-[#e2e8f0] shadow-xl"
+        className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 space-y-4 max-h-[86vh] overflow-y-auto safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
       >
         <SheetHandle />
         <div className="flex items-center justify-between">
@@ -398,10 +398,10 @@ export function TodoEditDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end justify-center">
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6">
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white rounded-t-3xl px-6 pt-4 pb-6 space-y-4 safe-pb border-t border-[#e2e8f0] shadow-xl"
+        className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 space-y-4 safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
       >
         <SheetHandle />
         <div className="flex items-center justify-between">
@@ -574,10 +574,10 @@ export function NoteEditDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end justify-center">
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6">
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white rounded-t-3xl px-6 pt-4 pb-6 space-y-4 safe-pb border-t border-[#e2e8f0] shadow-xl"
+        className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 space-y-4 safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
       >
         <SheetHandle />
         <div className="flex items-center justify-between">
@@ -791,10 +791,10 @@ export function TaskCardEditDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end justify-center">
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6">
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white rounded-t-3xl px-6 pt-4 pb-6 space-y-4 safe-pb border-t border-[#e2e8f0] shadow-xl"
+        className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 space-y-4 safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
       >
         <SheetHandle />
         <div className="flex items-center justify-between">

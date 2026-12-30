@@ -3,7 +3,8 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { BarChart3, Calendar, MessageCircle, Undo2 } from 'lucide-react';
+import { Bell, BarChart3, Calendar, LogOut, MessageCircle, Undo2 } from 'lucide-react';
+import { BrandMark } from './components/Pickers';
 import { ReminderModal } from './components/ReminderModal';
 import { ApiClient, buildClientTime, ChatContextHint, DueReminder } from './lib/api';
 import { syncNativeReminderNotifications } from './lib/notifications';
@@ -34,6 +35,7 @@ export default function App() {
 
   const [dueReminders, setDueReminders] = useState<DueReminder[]>([]);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
+  const [sidebarLogoutOpen, setSidebarLogoutOpen] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
   const [draftPrefill, setDraftPrefill] = useState<string | null>(null);
   const [draftContext, setDraftContext] = useState<ChatContextHint | null>(null);
@@ -337,9 +339,89 @@ export default function App() {
     );
   }
 
+  const navItems: Array<{ id: MainTab; label: string; Icon: typeof MessageCircle }> = [
+    { id: 'chat', label: '助手', Icon: MessageCircle },
+    { id: 'schedule', label: '日程', Icon: Calendar },
+    { id: 'report', label: '看板', Icon: BarChart3 },
+  ];
+
   return (
-    <div className="h-full max-w-md mx-auto bg-[#f8fafc] flex flex-col relative shadow-xl shadow-slate-200/70 overflow-hidden">
-      <main className="flex-1 min-h-0 overflow-hidden">
+    <div className="h-full w-full bg-[#f8fafc] flex flex-col lg:flex-row relative overflow-hidden">
+      {/* 桌面端固定左侧边栏（>=1024px，严格对齐 DESIGN.md） */}
+      <aside className="hidden lg:flex lg:w-[232px] lg:flex-col shrink-0 bg-white border-r border-[#f1f5f9] px-4 py-6 justify-between select-none">
+        <div className="space-y-8">
+          <div className="flex items-center gap-3 px-2">
+            <BrandMark size={38} />
+            <div className="min-w-0">
+              <div className="text-[17px] font-bold text-[#0f172a] tracking-tight leading-tight truncate">AI 随手记</div>
+              <div className="text-[11px] text-[#94a3b8] mt-0.5 truncate">Agent 原生工作台</div>
+            </div>
+          </div>
+
+          <nav className="space-y-1.5" aria-label="主导航">
+            {navItems.map(({ id, label, Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm transition-colors ${
+                    active
+                      ? 'bg-[#ffd84d] text-black font-semibold shadow-xs'
+                      : 'text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] font-medium'
+                  }`}
+                >
+                  <Icon className={`w-[18px] h-[18px] ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-2 pt-4 border-t border-[#f1f5f9]">
+          <button
+            type="button"
+            onClick={() => {
+              if (dueReminders.length === 0) {
+                showToast('暂无到期提醒');
+              } else {
+                setReminderModalOpen(true);
+              }
+            }}
+            className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-sm text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] transition-colors"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <Bell className="w-4 h-4" />
+              <span>到期提醒</span>
+            </span>
+            {dueReminders.length > 0 && (
+              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#ef4444] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums">
+                {dueReminders.length}
+              </span>
+            )}
+          </button>
+
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-[#f1f5f9]">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#0f172a] truncate">{username || 'admin'}</div>
+              <div className="text-[10px] text-[#94a3b8]">已登录</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarLogoutOpen(true)}
+              className="p-1.5 rounded-lg text-[#64748b] hover:text-[#dc2626] hover:bg-[#fef2f2] transition-colors"
+              title="退出登录"
+              aria-label="退出登录"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main className="flex-1 min-w-0 min-h-0 overflow-hidden bg-[#f8fafc]">
         <div className={activeTab === 'chat' ? 'h-full' : 'hidden'}>
           <ChatPage
             api={api}
@@ -394,20 +476,16 @@ export default function App() {
         </div>
       </main>
 
-      {/* 对齐 Stitch 优化版纯白底部导航 */}
+      {/* 移动端底部导航（<1024px & Android APK 保持不变） */}
       {!keyboardOpen && (
-        <nav className="shrink-0 bg-white border-t border-[#f1f5f9] grid grid-cols-3 gap-2 px-6 pt-2 safe-pb">
-          {[
-            { id: 'chat', label: '助手', Icon: MessageCircle },
-            { id: 'schedule', label: '日程', Icon: Calendar },
-            { id: 'report', label: '看板', Icon: BarChart3 },
-          ].map(({ id, label, Icon }) => {
+        <nav className="lg:hidden shrink-0 bg-white border-t border-[#f1f5f9] grid grid-cols-3 gap-2 px-6 pt-2 safe-pb">
+          {navItems.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveTab(id as MainTab)}
+                onClick={() => setActiveTab(id)}
                 className={`flex flex-col items-center gap-1 py-1 transition-colors ${
                   active ? 'text-[#0f172a]' : 'text-[#475569] hover:text-[#0f172a]'
                 }`}
@@ -424,6 +502,42 @@ export default function App() {
             );
           })}
         </nav>
+      )}
+
+      {sidebarLogoutOpen && (
+        <div
+          onClick={() => setSidebarLogoutOpen(false)}
+          className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[2px] flex items-center justify-center p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-2xl bg-white border border-[#e2e8f0] p-6 shadow-xl space-y-4"
+          >
+            <div>
+              <div className="text-base font-bold text-[#0f172a]">确认退出登录？</div>
+              <p className="text-xs text-[#475569] mt-1.5">退出后需要重新输入账号密码，云端数据不会丢失。</p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSidebarLogoutOpen(false)}
+                className="flex-1 py-2.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarLogoutOpen(false);
+                  handleLogout();
+                }}
+                className="flex-1 py-2.5 rounded-full bg-[#ef4444] text-white text-xs font-semibold"
+              >
+                退出登录
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <ReminderModal

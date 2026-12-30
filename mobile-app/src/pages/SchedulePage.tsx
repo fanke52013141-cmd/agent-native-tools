@@ -261,55 +261,59 @@ export function SchedulePage({
   return (
     <div className="flex flex-col h-full bg-[#f8fafc]">
       {/* Stitch 优化版极简顶栏：无子 Tab、无数字角标，右侧悬浮圆形日期切换胶囊 */}
-      <header className="shrink-0 bg-[#f8fafc] px-6 py-4 safe-pt flex items-center justify-between gap-4">
-        <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none">日程</h1>
+      <header className="shrink-0 bg-[#f8fafc] border-b border-transparent lg:border-[#f1f5f9] safe-pt">
+        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+          <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none">日程</h1>
 
-        <div className="flex items-center gap-2">
-          {selectedDate !== today && (
-            <button
-              type="button"
-              onClick={() => setSelectedDate(today)}
-              className="px-2.5 py-1.5 rounded-full bg-[#ffd84d] text-black text-xs font-semibold active:scale-95 transition"
-            >
-              今天
-            </button>
-          )}
-          <div className="flex items-center gap-1 bg-white border border-[#f1f5f9] rounded-full px-2 py-1 shadow-sm">
-            <button
-              type="button"
-              onClick={() => setSelectedDate((d) => shiftDate(d, -1))}
-              className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors"
-              aria-label="前一天"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <DatePillInput value={selectedDate} onChange={setSelectedDate} compact className="px-1 text-sm" />
-            <button
-              type="button"
-              onClick={() => setSelectedDate((d) => shiftDate(d, 1))}
-              className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors"
-              aria-label="后一天"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+          <div className="flex items-center gap-2">
+            {selectedDate !== today && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate(today)}
+                className="px-2.5 py-1.5 rounded-full bg-[#ffd84d] text-black text-xs font-semibold active:scale-95 transition"
+              >
+                今天
+              </button>
+            )}
+            <div className="flex items-center gap-1 bg-white border border-[#f1f5f9] rounded-full px-2 py-1 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setSelectedDate((d) => shiftDate(d, -1))}
+                className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors"
+                aria-label="前一天"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <DatePillInput value={selectedDate} onChange={setSelectedDate} compact className="px-1 text-sm" />
+              <button
+                type="button"
+                onClick={() => setSelectedDate((d) => shiftDate(d, 1))}
+                className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors"
+                aria-label="后一天"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* 统一顺滑单页内容：严格按紧迫度排列（即将到期提醒 → 逾期/今日待办 → 周期任务 → 普通记事） */}
-      <div className={`flex-1 overflow-y-auto px-6 py-2 pb-8 space-y-6 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
-        {isPastDate && (
-          <div className="rounded-xl bg-[#fff8dc] border border-[#f5e19a] px-3.5 py-2 text-xs text-[#645f3f] flex items-center justify-between">
-            <span>正在查看 {selectedDate}，打卡将补记到这一天</span>
-            <button type="button" onClick={() => setSelectedDate(today)} className="font-semibold text-[#0f172a] underline">
-              回今天
-            </button>
-          </div>
-        )}
-        {loading && !data ? (
-          <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
-        ) : (
-          <>
+      {/* 移动端单列按紧迫度排布；桌面端（>=1024px）双栏工作台（左：即将到期+待办；右：周期任务+记事） */}
+      <div className={`flex-1 overflow-y-auto py-2 lg:py-6 pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
+        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 space-y-6">
+          {isPastDate && (
+            <div className="rounded-xl bg-[#fff8dc] border border-[#f5e19a] px-3.5 py-2 text-xs text-[#645f3f] flex items-center justify-between">
+              <span>正在查看 {selectedDate}，打卡将补记到这一天</span>
+              <button type="button" onClick={() => setSelectedDate(today)} className="font-semibold text-[#0f172a] underline">
+                回今天
+              </button>
+            </div>
+          )}
+          {loading && !data ? (
+            <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
+          ) : (
+            <div className="space-y-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
+              <div className="space-y-6 lg:col-span-6">
             {/* 1. 即将到期的提醒（仅在存在待办提醒时出现，抢占首屏优先级！） */}
             {upcomingReminders.length > 0 && (
               <section className="space-y-3">
@@ -488,6 +492,8 @@ export function SchedulePage({
               </div>
             </section>
 
+              </div>
+              <div className="space-y-6 lg:col-span-6">
             {/* 3. 周期任务分区（0% 真正为空、≤10 次分段进度条、+1/补打卡按钮、达标防误触） */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
@@ -688,8 +694,10 @@ export function SchedulePage({
                 </div>
               )}
             </section>
-          </>
-        )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 轻编辑抽屉 */}
@@ -725,13 +733,13 @@ export function SchedulePage({
       {detailTaskId !== null && (
         <div
           onClick={() => setDetailTaskId(null)}
-          className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end justify-center"
+          className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-t-3xl px-6 pt-4 pb-6 max-h-[82vh] overflow-y-auto safe-pb border-t border-[#e2e8f0] shadow-xl"
+            className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 max-h-[82vh] overflow-y-auto safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
           >
-            <div className="w-10 h-1 rounded-full bg-[#e2e8f0] mx-auto -mt-1 mb-3" />
+            <div className="lg:hidden w-10 h-1 rounded-full bg-[#e2e8f0] mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between gap-2 mb-3">
               <div className="text-lg font-bold text-[#0f172a] truncate">{taskDetail?.card.name || '加载中…'}</div>
               <div className="flex items-center gap-2 shrink-0">

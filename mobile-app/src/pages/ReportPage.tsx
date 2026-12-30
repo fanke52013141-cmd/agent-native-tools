@@ -300,12 +300,38 @@ export function ReportPage({
 
   return (
     <div className="flex flex-col h-full relative bg-[#f8fafc]">
-      {/* Stitch 优化版极简单行顶栏：标题 + 日期胶囊（点击可切按月/按年/自定义）+ 导出圆形图标 + AI 鹅黄圆形图标 */}
-      <header className="shrink-0 bg-[#f8fafc] px-6 py-4 safe-pt space-y-3">
-        <div className="flex items-center justify-between gap-2 relative">
-          <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none">看板</h1>
+      {/* Stitch 优化版极简单行顶栏：标题 + 日期胶囊 + 导出圆形图标 + AI 鹅黄圆形图标 */}
+      <header className="shrink-0 bg-[#f8fafc] border-b border-transparent lg:border-[#f1f5f9] safe-pt">
+        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+          <div className="flex items-center justify-between gap-2 relative w-full lg:gap-5">
+            <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none shrink-0">看板</h1>
 
-          <div className="flex items-center gap-2">
+            {/* 桌面端四板块胶囊条与标题同行，节省垂直空间 */}
+            <div className="hidden lg:grid grid-cols-4 gap-1 bg-[#f1f5f9] p-1 rounded-full w-[280px]">
+              {[
+                { id: 'bill', label: '账单' },
+                { id: 'task', label: '任务' },
+                { id: 'todo', label: '待办' },
+                { id: 'note', label: '记事' },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(item.id as BoardTab);
+                    setDrillMajor(null);
+                    setDrillMinor(null);
+                  }}
+                  className={`py-1 text-xs font-semibold rounded-full transition ${
+                    tab === item.id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto shrink-0">
             {/* 时间胶囊：左右翻页，点中间切按月/按年/自定义 */}
             <div className="flex items-center gap-0.5 bg-white border border-[#f1f5f9] rounded-full px-1.5 py-1 shadow-sm">
               {timeMode !== 'custom' && (
@@ -473,8 +499,8 @@ export function ReportPage({
           </div>
         </div>
 
-        {/* 轻盈四板块胶囊条 */}
-        <div className="grid grid-cols-4 gap-1 bg-[#f1f5f9] p-1 rounded-full">
+        {/* 移动端轻盈四板块胶囊条 */}
+        <div className="grid grid-cols-4 gap-1 bg-[#f1f5f9] p-1 rounded-full lg:hidden">
           {[
             { id: 'bill', label: '账单' },
             { id: 'task', label: '任务' },
@@ -497,10 +523,12 @@ export function ReportPage({
             </button>
           ))}
         </div>
+        </div>
       </header>
 
-      {/* 主看板内容区（px-6 宽裕边距 + space-y-5） */}
-      <div className={`flex-1 overflow-y-auto px-6 py-2 pb-8 space-y-5 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}>
+      {/* 主看板内容区（移动端单列；桌面端 max-w-6xl 宽屏双栏展示） */}
+      <div className={`flex-1 overflow-y-auto py-2 lg:py-6 pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}>
+        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 space-y-5">
         {loading && !billStats ? (
           <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
         ) : tab === 'bill' && billStats ? (
@@ -529,7 +557,8 @@ export function ReportPage({
                 </p>
               </section>
 
-              <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
+              <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
+              <article className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-base font-bold text-[#0f172a]">小类排行</span>
                   {drillMinor && (
@@ -569,7 +598,7 @@ export function ReportPage({
                 </div>
               </article>
 
-              <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm">
+              <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm">
                 <div className="text-base font-bold text-[#0f172a] mb-3">
                   {drillMinor || drillMajor}明细（{filteredDrillItems.length}）
                 </div>
@@ -606,6 +635,7 @@ export function ReportPage({
                   ))}
                 </div>
               </article>
+              </div>
             </div>
           ) : (
             /* ========== Stitch 优化版账单主视图 ========== */
@@ -713,27 +743,29 @@ export function ReportPage({
                 </div>
               )}
 
-              {/* 分类排行 / 全部流水切换卡片（总览直出排行避免与环形图重复，点按分类下钻） */}
-              <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
-                <header className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <LayoutGrid className="w-5 h-5 text-[#475569]" />
-                    <h2 className="text-base font-bold text-[#0f172a]">
-                      {billViewMode === 'ranking' ? '分类排行' : `全部流水（${billStats.items.length}）`}
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setBillViewMode((m) => (m === 'ranking' ? 'timeline' : 'ranking'))}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    {billViewMode === 'ranking' ? '看流水' : '看排行'}
-                  </button>
-                </header>
+              {/* 分类排行与全部流水：移动端单卡切换，桌面端（>=1024px）左右并排直出 */}
+              <div className="lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start space-y-5 lg:space-y-0">
+                <article
+                  className={`${
+                    billViewMode === 'ranking' ? 'block' : 'hidden lg:block'
+                  } lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4`}
+                >
+                  <header className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <LayoutGrid className="w-5 h-5 text-[#475569]" />
+                      <h2 className="text-base font-bold text-[#0f172a]">分类排行</h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBillViewMode('timeline')}
+                      className="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      看流水
+                    </button>
+                  </header>
 
-                {billViewMode === 'ranking' ? (
-                  billStats.majors.length === 0 ? (
+                  {billStats.majors.length === 0 ? (
                     <div className="py-8 text-center text-xs text-[#94a3b8]">暂无数据</div>
                   ) : (
                     <div className="space-y-4">
@@ -744,7 +776,7 @@ export function ReportPage({
                             key={m.majorCategory}
                             type="button"
                             onClick={() => setDrillMajor(m.majorCategory)}
-                            className="w-full text-left space-y-1.5 active:opacity-75 transition"
+                            className="w-full text-left space-y-1.5 active:opacity-75 hover:opacity-85 transition"
                           >
                             <div className="flex items-center justify-between text-sm">
                               <div className="flex items-center gap-2">
@@ -766,58 +798,81 @@ export function ReportPage({
                         );
                       })}
                     </div>
-                  )
-                ) : billStats.items.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-[#94a3b8]">暂无流水</div>
-                ) : (
-                  <div className="divide-y divide-[#f1f5f9]">
-                    {billStats.items.map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setEditingBill(b)}
-                        className="w-full text-left py-3 flex items-center justify-between gap-2 active:opacity-70"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
-                          <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
-                            <span>{b.bill_date} · {b.major_category}/{b.minor_category}</span>
-                            {b.tags &&
-                              b.tags
-                                .split(',')
-                                .filter(Boolean)
-                                .slice(0, 3)
-                                .map((t) => (
-                                  <span key={t} className="text-[10px] text-[#64748b] bg-[#f8fafc] border border-[#f1f5f9] rounded-full px-1.5 py-0.25">
-                                    #{t}
-                                  </span>
-                                ))}
+                  )}
+                </article>
+
+                <article
+                  className={`${
+                    billViewMode === 'timeline' ? 'block' : 'hidden lg:block'
+                  } lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4`}
+                >
+                  <header className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-5 h-5 text-[#475569] hidden lg:block" />
+                      <h2 className="text-base font-bold text-[#0f172a]">全部流水（{billStats.items.length}）</h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBillViewMode('ranking')}
+                      className="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      看排行
+                    </button>
+                  </header>
+
+                  {billStats.items.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-[#94a3b8]">暂无流水</div>
+                  ) : (
+                    <div className="divide-y divide-[#f1f5f9] lg:max-h-[540px] lg:overflow-y-auto lg:pr-1">
+                      {billStats.items.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => setEditingBill(b)}
+                          className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-2 active:opacity-70 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
+                            <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
+                              <span>{b.bill_date} · {b.major_category}/{b.minor_category}</span>
+                              {b.tags &&
+                                b.tags
+                                  .split(',')
+                                  .filter(Boolean)
+                                  .slice(0, 3)
+                                  .map((t) => (
+                                    <span key={t} className="text-[10px] text-[#64748b] bg-[#f8fafc] border border-[#f1f5f9] rounded-full px-1.5 py-0.25">
+                                      #{t}
+                                    </span>
+                                  ))}
+                            </div>
                           </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`text-sm font-semibold tabular-nums ${
-                              b.amount === null
-                                ? 'text-[#f59e0b]'
-                                : b.flow_type === 'income'
-                                  ? 'text-[#10b981]'
-                                  : 'text-[#0f172a]'
-                            }`}
-                          >
-                            {b.amount === null ? '待补' : `${b.flow_type === 'income' ? '+' : '-'}¥${b.amount.toFixed(2)}`}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </article>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`text-sm font-semibold tabular-nums ${
+                                b.amount === null
+                                  ? 'text-[#f59e0b]'
+                                  : b.flow_type === 'income'
+                                    ? 'text-[#10b981]'
+                                    : 'text-[#0f172a]'
+                              }`}
+                            >
+                              {b.amount === null ? '待补' : `${b.flow_type === 'income' ? '+' : '-'}¥${b.amount.toFixed(2)}`}
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              </div>
             </div>
           )
         ) : tab === 'task' && taskStats ? (
           /* ========== 任务板块看板 ========== */
-          <div className="space-y-5">
-            <section className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
+          <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
+            <section className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
               <ProgressRing percent={taskStats.overallCompletionRate} label="综合达成" />
               <div className="flex-1 grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3">
@@ -831,7 +886,7 @@ export function ReportPage({
               </div>
             </section>
 
-            <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
+            <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold text-[#0f172a]">任务完成率</h2>
                 <span className="text-xs text-[#94a3b8]">点按修改</span>
@@ -880,8 +935,8 @@ export function ReportPage({
           </div>
         ) : tab === 'todo' && todoStats ? (
           /* ========== 待办板块看板 ========== */
-          <div className="space-y-5">
-            <section className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
+          <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
+            <section className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
               <ProgressRing percent={todoStats.completionRate} label="完成率" color="#10b981" />
               <div className="flex-1 grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3">
@@ -895,7 +950,7 @@ export function ReportPage({
               </div>
             </section>
 
-            <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-3">
+            <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-3">
               <h2 className="text-base font-bold text-[#0f172a]">每日完成状态</h2>
               {todoStats.dailyBreakdown.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[#94a3b8]">暂无待办数据</div>
@@ -970,8 +1025,8 @@ export function ReportPage({
           </div>
         ) : tab === 'note' && noteStats ? (
           /* ========== 记事板块看板 ========== */
-          <div className="space-y-5">
-            <section className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
+          <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
+            <section className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-5">
               <ProgressRing
                 percent={noteStats.reminderCount > 0 ? noteStats.reminderDoneRate : 0}
                 label="提醒已办"
@@ -989,7 +1044,7 @@ export function ReportPage({
               </div>
             </section>
 
-            <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-3">
+            <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-3">
               <h2 className="text-base font-bold text-[#0f172a]">记录分布（{noteStats.totalCount}）</h2>
               {noteStats.dailyBreakdown.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[#94a3b8]">暂无记录</div>
@@ -1042,6 +1097,7 @@ export function ReportPage({
             </article>
           </div>
         ) : null}
+        </div>
       </div>
 
       {/* 四大板块轻编辑抽屉 */}

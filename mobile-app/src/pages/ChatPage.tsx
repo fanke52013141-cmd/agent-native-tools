@@ -465,14 +465,25 @@ export function ChatPage({
 
   return (
     <div className="flex flex-col h-full bg-[#f8fafc]">
-      {/* Stitch 优化版极简顶栏：品牌徽标 + 标题，右侧双圆形纯白按钮 */}
-      <header className="shrink-0 bg-[#f8fafc] px-6 py-4 safe-pt flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <BrandMark size={36} />
-          <h1 className="text-[20px] font-bold text-[#0f172a] tracking-tight truncate">AI 随手记</h1>
-        </div>
+      {/* 顶栏：移动端保留品牌徽标与账户按钮；桌面端交由左侧边栏承载，仅显示页面标题与当日统计 */}
+      <header className="shrink-0 bg-[#f8fafc] border-b border-transparent lg:border-[#f1f5f9] safe-pt">
+        <div className="w-full max-w-4xl mx-auto px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="lg:hidden shrink-0">
+              <BrandMark size={36} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-[20px] lg:text-[24px] font-bold text-[#0f172a] tracking-tight truncate leading-tight">
+                <span className="lg:hidden">AI 随手记</span>
+                <span className="hidden lg:inline">助手</span>
+              </h1>
+              <p className="hidden lg:block text-xs text-[#64748b] mt-0.5 tabular-nums">
+                今日支出 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
+              </p>
+            </div>
+          </div>
 
-        <div className="flex items-center gap-2 relative">
+          <div className="flex items-center gap-2 relative lg:hidden">
           <button
             type="button"
             onClick={onOpenReminders}
@@ -519,10 +530,12 @@ export function ChatPage({
             </>
           )}
         </div>
+        </div>
       </header>
 
-      {/* 对话与记录流（px-6 宽裕边距 + gap-5 呼吸感） */}
-      <div ref={scrollBoxRef} className="flex-1 overflow-y-auto px-6 py-2 space-y-5">
+      {/* 对话与记录流（px-6 宽裕边距 + 桌面端 max-w-4xl 居中） */}
+      <div ref={scrollBoxRef} className="flex-1 overflow-y-auto py-2">
+        <div className="w-full max-w-4xl mx-auto px-6 lg:px-8 space-y-5">
         {loadingInit ? (
           <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
         ) : messages.length === 0 ? (
@@ -597,7 +610,7 @@ export function ChatPage({
                             <div
                               className={
                                 m.role === 'user'
-                                  ? 'max-w-[85%] bg-[#ffd84d] text-black rounded-2xl px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap shadow-xs'
+                                  ? 'max-w-[85%] lg:max-w-[70%] bg-[#ffd84d] text-black rounded-2xl px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap shadow-xs'
                                   : m.failed
                                     ? 'bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-2xl px-4 py-3 text-sm leading-relaxed'
                                     : 'bg-white text-[#0f172a] border border-[#f1f5f9] rounded-2xl p-4 shadow-xs'
@@ -697,41 +710,47 @@ export function ChatPage({
           </div>
         )}
         <div ref={bottomRef} className="h-2" />
+        </div>
       </div>
 
       {/* Stitch 优化版悬浮胶囊输入栏 */}
-      <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc] px-6 pt-2 pb-3">
-        <div className="bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] rounded-full px-4 py-1.5 shadow-sm flex items-center gap-2 transition-colors">
-          <PenLine className="w-4.5 h-4.5 text-[#94a3b8] shrink-0" />
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onCompositionStart={() => {
-              composingRef.current = true;
-            }}
-            onCompositionEnd={() => {
-              composingRef.current = false;
-            }}
-            onKeyDown={(e) => {
-              // 手机触控端回车默认换行、点击发送提交；桌面端回车提交、Shift+Enter 换行
-              if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
-                e.preventDefault();
-                sendText(input);
-              }
-            }}
-            placeholder="记一笔、建任务或问问情况..."
-            className="flex-1 bg-transparent resize-none text-[15px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none max-h-[120px] py-1.5 leading-snug"
-          />
-          <button
-            type="submit"
-            disabled={!input.trim() || sending}
-            className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
-            aria-label="发送"
-          >
-            <ArrowUp className="w-4 h-4 stroke-[2.5]" />
-          </button>
+      <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc] pt-2 pb-3 lg:pb-5">
+        <div className="w-full max-w-4xl mx-auto px-6 lg:px-8">
+          <div className="bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] rounded-full px-4 py-1.5 shadow-sm flex items-center gap-2 transition-colors">
+            <PenLine className="w-4.5 h-4.5 text-[#94a3b8] shrink-0" />
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onCompositionStart={() => {
+                composingRef.current = true;
+              }}
+              onCompositionEnd={() => {
+                composingRef.current = false;
+              }}
+              onKeyDown={(e) => {
+                // 手机触控端回车默认换行、点击发送提交；桌面端回车提交、Shift+Enter 换行
+                if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
+                  e.preventDefault();
+                  sendText(input);
+                }
+              }}
+              placeholder="记一笔、建任务或问问情况..."
+              className="flex-1 bg-transparent resize-none text-[15px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none max-h-[120px] py-1.5 leading-snug"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || sending}
+              className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
+              aria-label="发送"
+            >
+              <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+            </button>
+          </div>
+          <p className="hidden lg:block text-center text-[11px] text-[#94a3b8] mt-1.5">
+            Enter 发送 · Shift + Enter 换行
+          </p>
         </div>
       </form>
 
