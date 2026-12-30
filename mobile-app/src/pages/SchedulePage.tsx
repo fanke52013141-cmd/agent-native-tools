@@ -945,8 +945,8 @@ export function SchedulePage({
 
                               {c.status === 'active' &&
                                 (achieved && !isPastDate ? (
-                                  <span className="px-3 py-1.5 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-semibold inline-flex items-center gap-1 shrink-0">
-                                    <Check className="w-3.5 h-3.5" />
+                                  <span className="h-8 px-3 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-semibold inline-flex items-center gap-1 shrink-0">
+                                    <Check className="w-3.5 h-3.5 stroke-[2.4]" />
                                     已达标
                                   </span>
                                 ) : (
@@ -957,10 +957,11 @@ export function SchedulePage({
                                       e.stopPropagation();
                                       handleQuickCheckin(c.id, c.name);
                                     }}
-                                    aria-label={isPastDate ? '补打卡' : '打卡 +1'}
-                                    className="min-w-[48px] h-8 px-3 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-xs font-bold shrink-0 transition active:scale-90 disabled:opacity-40 tabular-nums"
+                                    aria-label={isPastDate ? '补打卡' : '完成一次打卡'}
+                                    className="h-8 px-3 rounded-full bg-[#ffd84d] hover:bg-[#facc15] text-black text-xs font-semibold inline-flex items-center gap-1 shrink-0 shadow-xs transition active:scale-95 disabled:opacity-40"
                                   >
-                                    {isPastDate ? '补打卡' : '+1'}
+                                    <Check className="w-3.5 h-3.5 stroke-[2.6]" />
+                                    <span>{isPastDate ? '补打卡' : '打卡'}</span>
                                   </button>
                                 ))}
                             </div>
