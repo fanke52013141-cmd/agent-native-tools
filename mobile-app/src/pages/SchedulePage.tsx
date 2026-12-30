@@ -25,14 +25,14 @@ import {
   TodoEditDrawer,
 } from '../components/EditDrawers';
 import { DatePillInput } from '../components/Pickers';
-import { ApiClient, buildClientTime } from '../lib/api';
+import { ApiClient, buildClientTime, ChatContextHint } from '../lib/api';
 
 interface Props {
   api: ApiClient;
   refreshKey: number;
   onDataMutated: () => void;
   onDeleted: (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
-  onPrefillAssistant: (starterText: string) => void;
+  onPrefillAssistant: (starterText: string, context?: ChatContextHint) => void;
   onToast: (msg: string) => void;
   registerBackHandler: (fn: () => boolean) => () => void;
 }
@@ -173,10 +173,11 @@ export function SchedulePage({
   };
 
   const handleQuickCheckin = async (cardId: number, cardName: string) => {
-    if (checkingIds.has(cardId)) return;
+    // T06/U05: 每次真实点击生成独立 actionId，重发同一次不重复，快速连续点击不丢失！
+    const actionId = `ck_${cardId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setCheckingIds((prev) => new Set(prev).add(cardId));
     try {
-      const res = await api.checkinTaskCard(cardId);
+      const res = await api.checkinTaskCard(cardId, undefined, '', actionId);
       onToast(res.achieved ? `${cardName} 已达标（${res.done}/${res.target}）` : `${cardName} +1（${res.done}/${res.target}）`);
       onDataMutated();
     } catch (err) {
@@ -311,7 +312,14 @@ export function SchedulePage({
                   )}
                   <button
                     type="button"
-                    onClick={() => onPrefillAssistant('今天待办：')}
+                    onClick={() => {
+                      const label = selectedDate === today ? '今天待办：' : `${selectedDate} 待办：`;
+                      onPrefillAssistant(label, {
+                        selectedDate,
+                        source: 'schedule',
+                        prefillType: 'todo',
+                      });
+                    }}
                     className="w-8 h-8 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] flex items-center justify-center text-[#475569] shadow-xs transition-colors"
                     aria-label="新增待办"
                   >
@@ -457,8 +465,10 @@ export function SchedulePage({
                                 {c.status === 'archived'
                                   ? '已归档'
                                   : achieved
-                                    ? `${cycleText(c.cycleType, c.targetCount)} · 已达标`
-                                    : `${cycleText(c.cycleType, c.targetCount)} · 当期 ${c.currentCycleDone}/${c.targetCount}`}
+                                    ? c.currentCycleDone > c.targetCount
+                                      ? `${cycleText(c.cycleType, c.targetCount)} · 实际 ${c.currentCycleDone} 次，目标 ${c.targetCount} 次`
+                                      : `${cycleText(c.cycleType, c.targetCount)} · 已达标 ${c.currentCycleDone}/${c.targetCount}`
+                                    : `${cycleText(c.cycleType, c.targetCount)} · 已完成 ${c.currentCycleDone}/${c.targetCount} 次`}
                               </p>
                             </div>
                           </div>
@@ -703,7 +713,7 @@ export function SchedulePage({
                         onClick={handleManualCheckin}
                         className="px-3.5 py-2 rounded-full bg-[#ffd84d] text-black text-xs font-semibold shrink-0 active:scale-95 transition disabled:opacity-50"
                       >
-                        {submittingCheckin ? '提交中' : '打卡'}
+                        {submittingCheckin ? '提交中' : manualCheckinDate < today ? '补这一天' : '打卡'}
                       </button>
                     </div>
                   </div>

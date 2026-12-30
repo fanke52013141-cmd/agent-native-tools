@@ -336,6 +336,14 @@ export async function toolQueryNotes(
     return true;
   });
 
+  // Q01: 过滤后统计口径严格基于 filtered，确保卡片、模型总数与明细条数 100% 一致！
+  const filteredTotal = filtered.length;
+  const filteredPureNotes = filtered.filter((n) => n.note_type === 'note').length;
+  const filteredReminders = filtered.filter((n) => n.note_type === 'reminder').length;
+  const filteredRemDone = filtered.filter((n) => n.note_type === 'reminder' && n.reminder_status === 'done').length;
+  const filteredRemPending = filteredReminders - filteredRemDone;
+  const filteredRemDoneRate = filteredReminders > 0 ? Math.round((filteredRemDone / filteredReminders) * 10000) / 100 : 0;
+
   return {
     toolName: 'query_notes',
     success: true,
@@ -343,22 +351,31 @@ export async function toolQueryNotes(
       {
         type: 'stats',
         title: `${range.label} 记事与提醒`,
-        subtitle: `记事 ${stats.pureNoteCount} · 提醒 ${stats.reminderCount}（已完 ${stats.reminderDoneCount}）`,
-        statusTag: `共 ${filtered.length} 条`,
+        subtitle: `记事 ${filteredPureNotes} · 提醒 ${filteredReminders}（已完 ${filteredRemDone}）`,
+        statusTag: `共 ${filteredTotal} 条`,
         badgeColor: 'amber',
-        data: { periodLabel: range.label, ...stats },
+        data: {
+          periodLabel: range.label,
+          totalCount: filteredTotal,
+          pureNoteCount: filteredPureNotes,
+          reminderCount: filteredReminders,
+          reminderDoneCount: filteredRemDone,
+          reminderPendingCount: filteredRemPending,
+          reminderDoneRate: filteredRemDoneRate,
+        },
       },
     ],
-    compactSummary: `[查记事 ${range.label}: 共 ${filtered.length} 条, 提醒完成率 ${stats.reminderDoneRate.toFixed(1)}%]`,
-    directReply: `${range.label}共有 ${filtered.length} 条记事与提醒。`,
+    compactSummary: `[查记事 ${range.label}: 共 ${filteredTotal} 条, 提醒完成率 ${filteredRemDoneRate.toFixed(1)}%]`,
+    directReply: `${range.label}共匹配 ${filteredTotal} 条记事与提醒。`,
     needsLlmSynthesis: true,
     llmPayload: {
       period: range.label,
-      totalCount: stats.totalCount,
-      pureNoteCount: stats.pureNoteCount,
-      reminderCount: stats.reminderCount,
-      reminderDoneCount: stats.reminderDoneCount,
-      reminderDoneRate: stats.reminderDoneRate,
+      totalCount: filteredTotal,
+      pureNoteCount: filteredPureNotes,
+      reminderCount: filteredReminders,
+      reminderDoneCount: filteredRemDone,
+      reminderPendingCount: filteredRemPending,
+      reminderDoneRate: filteredRemDoneRate,
       items: filtered.slice(0, 20).map((n) => ({
         id: `N${n.id}`,
         date: n.target_date,

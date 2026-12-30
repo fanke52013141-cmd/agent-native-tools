@@ -248,8 +248,13 @@ export function ReportPage({
 
     if (tab === 'bill') {
       const flowLabel = flowType === 'income' ? '收入' : '支出';
-      const scope = drillMajor ? `「${drillMajor}」大类的${flowLabel}` : `账单${flowLabel}`;
-      onRequestAiAnalysis(`请基于 ${rangePrompt} 的${scope}数据，结合同期对比给我一份简明深入的分析报告和改进建议`);
+      // U06: 小类筛选在跳转到助手分析时严格透传，不丢失小类条件！
+      const scope = drillMajor
+        ? drillMinor
+          ? `「${drillMajor} · ${drillMinor}」小类的${flowLabel}`
+          : `「${drillMajor}」大类的${flowLabel}`
+        : `账单${flowLabel}`;
+      onRequestAiAnalysis(`请基于 ${rangePrompt} 的${scope}数据，结合上期同期环比和去年同期同比给我一份简明深入的分析报告和改进建议`);
       return;
     }
 
@@ -522,10 +527,10 @@ export function ReportPage({
                   setDrillMajor(null);
                   setDrillMinor(null);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] hover:text-[#0f172a]"
+                className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0f172a]"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                返回分类排行
+                <ArrowLeft className="w-4 h-4 text-[#475569]" />
+                <span>{activeMajorObj.majorCategory}{drillMinor ? ` · ${drillMinor}` : ''}</span>
               </button>
 
               <section className="bg-[#ffd84d] rounded-xl p-6 shadow-sm space-y-2">

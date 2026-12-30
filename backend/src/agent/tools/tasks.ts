@@ -1,6 +1,12 @@
+import {
+  checkinTaskCardRecord,
+  createTaskCardRecord,
+  softDeleteTaskCard,
+  updateTaskCardRecord,
+} from '../../services/domain';
 import { getTaskCardStats } from '../../services/stats';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
-import { formatTagsInline, normalizeTags, parseTags } from '../../utils/tags';
+import { formatTagsInline, parseTags } from '../../utils/tags';
 import { getTaskCycleKey, resolvePeriodRange } from '../../utils/time';
 import { recordNegativeFeedback } from '../optimizer';
 
@@ -50,47 +56,45 @@ export async function toolCreateTaskCard(
   ct?: ClientTimeInfo,
   rawInput = '',
 ): Promise<ToolExecutionResult> {
-  const name = String(args.name || '').trim().slice(0, 40);
-  const description = String(args.description || '').trim().slice(0, 200);
-  const cycleType: 'daily' | 'weekly' | 'monthly' =
-    args.cycle_type === 'daily' || args.cycle_type === 'monthly' ? args.cycle_type : 'weekly';
-  const targetCount = Math.max(1, Math.min(99, Math.round(Number(args.target_count || 1))));
-  const checkinToday = args.checkin_today === true;
+  const createdDate = ct?.date || new Date().toISOString().slice(0, 10);
+  const res = await createTaskCardRecord(env.DB, {
+    actionId: typeof args._actionId === 'string' ? args._actionId : undefined,
+    name: String(args.name || ''),
+    description: String(args.description || ''),
+    cycleType: String(args.cycle_type || ''),
+    targetCount: args.target_count,
+    createdDate,
+    tags: args.tags,
+    rawInput,
+  });
 
-  if (!name) {
+  if (!res.ok || !res.data) {
     return {
       toolName: 'create_task_card',
       success: false,
-      compactSummary: '[创建任务卡失败: 缺名称]',
-      directReply: '请告诉我任务卡的名称和周期（例如“建个每周健身3次的任务”）。',
-      llmPayload: { error: 'missing_name' },
+      compactSummary: `[创建任务卡失败: ${res.errorCode || 'invalid'}]`,
+      directReply: res.message || '请告诉我要创建的任务名称与周期（每天/每周/每月）。',
+      llmPayload: { error: res.errorCode || 'invalid_task', message: res.message },
     };
   }
 
-  const tags = normalizeTags(args.tags, [name.slice(0, 6), '习惯']);
-
-  const ins = await env.DB.prepare(
-    `INSERT INTO task_cards (name, description, cycle_type, target_count, status, tags, raw_input)
-     VALUES (?, ?, ?, ?, 'active', ?, ?)`,
-  )
-    .bind(name, description, cycleType, targetCount, tags, (rawInput || name).slice(0, 200))
-    .run();
-  const id = Number(ins.meta.last_row_id);
-  const ruleLabel = `${cycleZh(cycleType)} ${targetCount} 次`;
-  const tagText = formatTagsInline(tags);
+  const card = res.data;
+  const ruleLabel = `${cycleZh(card.cycle_type)} ${card.target_count} 次`;
+  const tagText = formatTagsInline(card.tags);
+  const checkinToday = args.checkin_today === true;
 
   let doneCount = 0;
   if (checkinToday && ct) {
-    const cycleKey = getTaskCycleKey(cycleType, ct.date);
-    await env.DB.prepare(
-      `INSERT INTO task_checkins (task_card_id, checkin_date, cycle_key, note) VALUES (?, ?, ?, '')`,
-    )
-      .bind(id, ct.date, cycleKey)
-      .run();
-    doneCount = 1;
+    const hit = await checkinTaskCardRecord(env.DB, {
+      taskCardId: card.id,
+      checkinDate: ct.date,
+      today: ct.date,
+      actionId: typeof args._actionId === 'string' ? `${args._actionId}:checkin` : undefined,
+    });
+    if (hit.ok && hit.data) doneCount = hit.data.done;
   }
 
-  const achieved = doneCount >= targetCount;
+  const achieved = doneCount >= card.target_count;
 
   return {
     toolName: 'create_task_card',
@@ -98,20 +102,20 @@ export async function toolCreateTaskCard(
     cards: [
       {
         type: checkinToday ? 'checkin' : 'task_card',
-        title: name,
-        subtitle: `${ruleLabel}${description ? ` · ${description}` : ''}`,
-        statusTag: achieved ? '已达标' : `${doneCount} / ${targetCount}`,
+        title: card.name,
+        subtitle: `${ruleLabel}${card.description ? ` · ${card.description}` : ''}`,
+        statusTag: achieved ? '已达标' : `${doneCount} / ${card.target_count}`,
         badgeColor: achieved ? 'emerald' : 'amber',
-        data: { id, shortId: `T${id}`, name, description, cycleType, targetCount, status: 'active', done: doneCount, tags: parseTags(tags) },
+        data: { id: card.id, shortId: `T${card.id}`, version: card.version, name: card.name, description: card.description, cycleType: card.cycle_type, targetCount: card.target_count, status: 'active', done: doneCount, tags: parseTags(card.tags) },
       },
     ],
     compactSummary: checkinToday
-      ? `[新建任务卡 T${id}: ${name} (${ruleLabel}) 并完成今日打卡 ${doneCount}/${targetCount}]`
-      : `[新建任务卡 T${id}: ${name} (${ruleLabel})]`,
+      ? `[新建任务卡 T${card.id}: ${card.name} (${ruleLabel}) 并完成今日打卡 ${doneCount}/${card.target_count}]`
+      : `[新建任务卡 T${card.id}: ${card.name} (${ruleLabel})]`,
     directReply: checkinToday
-      ? `任务卡已创建：【${name}】（${ruleLabel}），并已完成今日打卡（${doneCount}/${targetCount}）${tagText ? `（${tagText}）` : ''}。`
-      : `任务卡已创建：【${name}】（${ruleLabel}）${tagText ? `（${tagText}）` : ''}。`,
-    llmPayload: { id, name, description, cycleType, targetCount, doneCount, tags: parseTags(tags) },
+      ? `任务卡已创建：【${card.name}】（${ruleLabel}），并已完成今日打卡（${doneCount}/${card.target_count}）${tagText ? `（${tagText}）` : ''}。`
+      : `任务卡已创建：【${card.name}】（${ruleLabel}）${tagText ? `（${tagText}）` : ''}。`,
+    llmPayload: { id: card.id, name: card.name, description: card.description, cycleType: card.cycle_type, targetCount: card.target_count, doneCount, tags: parseTags(card.tags) },
   };
 }
 
@@ -208,21 +212,26 @@ export async function toolCheckinTaskCard(
     };
   }
 
-  const cycleKey = getTaskCycleKey(card.cycle_type, checkinDate);
-  const note = String(args.note || '').trim().slice(0, 120);
-  await env.DB.prepare(
-    `INSERT INTO task_checkins (task_card_id, checkin_date, cycle_key, note) VALUES (?, ?, ?, ?)`,
-  )
-    .bind(card.id, checkinDate, cycleKey, note)
-    .run();
+  const hitRes = await checkinTaskCardRecord(env.DB, {
+    taskCardId: card.id,
+    checkinDate,
+    today: ct.date,
+    note: String(args.note || ''),
+    actionId: typeof args._actionId === 'string' ? args._actionId : undefined,
+  });
 
-  const cntRow = await env.DB.prepare(
-    `SELECT COUNT(*) AS cnt FROM task_checkins WHERE task_card_id = ? AND cycle_key = ? AND is_deleted = 0`,
-  )
-    .bind(card.id, cycleKey)
-    .first<{ cnt: number }>();
-  const done = Number(cntRow?.cnt || 0);
-  const achieved = done >= card.target_count;
+  if (!hitRes.ok || !hitRes.data) {
+    return {
+      toolName: 'checkin_task_card',
+      success: false,
+      compactSummary: `[打卡失败: ${hitRes.errorCode || 'failed'}]`,
+      directReply: hitRes.message || '打卡失败，请重试。',
+      llmPayload: { error: hitRes.errorCode || 'checkin_failed' },
+    };
+  }
+
+  const { done, target, achieved } = hitRes.data;
+  const note = String(args.note || '').trim().slice(0, 120);
 
   return {
     toolName: 'checkin_task_card',
@@ -231,17 +240,17 @@ export async function toolCheckinTaskCard(
       {
         type: 'checkin',
         title: card.name,
-        subtitle: `${checkinDate} · ${cycleZh(card.cycle_type)} ${done}/${card.target_count}${note ? ` · ${note}` : ''}`,
-        statusTag: achieved ? '已达标' : `${done} / ${card.target_count}`,
+        subtitle: `${checkinDate} · ${cycleZh(card.cycle_type)} ${done}/${target}${note ? ` · ${note}` : ''}`,
+        statusTag: achieved ? '已达标' : `${done} / ${target}`,
         badgeColor: achieved ? 'emerald' : 'amber',
-        data: { taskCardId: card.id, name: card.name, done, target: card.target_count, achieved, checkinDate },
+        data: { taskCardId: card.id, name: card.name, done, target, achieved, checkinDate },
       },
     ],
-    compactSummary: `[打卡 T${card.id} ${card.name}: ${done}/${card.target_count}${achieved ? '(已达标)' : ''}]`,
+    compactSummary: `[打卡 T${card.id} ${card.name}: ${done}/${target}${achieved ? '(已达标)' : ''}]`,
     directReply: achieved
-      ? `【${card.name}】打卡成功，本周期已达标（${done}/${card.target_count}）！`
-      : `【${card.name}】已打卡 +1，当前进度 ${done}/${card.target_count}。`,
-    llmPayload: { taskCardId: card.id, name: card.name, done, target: card.target_count, achieved },
+      ? `【${card.name}】打卡成功，本周期已达标（${done}/${target}）！`
+      : `【${card.name}】已打卡 +1，当前进度 ${done}/${target}。`,
+    llmPayload: { taskCardId: card.id, name: card.name, done, target, achieved },
   };
 }
 
@@ -288,11 +297,8 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
       };
     }
 
-    await env.DB.batch([
-      env.DB.prepare(`UPDATE task_cards SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(card.id),
-      env.DB.prepare(`UPDATE task_checkins SET is_deleted = 1 WHERE task_card_id = ?`).bind(card.id),
-      env.DB.prepare(`DELETE FROM pending_confirmations WHERE action_key = ?`).bind(confirmKey),
-    ]);
+    await softDeleteTaskCard(env.DB, card.id);
+    await env.DB.prepare(`DELETE FROM pending_confirmations WHERE action_key = ?`).bind(confirmKey).run();
     return {
       toolName: 'update_or_archive_task_card',
       success: true,
@@ -304,7 +310,11 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
 
   if (action === 'archive' || action === 'restore') {
     const nextStatus = action === 'archive' ? 'archived' : 'active';
-    await env.DB.prepare(`UPDATE task_cards SET status = ?, updated_at = datetime('now') WHERE id = ?`).bind(nextStatus, card.id).run();
+    await updateTaskCardRecord(env.DB, {
+      id: card.id,
+      today: ct?.date || new Date().toISOString().slice(0, 10),
+      status: nextStatus,
+    });
     return {
       toolName: 'update_or_archive_task_card',
       success: true,
@@ -314,27 +324,34 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
     };
   }
 
-  const nextName = args.new_name ? String(args.new_name).trim().slice(0, 40) : card.name;
-  const nextDesc = args.description !== undefined ? String(args.description).trim().slice(0, 200) : card.description;
-  const nextCycle =
-    args.cycle_type === 'daily' || args.cycle_type === 'weekly' || args.cycle_type === 'monthly'
-      ? args.cycle_type
-      : card.cycle_type;
-  const nextTarget = args.target_count ? Math.max(1, Math.min(99, Math.round(Number(args.target_count)))) : card.target_count;
+  const updRes = await updateTaskCardRecord(env.DB, {
+    id: card.id,
+    actionId: typeof args._actionId === 'string' ? args._actionId : undefined,
+    today: ct?.date || new Date().toISOString().slice(0, 10),
+    name: args.new_name ? String(args.new_name) : undefined,
+    description: args.description !== undefined ? String(args.description) : undefined,
+    cycleType: args.cycle_type !== undefined ? String(args.cycle_type) : undefined,
+    targetCount: args.target_count !== undefined ? args.target_count : undefined,
+  });
 
-  await env.DB.prepare(
-    `UPDATE task_cards SET name = ?, description = ?, cycle_type = ?, target_count = ?, updated_at = datetime('now') WHERE id = ?`,
-  )
-    .bind(nextName, nextDesc, nextCycle, nextTarget, card.id)
-    .run();
+  if (!updRes.ok || !updRes.data) {
+    return {
+      toolName: 'update_or_archive_task_card',
+      success: false,
+      compactSummary: `[改任务卡失败: ${updRes.errorCode || 'invalid'}]`,
+      directReply: updRes.message || '修改任务卡失败。',
+      llmPayload: { error: updRes.errorCode || 'update_failed', message: updRes.message },
+    };
+  }
 
+  const next = updRes.data;
   await recordNegativeFeedback({
     db: env.DB,
     entityType: 'task',
     entityId: card.id,
     rawInput: card.raw_input || card.name,
     aiOutput: `${card.name} ${cycleZh(card.cycle_type)}${card.target_count}次`,
-    userCorrected: `${nextName} ${cycleZh(nextCycle)}${nextTarget}次`,
+    userCorrected: `${next.name} ${cycleZh(next.cycle_type)}${next.target_count}次`,
     createdAtUtc: card.created_at,
     today: ct?.date,
   });
@@ -345,16 +362,16 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
     cards: [
       {
         type: 'task_card',
-        title: nextName,
-        subtitle: `${cycleZh(nextCycle)} ${nextTarget} 次${nextDesc ? ` · ${nextDesc}` : ''}`,
+        title: next.name,
+        subtitle: `${cycleZh(next.cycle_type)} ${next.target_count} 次（自 ${next.effectiveFrom} 生效）${next.description ? ` · ${next.description}` : ''}`,
         statusTag: '已更新',
         badgeColor: 'emerald',
-        data: { id: card.id, name: nextName, description: nextDesc, cycleType: nextCycle, targetCount: nextTarget, status: card.status },
+        data: { id: card.id, version: next.version, name: next.name, description: next.description, cycleType: next.cycle_type, targetCount: next.target_count, status: next.status, effectiveFrom: next.effectiveFrom },
       },
     ],
-    compactSummary: `[改任务卡 T${card.id}: ${nextName} ${cycleZh(nextCycle)}${nextTarget}次]`,
-    directReply: `已更新任务卡：【${nextName}】（${cycleZh(nextCycle)} ${nextTarget} 次）。`,
-    llmPayload: { id: card.id, nextName, nextDesc, nextCycle, nextTarget },
+    compactSummary: `[改任务卡 T${card.id}: ${next.name} ${cycleZh(next.cycle_type)}${next.target_count}次]`,
+    directReply: `已更新任务卡：【${next.name}】（${cycleZh(next.cycle_type)} ${next.target_count} 次，下周期 ${next.effectiveFrom} 起生效，历史周期保持原目标）。`,
+    llmPayload: { id: card.id, nextName: next.name, nextDesc: next.description, nextCycle: next.cycle_type, nextTarget: next.target_count, effectiveFrom: next.effectiveFrom },
   };
 }
 

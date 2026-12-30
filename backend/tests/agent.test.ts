@@ -300,7 +300,7 @@ describe('AI 随手记 V3.1 终审回归测试套件', () => {
     // 3. 按金额区间搜索 > 10 元的账单流水
     const amtRes = await executeAgentTool('search_records', { domain: 'bill', min_amount: 10 }, env, TEST_TIME, '找超过10块的支出');
     expect(amtRes.success).toBe(true);
-    expect((amtRes.llmPayload as { bills: { count: number; expenseSum: number } }).bills).toEqual({
+    expect((amtRes.llmPayload as { bills: { count: number; expenseSum: number } }).bills).toMatchObject({
       count: 1,
       expenseSum: 22,
       incomeSum: 0,

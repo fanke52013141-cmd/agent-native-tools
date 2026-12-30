@@ -1,3 +1,4 @@
+import { readAnalyticsSnapshot } from '../../analytics/reader';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
 import { toolAddBill, toolDeleteBill, toolQueryBillsStats, toolUpdateBill } from './bills';
 import { toolExportReport } from './exportAndLearn';
@@ -71,6 +72,30 @@ export async function executeAgentTool(
 
       case 'search_records':
         return await toolSearchRecords(env, args, ct);
+
+      case 'get_analytics_snapshot': {
+        const res = await readAnalyticsSnapshot(env.DB, {
+          domain: String(args.domain || 'bill') as 'bill' | 'task' | 'todo' | 'note' | 'overview',
+          period: String(args.period || 'mtd'),
+          asOf: ct.date,
+          startDate: args.start_date ? String(args.start_date) : undefined,
+          endDate: args.end_date ? String(args.end_date) : undefined,
+          flowType: args.flow_type === 'income' || args.flow_type === 'all' ? args.flow_type : 'expense',
+          majorCategory: args.major_category ? String(args.major_category) : null,
+          minorCategory: args.minor_category ? String(args.minor_category) : null,
+        });
+        const ready = res.httpStatus === 200 && res.body.status === 'ready';
+        return {
+          toolName: 'get_analytics_snapshot',
+          success: res.httpStatus === 200 || res.httpStatus === 202,
+          compactSummary: ready ? `[快照 ${String(res.body.snapshotId || '')}]` : `[快照构建中]`,
+          directReply: ready
+            ? '已读取预计算统计结果。'
+            : String(res.body.message || '统计结果正在后台构建中，请稍后刷新查看。'),
+          needsLlmSynthesis: ready,
+          llmPayload: res.body,
+        };
+      }
 
       case 'export_report':
         return await toolExportReport(env, args, ct);

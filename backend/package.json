@@ -11,7 +11,8 @@
     "db:init:remote": "wrangler d1 execute ai-life-db --remote --file=./src/db/schema.sql",
     "db:seed:remote": "wrangler d1 execute ai-life-db --remote --file=./src/db/seed_categories.sql",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:plans": "node scripts/eval-plans.mjs"
   },
   "dependencies": {
     "hono": "^4.7.10",

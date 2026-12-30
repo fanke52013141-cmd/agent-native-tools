@@ -88,46 +88,59 @@ export async function toolSearchRecords(
       binds.push(pat, pat, pat, pat, pat);
     }
 
-    const billRows =
-      (
-        await env.DB.prepare(
-          `SELECT id, flow_type, major_category, minor_category, amount, status, bill_date, note, tags
-           FROM bills
-           WHERE ${wheres.join(' AND ')}
-           ORDER BY bill_date DESC, id DESC
-           LIMIT ?`,
-        )
-          .bind(...binds, limit)
-          .all<{
-            id: number;
-            flow_type: 'expense' | 'income';
-            major_category: string;
-            minor_category: string;
-            amount: number | null;
-            status: string;
-            bill_date: string;
-            note: string;
-            tags: string;
-          }>()
-      ).results || [];
+    // Q02: 全量统计与分页展示严格分离！先对全部匹配记录做汇总，再用 LIMIT 取展示列表
+    const aggRow = await env.DB.prepare(
+      `SELECT
+         COUNT(*) AS total_cnt,
+         COALESCE(SUM(CASE WHEN amount IS NOT NULL AND flow_type = 'expense' THEN amount ELSE 0 END), 0) AS expense_sum,
+         COALESCE(SUM(CASE WHEN amount IS NOT NULL AND flow_type = 'income' THEN amount ELSE 0 END), 0) AS income_sum,
+         COALESCE(SUM(CASE WHEN amount IS NULL THEN 1 ELSE 0 END), 0) AS pending_cnt
+       FROM bills
+       WHERE ${wheres.join(' AND ')}`,
+    )
+      .bind(...binds)
+      .first<{ total_cnt: number; expense_sum: number; income_sum: number; pending_cnt: number }>();
 
-    if (billRows.length > 0) {
-      totalMatched += billRows.length;
-      let expenseSum = 0;
-      let incomeSum = 0;
-      let pendingCnt = 0;
-      for (const b of billRows) {
-        if (b.amount === null) pendingCnt++;
-        else if (b.flow_type === 'income') incomeSum += Number(b.amount);
-        else expenseSum += Number(b.amount);
-      }
+    const billTotalCount = Number(aggRow?.total_cnt || 0);
+    const expenseSum = Math.round(Number(aggRow?.expense_sum || 0) * 100) / 100;
+    const incomeSum = Math.round(Number(aggRow?.income_sum || 0) * 100) / 100;
+    const pendingCnt = Number(aggRow?.pending_cnt || 0);
+
+    const billRows =
+      billTotalCount > 0
+        ? (
+            await env.DB.prepare(
+              `SELECT id, flow_type, major_category, minor_category, amount, status, bill_date, note, tags, version
+               FROM bills
+               WHERE ${wheres.join(' AND ')}
+               ORDER BY bill_date DESC, id DESC
+               LIMIT ?`,
+            )
+              .bind(...binds, limit)
+              .all<{
+                id: number;
+                flow_type: 'expense' | 'income';
+                major_category: string;
+                minor_category: string;
+                amount: number | null;
+                status: string;
+                bill_date: string;
+                note: string;
+                tags: string;
+                version: number;
+              }>()
+          ).results || []
+        : [];
+
+    if (billTotalCount > 0) {
+      totalMatched += billTotalCount;
 
       const moneySummaryParts: string[] = [];
       if (expenseSum > 0) moneySummaryParts.push(`支出 ¥${expenseSum.toFixed(2)}`);
       if (incomeSum > 0) moneySummaryParts.push(`收入 ¥${incomeSum.toFixed(2)}`);
       if (pendingCnt > 0) moneySummaryParts.push(`${pendingCnt} 笔待补金额`);
       summaryLines.push(
-        `找到 **${billRows.length} 笔**账单流水（${moneySummaryParts.join('，') || '¥0.00'}）：`,
+        `找到 **${billTotalCount} 笔**账单流水（${moneySummaryParts.join('，') || '¥0.00'}${billTotalCount > billRows.length ? `，展示最近 ${billRows.length} 笔` : ''}）：`,
       );
       billRows.slice(0, 8).forEach((b) => {
         const amtText = b.amount === null ? '待补' : `${b.flow_type === 'income' ? '+' : '-'}¥${Number(b.amount).toFixed(2)}`;
@@ -146,6 +159,7 @@ export async function toolSearchRecords(
           badgeColor: amtNum === null ? 'amber' : b.flow_type === 'income' ? 'emerald' : 'indigo',
           data: {
             id: b.id,
+            version: b.version,
             flowType: b.flow_type,
             majorCategory: b.major_category,
             minorCategory: b.minor_category,
@@ -156,7 +170,7 @@ export async function toolSearchRecords(
           },
         });
       }
-      payload.bills = { count: billRows.length, expenseSum, incomeSum, pendingCnt };
+      payload.bills = { count: billTotalCount, expenseSum, incomeSum, pendingCnt, shownCount: billRows.length };
     }
   }
 

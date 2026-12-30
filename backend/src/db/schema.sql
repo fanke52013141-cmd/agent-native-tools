@@ -1,4 +1,4 @@
--- AI 随手记 Cloudflare D1 (SQLite) 全量数据库结构（V3.1 终审加固版）
+-- AI 随手记 Cloudflare D1 (SQLite) 全量数据库结构（V4.0 Agent 原生可靠执行 + 轻量数仓版）
 
 CREATE TABLE IF NOT EXISTS categories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -17,12 +17,18 @@ CREATE TABLE IF NOT EXISTS bills (
   flow_type TEXT NOT NULL DEFAULT 'expense' CHECK (flow_type IN ('expense', 'income')),
   major_category TEXT NOT NULL,
   minor_category TEXT NOT NULL DEFAULT '未细分',
+  category_id INTEGER,
   amount REAL,
+  amount_fen INTEGER,
   status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'pending_amount', 'deleted')),
+  classification_status TEXT NOT NULL DEFAULT 'classified' CHECK (classification_status IN ('classified', 'unclassified')),
   bill_date TEXT NOT NULL,
   note TEXT NOT NULL DEFAULT '',
+  note_source TEXT NOT NULL DEFAULT 'auto' CHECK (note_source IN ('auto', 'user')),
   tags TEXT NOT NULL DEFAULT '',
   raw_input TEXT NOT NULL DEFAULT '',
+  source_text TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -64,6 +70,7 @@ CREATE TABLE IF NOT EXISTS notes (
   raw_input TEXT NOT NULL DEFAULT '',
   reminder_status TEXT NOT NULL DEFAULT 'none' CHECK (reminder_status IN ('none', 'pending', 'done')),
   is_deleted INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -74,11 +81,15 @@ CREATE TABLE IF NOT EXISTS todos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
   todo_date TEXT NOT NULL,
+  original_date TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed')),
   completed_at TEXT,
+  postpone_count INTEGER NOT NULL DEFAULT 0,
+  reopen_count INTEGER NOT NULL DEFAULT 0,
   tags TEXT NOT NULL DEFAULT '',
   raw_input TEXT NOT NULL DEFAULT '',
   is_deleted INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -93,16 +104,38 @@ CREATE TABLE IF NOT EXISTS task_cards (
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
   tags TEXT NOT NULL DEFAULT '',
   raw_input TEXT NOT NULL DEFAULT '',
+  delete_batch_id TEXT,
   is_deleted INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS task_rule_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_card_id INTEGER NOT NULL,
+  version INTEGER NOT NULL,
+  effective_from TEXT NOT NULL,
+  effective_to TEXT,
+  cycle_type TEXT NOT NULL CHECK (cycle_type IN ('daily', 'weekly', 'monthly')),
+  target_count INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+  source TEXT NOT NULL DEFAULT 'user',
+  quality TEXT NOT NULL DEFAULT 'exact' CHECK (quality IN ('exact', 'estimated')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(task_card_id, version),
+  FOREIGN KEY (task_card_id) REFERENCES task_cards(id)
+);
+CREATE INDEX IF NOT EXISTS idx_task_rules_lookup ON task_rule_versions(task_card_id, effective_from);
 
 CREATE TABLE IF NOT EXISTS task_checkins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   task_card_id INTEGER NOT NULL,
   checkin_date TEXT NOT NULL,
   cycle_key TEXT NOT NULL,
+  rule_version INTEGER NOT NULL DEFAULT 1,
+  action_id TEXT,
+  delete_batch_id TEXT,
   note TEXT NOT NULL DEFAULT '',
   is_deleted INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -110,6 +143,7 @@ CREATE TABLE IF NOT EXISTS task_checkins (
 );
 CREATE INDEX IF NOT EXISTS idx_checkins_card_cycle ON task_checkins(task_card_id, cycle_key, is_deleted);
 CREATE INDEX IF NOT EXISTS idx_checkins_date ON task_checkins(checkin_date, is_deleted);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_checkins_action_id ON task_checkins(action_id) WHERE action_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS chat_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,6 +152,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   content TEXT NOT NULL,
   compact_context TEXT NOT NULL DEFAULT '',
   cards_json TEXT NOT NULL DEFAULT '[]',
+  request_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_chat_session ON chat_messages(session_date, id);
@@ -154,4 +189,180 @@ CREATE TABLE IF NOT EXISTS login_rate_limits (
   fail_count INTEGER NOT NULL DEFAULT 0,
   locked_until INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- ==================== A1: 请求幂等、逐项动作与审计变更流 ====================
+CREATE TABLE IF NOT EXISTS agent_requests (
+  request_id TEXT PRIMARY KEY,
+  request_fingerprint TEXT NOT NULL,
+  raw_message TEXT NOT NULL,
+  client_time_json TEXT NOT NULL,
+  context_json TEXT NOT NULL DEFAULT '{}',
+  plan_version INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'processing' CHECK (status IN ('processing', 'incomplete', 'needs_input', 'partial', 'succeeded', 'failed')),
+  cursor INTEGER NOT NULL DEFAULT 0,
+  lease_until TEXT,
+  result_json TEXT,
+  message_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS agent_actions (
+  action_id TEXT PRIMARY KEY,
+  request_id TEXT,
+  ordinal INTEGER NOT NULL DEFAULT 1,
+  source_span TEXT NOT NULL DEFAULT '',
+  tool_name TEXT NOT NULL,
+  args_json TEXT NOT NULL DEFAULT '{}',
+  depends_on_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed', 'blocked', 'awaiting_confirmation', 'undone', 'needs_input')),
+  entity_type TEXT,
+  entity_id INTEGER,
+  before_version INTEGER,
+  after_version INTEGER,
+  result_json TEXT,
+  error_code TEXT,
+  error_message TEXT,
+  retryable INTEGER NOT NULL DEFAULT 0,
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_actions_req_ord ON agent_actions(request_id, ordinal) WHERE request_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_agent_actions_req ON agent_actions(request_id, ordinal);
+
+CREATE TABLE IF NOT EXISTS change_log (
+  revision INTEGER PRIMARY KEY AUTOINCREMENT,
+  action_id TEXT,
+  domain TEXT NOT NULL CHECK (domain IN ('bill', 'todo', 'note', 'task')),
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER,
+  op TEXT NOT NULL,
+  affected_dates_json TEXT NOT NULL DEFAULT '[]',
+  affected_dims_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_change_log_rev ON change_log(revision);
+
+CREATE TABLE IF NOT EXISTS todo_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  todo_id INTEGER NOT NULL,
+  action_id TEXT,
+  event_type TEXT NOT NULL CHECK (event_type IN ('created', 'rescheduled', 'completed', 'reopened', 'deleted', 'restored')),
+  from_date TEXT,
+  to_date TEXT,
+  event_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_todo_events_todo ON todo_events(todo_id, id);
+
+CREATE TABLE IF NOT EXISTS reminder_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id INTEGER NOT NULL,
+  action_id TEXT,
+  event_type TEXT NOT NULL CHECK (event_type IN ('scheduled', 'triggered', 'confirmed', 'snoozed', 'converted_to_todo', 'deleted', 'restored')),
+  event_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_reminder_events_note ON reminder_events(note_id, id);
+
+-- ==================== A5: D1 轻量数据仓库物化表 ====================
+CREATE TABLE IF NOT EXISTS bi_day (
+  domain TEXT NOT NULL,
+  business_date TEXT NOT NULL,
+  dimension_key TEXT NOT NULL,
+  metric_version TEXT NOT NULL DEFAULT 'v1',
+  payload_json TEXT NOT NULL,
+  source_revision INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (domain, business_date, dimension_key, metric_version)
+);
+CREATE INDEX IF NOT EXISTS idx_bi_day_lookup ON bi_day(domain, business_date, dimension_key);
+
+CREATE TABLE IF NOT EXISTS bi_cycle (
+  task_id INTEGER NOT NULL,
+  rule_version INTEGER NOT NULL,
+  cycle_start TEXT NOT NULL,
+  cycle_end TEXT NOT NULL,
+  cycle_type TEXT NOT NULL CHECK (cycle_type IN ('daily', 'weekly', 'monthly')),
+  target_count INTEGER NOT NULL,
+  actual_count INTEGER NOT NULL,
+  effective_count INTEGER NOT NULL,
+  achieved INTEGER NOT NULL,
+  settled INTEGER NOT NULL,
+  quality TEXT NOT NULL DEFAULT 'exact',
+  source_revision INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (task_id, rule_version, cycle_start)
+);
+CREATE INDEX IF NOT EXISTS idx_bi_cycle_lookup ON bi_cycle(task_id, cycle_start);
+
+CREATE TABLE IF NOT EXISTS bi_snapshot (
+  snapshot_id TEXT PRIMARY KEY,
+  scope_key TEXT NOT NULL,
+  metric_version TEXT NOT NULL DEFAULT 'v1',
+  generation INTEGER NOT NULL,
+  domain TEXT NOT NULL,
+  period_type TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  as_of TEXT NOT NULL,
+  source_revision INTEGER NOT NULL DEFAULT 0,
+  current_json TEXT NOT NULL,
+  comparisons_json TEXT NOT NULL,
+  breakdown_json TEXT NOT NULL DEFAULT '{}',
+  quality_json TEXT NOT NULL DEFAULT '{}',
+  generated_at TEXT NOT NULL,
+  UNIQUE(scope_key, metric_version, generation)
+);
+CREATE INDEX IF NOT EXISTS idx_bi_snapshot_scope ON bi_snapshot(scope_key, generation);
+
+CREATE TABLE IF NOT EXISTS bi_manifest (
+  scope_key TEXT NOT NULL,
+  metric_version TEXT NOT NULL DEFAULT 'v1',
+  snapshot_id TEXT NOT NULL,
+  generation INTEGER NOT NULL,
+  source_revision INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'ready',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (scope_key, metric_version)
+);
+
+CREATE TABLE IF NOT EXISTS bi_dirty (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope_key TEXT,
+  domain TEXT NOT NULL,
+  affected_date TEXT,
+  dimension_key TEXT,
+  revision INTEGER NOT NULL DEFAULT 0,
+  reason TEXT NOT NULL DEFAULT 'write',
+  status TEXT NOT NULL DEFAULT 'pending',
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  next_retry_at TEXT,
+  lease_until TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_bi_dirty_status ON bi_dirty(status, next_retry_at);
+
+CREATE TABLE IF NOT EXISTS bi_job (
+  job_id TEXT PRIMARY KEY,
+  scope_key TEXT,
+  mode TEXT NOT NULL,
+  as_of TEXT NOT NULL,
+  params_json TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'pending',
+  cursor TEXT,
+  source_revision INTEGER NOT NULL DEFAULT 0,
+  error_message TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_bi_job_scope ON bi_job(scope_key, status);
+
+CREATE TABLE IF NOT EXISTS bi_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

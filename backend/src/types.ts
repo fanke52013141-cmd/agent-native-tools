@@ -44,7 +44,43 @@ export interface ToolExecutionResult {
   llmPayload: Record<string, unknown>;
 }
 
+export type AgentRequestStatus =
+  | 'processing'
+  | 'incomplete'
+  | 'needs_input'
+  | 'partial'
+  | 'succeeded'
+  | 'failed';
+
+export type AgentActionStatus =
+  | 'pending'
+  | 'succeeded'
+  | 'failed'
+  | 'blocked'
+  | 'awaiting_confirmation'
+  | 'undone'
+  | 'needs_input';
+
+export interface AgentActionReceipt {
+  actionId: string;
+  ordinal: number;
+  tool: string;
+  status: AgentActionStatus;
+  sourceSpan?: string;
+  dependsOn?: string[];
+  entity?: {
+    type: string;
+    id: number;
+    version?: number;
+  };
+  retryable?: boolean;
+  error?: string;
+}
+
 export interface AgentChatResponse {
+  requestId?: string;
+  status?: AgentRequestStatus;
+  actions?: AgentActionReceipt[];
   reply: string;
   cards: AgentCard[];
   toolCalls: string[];

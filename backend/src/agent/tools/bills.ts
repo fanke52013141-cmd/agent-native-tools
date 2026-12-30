@@ -1,6 +1,7 @@
+import { createBillRecord, updateBillRecord } from '../../services/domain';
 import { getBillStats } from '../../services/stats';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
-import { formatTagsInline, normalizeTags, parseTags } from '../../utils/tags';
+import { formatTagsInline, parseTags } from '../../utils/tags';
 import { getPreviousPeriodRange, resolvePeriodRange } from '../../utils/time';
 import { recordNegativeFeedback } from '../optimizer';
 
@@ -112,33 +113,39 @@ export async function toolAddBill(
   rawInput: string,
 ): Promise<ToolExecutionResult> {
   const flowType: 'expense' | 'income' = args.flow_type === 'income' ? 'income' : 'expense';
-  const resolved = await resolveValidCategory(
-    env.DB,
-    flowType,
-    String(args.major_category || ''),
-    args.minor_category ? String(args.minor_category) : undefined,
-  );
-
-  const rawAmt = args.amount;
-  const hasAmount = rawAmt !== undefined && rawAmt !== null && rawAmt !== '' && !Number.isNaN(Number(rawAmt)) && Number(rawAmt) > 0;
-  const amount = hasAmount ? Math.round(Number(rawAmt) * 100) / 100 : null;
-  const status = hasAmount ? 'confirmed' : 'pending_amount';
   const billDate =
     typeof args.bill_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.bill_date) ? args.bill_date : ct.date;
-  const note = String(args.note || '').trim() || rawInput.trim().slice(0, 80);
-  const tags = normalizeTags(args.tags, [resolved.minor, resolved.major]);
 
-  const insert = await env.DB.prepare(
-    `INSERT INTO bills (flow_type, major_category, minor_category, amount, status, bill_date, note, tags, raw_input)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(flowType, resolved.major, resolved.minor, amount, status, billDate, note, tags, rawInput.slice(0, 200))
-    .run();
+  const res = await createBillRecord(env.DB, {
+    actionId: typeof args._actionId === 'string' ? args._actionId : undefined,
+    requestId: typeof args._requestId === 'string' ? args._requestId : undefined,
+    flowType,
+    majorCategory: String(args.major_category || ''),
+    minorCategory: args.minor_category ? String(args.minor_category) : undefined,
+    amountRaw: args.amount,
+    billDate,
+    note: args.note !== undefined ? String(args.note) : undefined,
+    explicitNote: args.explicit_note === true,
+    tags: args.tags,
+    rawInput,
+    sourceText: typeof args.source_text === 'string' ? args.source_text : undefined,
+  });
 
-  const billId = Number(insert.meta.last_row_id);
-  const flowLabel = flowType === 'income' ? '收入' : '支出';
-  const amountText = hasAmount ? `¥${amount!.toFixed(2)}` : '待补金额';
-  const tagText = formatTagsInline(tags);
+  if (!res.ok || !res.data) {
+    return {
+      toolName: 'add_bill',
+      success: false,
+      compactSummary: `[记账失败: ${res.errorCode || 'invalid'}]`,
+      directReply: res.message || '记账参数有误，请重新说明。',
+      llmPayload: { error: res.errorCode || 'invalid_bill', message: res.message },
+    };
+  }
+
+  const b = res.data;
+  const hasAmount = b.status === 'confirmed' && b.amount !== null;
+  const flowLabel = b.flow_type === 'income' ? '收入' : '支出';
+  const amountText = hasAmount ? `¥${b.amount!.toFixed(2)}` : '待补金额';
+  const tagText = formatTagsInline(b.tags);
 
   return {
     toolName: 'add_bill',
@@ -146,30 +153,33 @@ export async function toolAddBill(
     cards: [
       {
         type: 'bill',
-        title: `${resolved.major} · ${resolved.minor}`,
-        subtitle: `${billDate} · ${note}`,
+        title: `${b.major_category} · ${b.minor_category}`,
+        subtitle: `${b.bill_date} · ${b.note}`,
         statusTag: hasAmount ? `${flowLabel} ${amountText}` : '待补金额',
-        badgeColor: hasAmount ? (flowType === 'income' ? 'emerald' : 'amber') : 'rose',
+        badgeColor: hasAmount ? (b.flow_type === 'income' ? 'emerald' : 'amber') : 'rose',
         data: {
-          id: billId,
-          shortId: `B${billId}`,
-          flowType,
-          majorCategory: resolved.major,
-          minorCategory: resolved.minor,
-          amount,
-          status,
-          billDate,
-          note,
-          tags: parseTags(tags),
+          id: b.id,
+          shortId: `B${b.id}`,
+          version: b.version,
+          flowType: b.flow_type,
+          majorCategory: b.major_category,
+          minorCategory: b.minor_category,
+          amount: b.amount,
+          amountFen: b.amount_fen,
+          status: b.status,
+          classificationStatus: b.classification_status,
+          billDate: b.bill_date,
+          note: b.note,
+          tags: parseTags(b.tags),
         },
       },
     ],
-    compactSummary: `[记账 B${billId}: ${billDate} ${resolved.major}/${resolved.minor} ${amountText} (${note})${tagText ? ` ${tagText}` : ''}]`,
+    compactSummary: `[记账 B${b.id}: ${b.bill_date} ${b.major_category}/${b.minor_category} ${amountText} (${b.note})${tagText ? ` ${tagText}` : ''}]`,
     directReply: hasAmount
-      ? `已记下${flowLabel}：${resolved.major} · ${resolved.minor} ${amountText}（${note}）${tagText ? ` ${tagText}` : ''}。`
-      : `已记下 ${resolved.major} · ${resolved.minor}（${note}）${tagText ? ` ${tagText}` : ''}，花了多少钱？回个数字或点卡片补填就行。`,
+      ? `已记下${flowLabel}：${b.major_category} · ${b.minor_category} ${amountText}（${b.note}）${tagText ? ` ${tagText}` : ''}。`
+      : `已记下 ${b.major_category} · ${b.minor_category}（${b.note}）${tagText ? ` ${tagText}` : ''}，花了多少钱？回个数字或点卡片补填就行。`,
     needsLlmSynthesis: false,
-    llmPayload: { id: billId, ...resolved, amount, status, billDate, note, tags: parseTags(tags) },
+    llmPayload: { id: b.id, version: b.version, major: b.major_category, minor: b.minor_category, amount: b.amount, amountFen: b.amount_fen, status: b.status, billDate: b.bill_date, note: b.note, tags: parseTags(b.tags) },
   };
 }
 
@@ -180,132 +190,71 @@ export async function toolUpdateBill(
 ): Promise<ToolExecutionResult> {
   let billId = args.bill_id ? Number(args.bill_id) : 0;
 
-  // 若显式传入非法 <= 0 金额，拒绝静默忽略
-  if (args.amount !== undefined && args.amount !== null && args.amount !== '' && (Number.isNaN(Number(args.amount)) || Number(args.amount) <= 0)) {
-    return {
-      toolName: 'update_bill',
-      success: false,
-      compactSummary: '[改账失败: 金额须大于0]',
-      directReply: '金额需要大于 0 哦，请告诉我正确的金额。',
-      llmPayload: { error: 'invalid_amount' },
-    };
-  }
-
-  // 防误改陈年待补账单：仅当 15 分钟内存在待补金额账单且当前只传金额时优先补填，否则改最近一笔
   if (!billId) {
     const preferPending = args.amount !== undefined && args.major_category === undefined && args.flow_type === undefined;
-    const recentPending = preferPending
-      ? await env.DB.prepare(
-          `SELECT id FROM bills WHERE status = 'pending_amount' AND created_at >= datetime('now', '-15 minutes') ORDER BY id DESC LIMIT 1`,
-        ).first<{ id: number }>()
-      : null;
-    if (recentPending) {
-      billId = recentPending.id;
+    const recentPendingRows = preferPending
+      ? (
+          await env.DB.prepare(
+            `SELECT id, note, bill_date FROM bills WHERE status = 'pending_amount' AND created_at >= datetime('now', '-15 minutes') ORDER BY id DESC LIMIT 3`,
+          ).all<{ id: number; note: string; bill_date: string }>()
+        ).results || []
+      : [];
+    if (recentPendingRows.length > 1) {
+      return {
+        toolName: 'update_bill',
+        success: false,
+        needConfirmation: true,
+        compactSummary: '[补金额待澄清: 多笔待补账单]',
+        directReply: `有 ${recentPendingRows.length} 笔待补金额的账单：${recentPendingRows.map((x) => `「${x.note}」(#B${x.id})`).join('、')}，你想补哪一笔？`,
+        llmPayload: { error: 'multiple_targets', candidates: recentPendingRows },
+      };
+    }
+    if (recentPendingRows.length === 1) {
+      billId = recentPendingRows[0].id;
     } else {
       const latest = await env.DB.prepare(`SELECT id FROM bills WHERE status != 'deleted' ORDER BY id DESC LIMIT 1`).first<{ id: number }>();
       billId = latest?.id || 0;
     }
   }
 
-  const existing = await env.DB.prepare(
-    `SELECT id, flow_type, major_category, minor_category, amount, status, bill_date, note, tags, raw_input, created_at
-     FROM bills WHERE id = ? AND status != 'deleted'`,
-  )
-    .bind(billId)
-    .first<{
-      id: number;
-      flow_type: 'expense' | 'income';
-      major_category: string;
-      minor_category: string;
-      amount: number | null;
-      status: string;
-      bill_date: string;
-      note: string;
-      tags: string;
-      raw_input: string;
-      created_at: string;
-    }>();
+  const res = await updateBillRecord(env.DB, {
+    id: billId,
+    actionId: typeof args._actionId === 'string' ? args._actionId : undefined,
+    expectedVersion: typeof args.expected_version === 'number' ? args.expected_version : undefined,
+    flowType: args.flow_type === 'income' || args.flow_type === 'expense' ? args.flow_type : undefined,
+    majorCategory: args.major_category !== undefined ? String(args.major_category) : undefined,
+    minorCategory: args.minor_category !== undefined ? String(args.minor_category) : undefined,
+    amountRaw: args.amount,
+    hasAmountField: args.amount !== undefined,
+    billDate: typeof args.bill_date === 'string' ? args.bill_date : undefined,
+    note: args.note !== undefined ? String(args.note) : undefined,
+    tags: args.tags,
+  });
 
-  if (!existing) {
+  if (!res.ok || !res.data) {
     return {
       toolName: 'update_bill',
       success: false,
-      compactSummary: '[改账失败: 未找到]',
-      directReply: '没找到要修改的账单记录。',
-      llmPayload: { error: 'bill_not_found' },
+      compactSummary: `[改账失败: ${res.errorCode || 'failed'}]`,
+      directReply: res.message || '没找到要修改的账单记录。',
+      llmPayload: { error: res.errorCode || 'bill_not_found' },
     };
   }
 
-  const nextFlow: 'expense' | 'income' =
-    args.flow_type === 'income' || args.flow_type === 'expense' ? args.flow_type : existing.flow_type;
-  const flowChanged = nextFlow !== existing.flow_type;
-
-  let nextMajor = existing.major_category;
-  let nextMinor = existing.minor_category;
-  // 收支方向变化或传了分类时强制重跑白名单解析，防止“收入挂支出分类”脏数据！
-  if (flowChanged || args.major_category || args.minor_category) {
-    const resolved = await resolveValidCategory(
-      env.DB,
-      nextFlow,
-      String(args.major_category || (flowChanged ? '' : existing.major_category)),
-      args.minor_category ? String(args.minor_category) : undefined,
-    );
-    nextMajor = resolved.major;
-    nextMinor = resolved.minor;
-  }
-
-  const nextAmount =
-    args.amount !== undefined && args.amount !== null && !Number.isNaN(Number(args.amount)) && Number(args.amount) > 0
-      ? Math.round(Number(args.amount) * 100) / 100
-      : existing.amount;
-  const nextStatus = nextAmount !== null ? 'confirmed' : 'pending_amount';
-  const nextDate =
-    typeof args.bill_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.bill_date) ? args.bill_date : existing.bill_date;
-  const nextNote = args.note !== undefined ? String(args.note).trim() || existing.note : existing.note;
-  const nextTags = args.tags !== undefined ? normalizeTags(args.tags) : existing.tags || '';
-
-  await env.DB.prepare(
-    `UPDATE bills
-     SET flow_type = ?, major_category = ?, minor_category = ?, amount = ?, status = ?, bill_date = ?, note = ?, tags = ?, updated_at = datetime('now')
-     WHERE id = ?`,
-  )
-    .bind(nextFlow, nextMajor, nextMinor, nextAmount, nextStatus, nextDate, nextNote, nextTags, billId)
-    .run();
-
-  // 仅记录 AI 实质纠偏（分类/收支/日期/备注），绝不把纯补填金额记为反面示例
-  const diffOld: string[] = [];
-  const diffNew: string[] = [];
-  if (flowChanged) {
-    diffOld.push(existing.flow_type === 'income' ? '收入' : '支出');
-    diffNew.push(nextFlow === 'income' ? '收入' : '支出');
-  }
-  if (nextMajor !== existing.major_category || nextMinor !== existing.minor_category) {
-    diffOld.push(`${existing.major_category}/${existing.minor_category}`);
-    diffNew.push(`${nextMajor}/${nextMinor}`);
-  }
-  if (nextDate !== existing.bill_date) {
-    diffOld.push(existing.bill_date);
-    diffNew.push(nextDate);
-  }
-  if (nextNote !== existing.note) {
-    diffOld.push(`备注:${existing.note}`);
-    diffNew.push(`备注:${nextNote}`);
-  }
-
-  if (diffOld.length > 0) {
+  const u = res.data;
+  if (u.diffOld.length > 0 && !res.replayed) {
     await recordNegativeFeedback({
       db: env.DB,
       entityType: 'bill',
       entityId: billId,
-      rawInput: existing.raw_input || existing.note,
-      aiOutput: diffOld.join(' '),
-      userCorrected: diffNew.join(' '),
-      createdAtUtc: existing.created_at,
+      rawInput: u.source_text || u.note,
+      aiOutput: u.diffOld.join(' '),
+      userCorrected: u.diffNew.join(' '),
       today: ct.date,
     });
   }
 
-  const amtStr = nextAmount !== null ? `¥${nextAmount.toFixed(2)}` : '待补金额';
+  const amtStr = u.amount !== null ? `¥${u.amount.toFixed(2)}` : '待补金额';
 
   return {
     toolName: 'update_bill',
@@ -313,42 +262,74 @@ export async function toolUpdateBill(
     cards: [
       {
         type: 'bill',
-        title: `${nextMajor} · ${nextMinor}`,
-        subtitle: `${nextDate} · ${nextNote}`,
+        title: `${u.major_category} · ${u.minor_category}`,
+        subtitle: `${u.bill_date} · ${u.note}`,
         statusTag: `已更新 · ${amtStr}`,
         badgeColor: 'emerald',
         data: {
-          id: billId,
-          shortId: `B${billId}`,
-          flowType: nextFlow,
-          majorCategory: nextMajor,
-          minorCategory: nextMinor,
-          amount: nextAmount,
-          billDate: nextDate,
-          note: nextNote,
-          tags: parseTags(nextTags),
+          id: u.id,
+          shortId: `B${u.id}`,
+          version: u.version,
+          flowType: u.flow_type,
+          majorCategory: u.major_category,
+          minorCategory: u.minor_category,
+          amount: u.amount,
+          amountFen: u.amount_fen,
+          billDate: u.bill_date,
+          note: u.note,
+          tags: parseTags(u.tags),
         },
       },
     ],
-    compactSummary: `[改账 B${billId}: ${nextFlow === 'income' ? '收入' : '支出'} ${nextMajor}/${nextMinor} ${amtStr}]`,
-    directReply: `已更新：${nextMajor} · ${nextMinor} ${amtStr}（${nextNote}）。`,
+    compactSummary: `[改账 B${u.id}: ${u.flow_type === 'income' ? '收入' : '支出'} ${u.major_category}/${u.minor_category} ${amtStr}]`,
+    directReply: `已更新：${u.major_category} · ${u.minor_category} ${amtStr}（${u.note}）。`,
     needsLlmSynthesis: false,
-    llmPayload: { id: billId, nextFlow, nextMajor, nextMinor, nextAmount, tags: parseTags(nextTags) },
+    llmPayload: { id: u.id, version: u.version, nextFlow: u.flow_type, nextMajor: u.major_category, nextMinor: u.minor_category, nextAmount: u.amount, tags: parseTags(u.tags) },
   };
 }
 
 export async function toolDeleteBill(env: Env, args: Record<string, unknown>): Promise<ToolExecutionResult> {
-  let billId = args.bill_id ? Number(args.bill_id) : 0;
+  const billId = args.bill_id ? Number(args.bill_id) : 0;
+
+  // B05: 未指定明确 ID 且存在多笔未删候选时，严禁默认删除最后一笔，必须先列出候选请用户确认！
   if (!billId) {
-    const latest = await env.DB.prepare(`SELECT id FROM bills WHERE status != 'deleted' ORDER BY id DESC LIMIT 1`).first<{ id: number }>();
-    billId = latest?.id || 0;
+    const candidates = (
+      await env.DB.prepare(
+        `SELECT id, bill_date, major_category, minor_category, amount, note
+         FROM bills WHERE status != 'deleted' ORDER BY id DESC LIMIT 5`,
+      ).all<{ id: number; bill_date: string; major_category: string; minor_category: string; amount: number | null; note: string }>()
+    ).results || [];
+
+    if (candidates.length === 0) {
+      return {
+        toolName: 'delete_bill',
+        success: false,
+        compactSummary: '[删账失败: 无记录]',
+        directReply: '没有找到可删除的账单。',
+        llmPayload: { error: 'bill_not_found' },
+      };
+    }
+    if (candidates.length > 1) {
+      const desc = candidates
+        .map((c) => `#B${c.id}（${c.bill_date} ${c.minor_category} ${c.amount !== null ? `¥${c.amount}` : '待补'} ${c.note}）`)
+        .join('、');
+      return {
+        toolName: 'delete_bill',
+        success: false,
+        needConfirmation: true,
+        compactSummary: `[删账待澄清: 存在 ${candidates.length} 笔候选]`,
+        directReply: `找到了多笔账单，请确认要删除哪一笔：${desc}`,
+        llmPayload: { error: 'multiple_targets', candidates },
+      };
+    }
+    return toolDeleteBill(env, { bill_id: candidates[0].id });
   }
 
   const existing = await env.DB.prepare(
-    `SELECT id, major_category, minor_category, amount, note FROM bills WHERE id = ? AND status != 'deleted'`,
+    `SELECT id, major_category, minor_category, amount, bill_date, note FROM bills WHERE id = ? AND status != 'deleted'`,
   )
     .bind(billId)
-    .first<{ id: number; major_category: string; minor_category: string; amount: number | null; note: string }>();
+    .first<{ id: number; major_category: string; minor_category: string; amount: number | null; bill_date: string; note: string }>();
 
   if (!existing) {
     return {
@@ -360,7 +341,13 @@ export async function toolDeleteBill(env: Env, args: Record<string, unknown>): P
     };
   }
 
-  await env.DB.prepare(`UPDATE bills SET status = 'deleted', updated_at = datetime('now') WHERE id = ?`).bind(billId).run();
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE bills SET status = 'deleted', version = version + 1, updated_at = datetime('now') WHERE id = ?`).bind(billId),
+    env.DB.prepare(
+      `INSERT INTO change_log (domain, entity_type, entity_id, op, affected_dates_json, affected_dims_json)
+       VALUES ('bill', 'bill', ?, 'delete', ?, ?)`,
+    ).bind(billId, JSON.stringify([existing.bill_date]), JSON.stringify({ major: existing.major_category, minor: existing.minor_category })),
+  ]);
 
   return {
     toolName: 'delete_bill',

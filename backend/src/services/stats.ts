@@ -232,13 +232,28 @@ export async function getTaskCardStats(
   end: string,
   today: string,
 ): Promise<TaskStatsSummary> {
-  const [cardsRes, periodCheckinsRes, totalCountsRes, currentCycleCountsRes] = await Promise.all([
+  const [cardsRes, rulesRes, periodCheckinsRes, totalCountsRes, currentCycleCountsRes] = await Promise.all([
     db
       .prepare(
         `SELECT id, name, description, cycle_type, target_count, status, tags, created_at
          FROM task_cards WHERE is_deleted = 0 ORDER BY status ASC, id DESC`,
       )
       .all<TaskCardRow>(),
+    db
+      .prepare(
+        `SELECT task_card_id, version, effective_from, effective_to, cycle_type, target_count, status
+         FROM task_rule_versions ORDER BY task_card_id ASC, version ASC`,
+      )
+      .all<{
+        task_card_id: number;
+        version: number;
+        effective_from: string;
+        effective_to: string | null;
+        cycle_type: 'daily' | 'weekly' | 'monthly';
+        target_count: number;
+        status: string;
+      }>()
+      .catch(() => ({ results: [] })),
     db
       .prepare(
         `SELECT c.id, c.task_card_id, t.name AS task_name, t.cycle_type, c.checkin_date, c.cycle_key, c.note, c.created_at
@@ -272,6 +287,7 @@ export async function getTaskCardStats(
   ]);
 
   const rawCards = cardsRes.results || [];
+  const allRules = rulesRes.results || [];
   const periodCheckinsAll = periodCheckinsRes.results || [];
   const totalCountMap = new Map<number, number>();
   for (const r of totalCountsRes.results || []) totalCountMap.set(r.task_card_id, Number(r.cnt || 0));
@@ -289,7 +305,12 @@ export async function getTaskCardStats(
   const cards: TaskCardStatItem[] = [];
   for (const card of rawCards) {
     if (card.status === 'active') activeCount += 1;
-    const currentCycleKey = getTaskCycleKey(card.cycle_type, today);
+    const cardRules = allRules.filter((r) => r.task_card_id === card.id);
+    const activeRuleToday =
+      cardRules.find((r) => r.effective_from <= today && (!r.effective_to || r.effective_to > today)) || null;
+    const todayCycleType = activeRuleToday ? activeRuleToday.cycle_type : card.cycle_type;
+    const todayTargetCount = activeRuleToday ? activeRuleToday.target_count : card.target_count;
+    const currentCycleKey = getTaskCycleKey(todayCycleType, today);
     const currentCycleDone = cycleCountMap.get(`${card.id}:${currentCycleKey}`) || 0;
 
     const cardPeriodRows = periodCheckinsAll.filter((c) => c.task_card_id === card.id);
@@ -297,24 +318,49 @@ export async function getTaskCardStats(
     totalPeriodCheckins += periodCheckins;
 
     const createdDate = toShanghaiDateStr(card.created_at);
-    // 若存在早于 created_at 的历史补卡（如演示数据/补卡），有效起点取 min(createdDate, 最早补卡日) 再与 start 取 max
     const earliestCheckin = cardPeriodRows.length > 0 ? cardPeriodRows[cardPeriodRows.length - 1].checkin_date : createdDate;
     const cardEffectiveOrigin = earliestCheckin < createdDate ? earliestCheckin : createdDate;
     const effStart = start > cardEffectiveOrigin ? start : cardEffectiveOrigin;
     const effEnd = effectiveGlobalEnd;
 
-    // 卡片在查询窗口结束之后才创建且期内无打卡 -> 不拉低历史期完成率
-    const cycleKeys = effEnd >= effStart ? enumerateCycleKeys(card.cycle_type, effStart, effEnd) : [];
-    const periodTarget = cycleKeys.length * card.target_count;
-
-    // 按自然周期逐期封顶求和，防单周刷卡抵消他周漏打
+    // 按规则版本切分周期目标（T04：修改下周期目标绝不改写上周/历史周期的 periodTarget 与 completionRate！）
+    let periodTarget = 0;
     let cardCappedDone = 0;
     const perCycleCounts = new Map<string, number>();
     for (const row of cardPeriodRows) {
       perCycleCounts.set(row.cycle_key, (perCycleCounts.get(row.cycle_key) || 0) + 1);
     }
-    for (const ck of cycleKeys) {
-      cardCappedDone += Math.min(perCycleCounts.get(ck) || 0, card.target_count);
+
+    if (effEnd >= effStart) {
+      if (cardRules.length > 0) {
+        const seenKeys = new Set<string>();
+        for (const rule of cardRules) {
+          if (rule.status === 'archived') continue;
+          const rStart = rule.effective_from > effStart ? rule.effective_from : effStart;
+          const rMaxEnd = rule.effective_to
+            ? (() => {
+                const [y, m, d] = rule.effective_to.split('-').map(Number);
+                const prev = new Date(Date.UTC(y, m - 1, d - 1, 12, 0, 0));
+                return prev.toISOString().slice(0, 10);
+              })()
+            : effEnd;
+          const rEnd = rMaxEnd < effEnd ? rMaxEnd : effEnd;
+          if (rEnd < rStart) continue;
+          const keys = enumerateCycleKeys(rule.cycle_type, rStart, rEnd);
+          for (const ck of keys) {
+            if (seenKeys.has(ck)) continue;
+            seenKeys.add(ck);
+            periodTarget += rule.target_count;
+            cardCappedDone += Math.min(perCycleCounts.get(ck) || 0, rule.target_count);
+          }
+        }
+      } else {
+        const cycleKeys = enumerateCycleKeys(card.cycle_type, effStart, effEnd);
+        periodTarget = cycleKeys.length * card.target_count;
+        for (const ck of cycleKeys) {
+          cardCappedDone += Math.min(perCycleCounts.get(ck) || 0, card.target_count);
+        }
+      }
     }
 
     const completionRate = periodTarget > 0 ? Math.min(100, pct(cardCappedDone, periodTarget)) : periodCheckins > 0 ? 100 : 0;
@@ -324,18 +370,17 @@ export async function getTaskCardStats(
       totalTargetSum += periodTarget;
     }
 
-    // 历史期若已归档且期内 0 打卡，仍可展示但标清状态；新创建未到期的卡不虚增分母
     cards.push({
       id: card.id,
       name: card.name,
       description: card.description,
-      cycleType: card.cycle_type,
-      targetCount: card.target_count,
+      cycleType: todayCycleType,
+      targetCount: todayTargetCount,
       status: card.status,
       tags: card.tags || '',
       currentCycleKey,
       currentCycleDone,
-      currentCycleAchieved: currentCycleDone >= card.target_count,
+      currentCycleAchieved: currentCycleDone >= todayTargetCount,
       periodCheckins,
       periodTarget,
       completionRate,

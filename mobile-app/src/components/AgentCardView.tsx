@@ -92,6 +92,7 @@ export function AgentCardView({
     if (canEditBill && onEditBill) {
       onEditBill({
         id: Number(card.data.id),
+        version: typeof card.data.version === 'number' ? card.data.version : undefined,
         flow_type: card.data.flowType === 'income' ? 'income' : 'expense',
         major_category: String(card.data.majorCategory || '其他'),
         minor_category: String(card.data.minorCategory || '未细分'),

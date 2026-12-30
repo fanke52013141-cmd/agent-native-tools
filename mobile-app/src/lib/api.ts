@@ -34,6 +34,17 @@ export interface AgentCard {
   data: Record<string, unknown>;
 }
 
+export interface AgentActionReceipt {
+  actionId: string;
+  ordinal: number;
+  tool: string;
+  status: 'pending' | 'succeeded' | 'failed' | 'blocked' | 'awaiting_confirmation' | 'undone' | 'needs_input';
+  sourceSpan?: string;
+  entity?: { type: string; id: number; version?: number };
+  retryable?: boolean;
+  error?: string;
+}
+
 export interface ChatMessageItem {
   id: number;
   sessionDate: string;
@@ -43,6 +54,25 @@ export interface ChatMessageItem {
   createdAt: string;
   failed?: boolean;
   retryPrompt?: string;
+  requestId?: string;
+  requestStatus?: 'processing' | 'incomplete' | 'needs_input' | 'partial' | 'succeeded' | 'failed';
+  actions?: AgentActionReceipt[];
+}
+
+export interface ChatContextHint {
+  selectedDate?: string;
+  source?: string;
+  prefillType?: string;
+}
+
+export class ApiConflictError extends Error {
+  status = 409;
+  latest?: Record<string, unknown>;
+  constructor(message: string, latest?: Record<string, unknown>) {
+    super(message);
+    this.name = 'ApiConflictError';
+    this.latest = latest;
+  }
 }
 
 export interface DueReminder {
@@ -124,7 +154,10 @@ export class ApiClient {
       throw new Error('登录已过期，请重新登录');
     }
 
-    const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; message?: string } & T;
+    const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; message?: string; latest?: Record<string, unknown> } & T;
+    if (resp.status === 409) {
+      throw new ApiConflictError(data.message || '数据刚被更新，请核对最新内容', data.latest);
+    }
     if (!resp.ok || data.ok === false) {
       throw new Error(data.message || `请求失败 (${resp.status})`);
     }
@@ -152,7 +185,10 @@ export class ApiClient {
     return this.request(`/api/baseline?date=${encodeURIComponent(ct.date)}`);
   }
 
-  async sendChat(message: string): Promise<{
+  async sendChat(message: string, options?: { requestId?: string; context?: ChatContextHint }): Promise<{
+    requestId?: string;
+    status?: 'processing' | 'incomplete' | 'needs_input' | 'partial' | 'succeeded' | 'failed';
+    actions?: AgentActionReceipt[];
     reply: string;
     cards: AgentCard[];
     toolCalls: string[];
@@ -163,8 +199,71 @@ export class ApiClient {
   }> {
     return this.request('/api/chat', {
       method: 'POST',
-      body: JSON.stringify({ message, clientTime: buildClientTime() }),
+      body: JSON.stringify({
+        message,
+        clientTime: buildClientTime(),
+        requestId: options?.requestId,
+        selectedDate: options?.context?.selectedDate,
+        source: options?.context?.source,
+        prefillType: options?.context?.prefillType,
+      }),
       timeoutMs: 36_000,
+    });
+  }
+
+  async getRequestStatus(requestId: string) {
+    return this.request<{
+      requestId: string;
+      status: string;
+      actions: AgentActionReceipt[];
+      result?: {
+        requestId?: string;
+        status?: 'processing' | 'incomplete' | 'needs_input' | 'partial' | 'succeeded' | 'failed';
+        actions?: AgentActionReceipt[];
+        reply: string;
+        cards: AgentCard[];
+        baseline?: { todayExpense: number; weekExpense: number; monthExpense: number };
+      };
+    }>(`/api/requests/${encodeURIComponent(requestId)}`);
+  }
+
+  async retryRequest(requestId: string, actionIds?: string[]) {
+    return this.request<{
+      requestId?: string;
+      status?: 'processing' | 'incomplete' | 'needs_input' | 'partial' | 'succeeded' | 'failed';
+      actions?: AgentActionReceipt[];
+      reply: string;
+      cards: AgentCard[];
+      baseline?: { todayExpense: number; weekExpense: number; monthExpense: number };
+    }>(`/api/requests/${encodeURIComponent(requestId)}/retry`, {
+      method: 'POST',
+      body: JSON.stringify({ actionIds, clientTime: buildClientTime() }),
+    });
+  }
+
+  async queryAnalytics(payload: {
+    domain: 'bill' | 'task' | 'todo' | 'note' | 'overview';
+    period: string;
+    asOf?: string;
+    startDate?: string;
+    endDate?: string;
+    flowType?: 'expense' | 'income' | 'all';
+    majorCategory?: string | null;
+    minorCategory?: string | null;
+  }) {
+    const ct = buildClientTime();
+    return this.request<{
+      status: 'ready' | 'pending';
+      snapshotId?: string;
+      sourceRevision?: number;
+      current?: Record<string, unknown>;
+      comparisons?: {
+        previous?: { amountFen?: number; deltaFen?: number; changeBp?: number | null; reason?: string; start?: string; end?: string };
+        yearAgo?: { amountFen?: number; deltaFen?: number; changeBp?: number | null; reason?: string; start?: string; end?: string };
+      };
+    }>('/api/analytics/query', {
+      method: 'POST',
+      body: JSON.stringify({ asOf: ct.date, ...payload }),
     });
   }
 
@@ -207,11 +306,14 @@ export class ApiClient {
       billDate?: string;
       note?: string;
       tags?: string;
+      expectedVersion?: number;
+      actionId?: string;
     },
   ) {
     return this.request<{
       bill: {
         id: number;
+        version?: number;
         flow_type: 'expense' | 'income';
         major_category: string;
         minor_category: string;
@@ -266,11 +368,11 @@ export class ApiClient {
     return this.request(`/api/notes/${id}`, { method: 'DELETE' });
   }
 
-  async checkinTaskCard(id: number, date?: string, note?: string) {
+  async checkinTaskCard(id: number, date?: string, note?: string, actionId?: string) {
     const ct = buildClientTime();
-    return this.request<{ checkinId: number; done: number; target: number; achieved: boolean }>(
+    return this.request<{ checkinId: number; done: number; target: number; achieved: boolean; replayed?: boolean }>(
       `/api/task-cards/${id}/checkins`,
-      { method: 'POST', body: JSON.stringify({ date: date || ct.date, note: note || '' }) },
+      { method: 'POST', body: JSON.stringify({ date: date || ct.date, note: note || '', actionId }) },
     );
   }
 

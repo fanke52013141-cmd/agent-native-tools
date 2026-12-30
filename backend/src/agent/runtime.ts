@@ -1,5 +1,13 @@
 import { getQuickTodayBaseline } from '../services/stats';
-import { AgentCard, AgentChatResponse, ClientTimeInfo, Env, ToolExecutionResult } from '../types';
+import {
+  AgentActionReceipt,
+  AgentCard,
+  AgentChatResponse,
+  AgentRequestStatus,
+  ClientTimeInfo,
+  Env,
+  ToolExecutionResult,
+} from '../types';
 import { loadCompressedHistory, maybeCompressSessionSummary } from './compressor';
 import { assembleDynamicContext } from './context';
 import { callGeminiWithRetry, GeminiContent, GeminiPart } from './gemini';
@@ -12,11 +20,11 @@ const READ_TOOLS = new Set([
   'query_todos_stats',
   'query_task_cards_stats',
   'search_records',
+  'get_analytics_snapshot',
   'export_report',
 ]);
 const MAX_TOOL_ROUNDS = 2;
 
-/** 工具执行优先级：先建任务卡 -> 其他写操作 -> 任务打卡 -> 统计/导出读操作，确保单轮“建卡+打卡”和“记账+查统计”一次成功 */
 function getToolPriority(name: string): number {
   if (name === 'create_task_card') return 0;
   if (name === 'checkin_task_card') return 2;
@@ -28,13 +36,12 @@ function sortToolCallsWriteFirst(calls: Array<{ id?: string; name: string; args:
   return [...calls].sort((a, b) => getToolPriority(a.name) - getToolPriority(b.name));
 }
 
-/** 剥离模型可能模仿历史压缩上下文而输出的内部方括号日志标记（如 [记账 B20: ...]） */
 function stripInternalLogMarkers(text: string): string {
   return text
     .split('\n')
     .filter(
       (line) =>
-        !/^\s*\[(?:记账|改账|删账|提醒|记事|待办|新增待办|改待办|删待办|新建任务卡|任务卡|打卡|撤销打卡|创建任务卡|查账|查待办|查任务|导出)[^\]]*\]/.test(
+        !/^\s*\[(?:记账|改账|删账|提醒|记事|待办|新增待办|改待办|删待办|新建任务卡|任务卡|打卡|撤销打卡|创建任务卡|查账|查待办|查任务|导出|快照)[^\]]*\]/.test(
           line,
         ),
     )
@@ -42,87 +49,483 @@ function stripInternalLogMarkers(text: string): string {
     .trim();
 }
 
-/** 识别模型在不调工具时“口头假装已执行写入或已搜索查账”的典型幻觉话术 */
 function looksLikeHallucinatedAction(text: string): boolean {
   return /(已记下|已记录|已创建|任务卡已创建|已打卡|打卡完成|打卡成功|已更新|已修改|已删除|已添加到|提醒已设|已设置提醒|已勾选|已顺延|已归档|已恢复|已找到|共找到|为你找到|查到\s*\d+|合计\s*¥)/.test(
     text,
   );
 }
 
-/** 识别偶发超短异常截断（如仅输出1~2个残字“已”），重试时绝不强行调用工具 */
 function looksLikeTruncatedReply(text: string): boolean {
   if (!text) return true;
   return text.length <= 2 && !/^(好的|收到|明白|嗯|行|好|OK)$/i.test(text);
 }
 
-/** 识别明确指向“搜索历史流水/标签/导出报表”的指令，首轮即启用 tool_choice=required，一次直出零幻觉 */
+function isTruncatedFinishReason(reason: string): boolean {
+  return /MAX_TOKENS|LENGTH|TRUNCATED/i.test(reason || '');
+}
+
 function isDirectSearchOrExportCommand(userMessage: string): boolean {
   return /^(请)?(帮我|给我)?(搜一下|搜一搜|搜索|找一下|找一找|查找|查一下.+流水|导出.*(报表|excel|账单))/i.test(
     userMessage.trim(),
   );
 }
 
-/** 识别明显需要调用工具的用户意图（若首轮返回 0 工具调用则自动强制重试） */
 function looksLikeToolIntent(userMessage: string): boolean {
   return /(搜一下|搜索|找一下|查找|带.+标签|#\S+|超过\s*\d+|高于\s*\d+|低于\s*\d+|花了多少|多少钱|花了\s*\d+|块|元|提醒我|建个.+任务|任务卡|打卡|待办|导出)/.test(
     userMessage,
   );
 }
 
+function buildRequestFingerprint(message: string, ctxHint?: Record<string, unknown>): string {
+  const normalized = JSON.stringify({
+    msg: message.trim().replace(/\s+/g, ' '),
+    selectedDate: ctxHint?.selectedDate || null,
+    source: ctxHint?.source || null,
+    prefillType: ctxHint?.prefillType || null,
+  });
+  let h1 = 2166136261;
+  let h2 = 0x811c9dc5;
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619);
+    h2 = Math.imul(h2 ^ (ch + i), 2654435761);
+  }
+  return `fp_${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}_${normalized.length}`;
+}
+
+export class RequestConflictError extends Error {
+  status = 409;
+  constructor(message = '同一请求 ID 的内容或上下文与首次提交不一致') {
+    super(message);
+    this.name = 'RequestConflictError';
+  }
+}
+
+interface StoredActionRow {
+  action_id: string;
+  request_id: string;
+  ordinal: number;
+  source_span: string;
+  tool_name: string;
+  args_json: string;
+  depends_on_json: string;
+  status: string;
+  entity_type: string | null;
+  entity_id: number | null;
+  after_version: number | null;
+  result_json: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  retryable: number;
+}
+
+function toReceipt(r: StoredActionRow): AgentActionReceipt {
+  return {
+    actionId: r.action_id,
+    ordinal: r.ordinal,
+    tool: r.tool_name,
+    status: r.status as AgentActionReceipt['status'],
+    sourceSpan: r.source_span || undefined,
+    dependsOn: (() => {
+      try {
+        return JSON.parse(r.depends_on_json || '[]');
+      } catch {
+        return [];
+      }
+    })(),
+    entity:
+      r.entity_type && r.entity_id
+        ? { type: r.entity_type, id: r.entity_id, version: r.after_version ?? undefined }
+        : undefined,
+    retryable: r.retryable === 1,
+    error: r.error_message || r.error_code || undefined,
+  };
+}
+
+function inferEntityFromCard(card?: AgentCard): { type: string; id: number; version?: number } | null {
+  if (!card || !card.data) return null;
+  const id = Number(card.data.id || card.data.taskCardId || 0);
+  if (!id) return null;
+  return {
+    type: card.type === 'checkin' ? 'checkin' : card.type === 'task_card' ? 'task' : card.type,
+    id,
+    version: typeof card.data.version === 'number' ? card.data.version : undefined,
+  };
+}
+
+export async function getRequestStatus(env: Env, requestId: string) {
+  const reqRow = await env.DB.prepare(
+    `SELECT request_id, status, raw_message, result_json, message_id, created_at, updated_at FROM agent_requests WHERE request_id = ?`,
+  )
+    .bind(requestId)
+    .first<{
+      request_id: string;
+      status: AgentRequestStatus;
+      raw_message: string;
+      result_json: string | null;
+      message_id: number | null;
+      created_at: string;
+      updated_at: string;
+    }>();
+  if (!reqRow) return null;
+
+  const actionsRes = await env.DB.prepare(
+    `SELECT action_id, request_id, ordinal, source_span, tool_name, args_json, depends_on_json, status, entity_type, entity_id, after_version, result_json, error_code, error_message, retryable
+     FROM agent_actions WHERE request_id = ? ORDER BY ordinal ASC`,
+  )
+    .bind(requestId)
+    .all<StoredActionRow>();
+
+  return {
+    requestId: reqRow.request_id,
+    status: reqRow.status,
+    rawMessage: reqRow.raw_message,
+    messageId: reqRow.message_id,
+    actions: (actionsRes.results || []).map(toReceipt),
+    result: reqRow.result_json ? JSON.parse(reqRow.result_json) : null,
+    createdAt: reqRow.created_at,
+    updatedAt: reqRow.updated_at,
+  };
+}
+
 /**
- * Pure Agent 有界循环主引擎（V3.2 终审加固版）：
- * 1. 先加载历史再调模型，最后 DB.batch 成对落库 user + assistant（彻底杜绝第4轮角色错位与失败脏行！）
- * 2. 多 Tool Call 按 建卡 -> 写操作 -> 打卡 -> 读操作 排序，单轮复合意图一次成功
- * 3. 反幻觉硬拦截：若模型 0 工具调用却口头声称“已记下/已创建/已打卡”，自动强制重试并要求真实调工具
- * 4. 剥离内部方括号压缩标记，防止历史格式泄漏到气泡
- * 5. 返回最新 baseline，免除前端重复拉全量历史
+ * 持久化恢复入口（M02 / M03）：
+ * - 对同一 requestId 的重试绝不重复执行已 succeeded 的写操作！
+ * - 仅重跑 status='failed' 或 'pending' 的可重试动作（如超时失败的统计分析）。
+ */
+async function resumeStoredRequest(params: {
+  env: Env;
+  requestId: string;
+  userMessage: string;
+  clientTime: ClientTimeInfo;
+  onlyActionIds?: string[];
+}): Promise<AgentChatResponse> {
+  const { env, requestId, userMessage, clientTime, onlyActionIds } = params;
+  const actionsRes = await env.DB.prepare(
+    `SELECT action_id, request_id, ordinal, source_span, tool_name, args_json, depends_on_json, status, entity_type, entity_id, after_version, result_json, error_code, error_message, retryable
+     FROM agent_actions WHERE request_id = ? ORDER BY ordinal ASC`,
+  )
+    .bind(requestId)
+    .all<StoredActionRow>();
+
+  const rows = actionsRes.results || [];
+  const collectedCards: AgentCard[] = [];
+  const calledTools: string[] = [];
+  const receipts: AgentActionReceipt[] = [];
+  const replies: string[] = [];
+  const failedForSynthesis: ToolExecutionResult[] = [];
+  let modelUsed = env.OPENAI_MODEL || env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  let anyFailed = false;
+
+  for (const r of rows) {
+    calledTools.push(r.tool_name);
+    const shouldRetry =
+      r.status !== 'succeeded' &&
+      (!onlyActionIds || onlyActionIds.length === 0 || onlyActionIds.includes(r.action_id));
+
+    if (!shouldRetry) {
+      receipts.push(toReceipt(r));
+      if (r.result_json) {
+        try {
+          const parsed = JSON.parse(r.result_json) as { cards?: AgentCard[]; directReply?: string };
+          if (parsed.cards) collectedCards.push(...parsed.cards);
+          if (parsed.directReply) replies.push(parsed.directReply);
+        } catch {
+          // ignore
+        }
+      }
+      if (r.status === 'failed') anyFailed = true;
+      continue;
+    }
+
+    const parsedArgs = (() => {
+      try {
+        return JSON.parse(r.args_json || '{}') as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    })();
+
+    const toolRes = await executeAgentTool(
+      r.tool_name,
+      { ...parsedArgs, _actionId: r.action_id, _requestId: requestId },
+      env,
+      clientTime,
+      userMessage,
+    );
+
+    if (toolRes.cards) collectedCards.push(...toolRes.cards);
+    if (toolRes.success && toolRes.needsLlmSynthesis) {
+      failedForSynthesis.push(toolRes);
+    }
+
+    const entity = inferEntityFromCard(toolRes.cards?.[0]);
+    const nextStatus = toolRes.success
+      ? 'succeeded'
+      : toolRes.needConfirmation
+        ? 'awaiting_confirmation'
+        : 'failed';
+
+    await env.DB.prepare(
+      `UPDATE agent_actions
+       SET status = ?, entity_type = ?, entity_id = ?, after_version = ?, result_json = ?, error_code = ?, error_message = ?, retryable = ?, retry_count = retry_count + 1, updated_at = datetime('now')
+       WHERE action_id = ?`,
+    )
+      .bind(
+        nextStatus,
+        entity?.type || null,
+        entity?.id || null,
+        entity?.version || null,
+        JSON.stringify({ cards: toolRes.cards || [], directReply: toolRes.directReply, llmPayload: toolRes.llmPayload }),
+        toolRes.success ? null : 'tool_failed',
+        toolRes.success ? null : toolRes.directReply,
+        toolRes.success ? 0 : 1,
+        r.action_id,
+      )
+      .run();
+
+    receipts.push({
+      actionId: r.action_id,
+      ordinal: r.ordinal,
+      tool: r.tool_name,
+      status: nextStatus,
+      entity: entity || undefined,
+      retryable: !toolRes.success && !toolRes.needConfirmation,
+      error: toolRes.success ? undefined : toolRes.directReply,
+    });
+    if (toolRes.success) {
+      replies.push(toolRes.directReply);
+    } else {
+      anyFailed = true;
+    }
+  }
+
+  // 若待重试的读操作需要 LLM 合成分析，安全调用一次（失败不回滚已成功的写入！）
+  if (failedForSynthesis.length > 0) {
+    try {
+      const systemInstruction = await assembleDynamicContext(env.DB, clientTime);
+      const syn = await callGeminiWithRetry({
+        env,
+        systemInstruction,
+        contents: [
+          { role: 'user', parts: [{ text: userMessage }] },
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `基于以下真实查询数据给出简洁清晰的中文分析：\n${JSON.stringify(failedForSynthesis.map((x) => x.llmPayload))}`,
+              },
+            ],
+          },
+        ],
+        temperature: 0.3,
+        maxOutputTokens: 1200,
+      });
+      modelUsed = syn.modelUsed;
+      const cleaned = stripInternalLogMarkers(syn.text);
+      if (cleaned) replies.push(cleaned);
+    } catch {
+      // 依然保留已成功的写入与统计直出结果
+      anyFailed = true;
+    }
+  }
+
+  const allSucceeded = receipts.length > 0 && receipts.every((x) => x.status === 'succeeded');
+  const anySucceeded = receipts.some((x) => x.status === 'succeeded');
+  const finalStatus: AgentRequestStatus = allSucceeded ? 'succeeded' : anySucceeded ? 'partial' : 'failed';
+  const finalReply = replies.filter(Boolean).join('\n') || (anyFailed ? '部分操作暂未完成，可稍后重试失败项。' : '已完成处理。');
+  const baseline = await getQuickTodayBaseline(env.DB, clientTime.date);
+
+  const response: AgentChatResponse = {
+    requestId,
+    status: finalStatus,
+    actions: receipts,
+    reply: finalReply,
+    cards: collectedCards,
+    toolCalls: calledTools,
+    modelUsed,
+    compressed: false,
+    messageId: 0,
+    baseline,
+  };
+
+  await env.DB.prepare(
+    `UPDATE agent_requests SET status = ?, result_json = ?, updated_at = datetime('now') WHERE request_id = ?`,
+  )
+    .bind(finalStatus, JSON.stringify(response), requestId)
+    .run();
+
+  return response;
+}
+
+export async function retryRequestActions(
+  env: Env,
+  requestId: string,
+  clientTime: ClientTimeInfo,
+  actionIds?: string[],
+): Promise<AgentChatResponse | null> {
+  const row = await env.DB.prepare(`SELECT request_id, raw_message, status FROM agent_requests WHERE request_id = ?`)
+    .bind(requestId)
+    .first<{ request_id: string; raw_message: string; status: string }>();
+  if (!row) return null;
+  if (row.status === 'succeeded') {
+    const existing = await getRequestStatus(env, requestId);
+    if (existing?.result) return existing.result as AgentChatResponse;
+  }
+  return resumeStoredRequest({
+    env,
+    requestId,
+    userMessage: row.raw_message,
+    clientTime,
+    onlyActionIds: actionIds,
+  });
+}
+
+/**
+ * Pure Agent 有界循环主引擎（V4.0 可靠执行版）：
+ * - M02/M06：requestId + 业务指纹严格幂等与 409 冲突检测
+ * - M03：先落计划再逐项提交动作凭证；写后分析超时保留已成功写入并返回 HTTP 200 status='partial'
+ * - M04：检测 MAX_TOKENS / length 截断时当前批次零写入并返回 status='incomplete'
+ * - M05：不限制单轮已解析动作数量（100+ 项全部执行落库）
  */
 export async function runAgentTurn(params: {
   env: Env;
   userMessage: string;
   clientTime: ClientTimeInfo;
+  requestId?: string;
+  contextHint?: Record<string, unknown>;
   ctx?: { waitUntil: (promise: Promise<unknown>) => void };
 }): Promise<AgentChatResponse> {
-  const { env, clientTime, ctx } = params;
+  const { env, clientTime, ctx, contextHint } = params;
   const userMessage = params.userMessage.trim();
   const sessionDate = clientTime.date;
+  const requestId =
+    params.requestId && params.requestId.trim()
+      ? params.requestId.trim().slice(0, 80)
+      : `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const fingerprint = buildRequestFingerprint(userMessage, contextHint);
 
-  // 1. 并行装配上下文 & 加载归一化压缩历史（不提前写脏 user 行！）
+  // 1. 幂等查重与冲突拦截（M02 / M03 / M06）
+  const existingReq = await env.DB.prepare(
+    `SELECT request_id, request_fingerprint, status, result_json, message_id FROM agent_requests WHERE request_id = ?`,
+  )
+    .bind(requestId)
+    .first<{
+      request_id: string;
+      request_fingerprint: string;
+      status: AgentRequestStatus;
+      result_json: string | null;
+      message_id: number | null;
+    }>();
+
+  if (existingReq) {
+    if (existingReq.request_fingerprint !== fingerprint) {
+      throw new RequestConflictError();
+    }
+    if (existingReq.status === 'succeeded' && existingReq.result_json) {
+      try {
+        return JSON.parse(existingReq.result_json) as AgentChatResponse;
+      } catch {
+        // fall through to resume
+      }
+    }
+    if (existingReq.status === 'partial' || existingReq.status === 'failed') {
+      return resumeStoredRequest({ env, requestId, userMessage, clientTime });
+    }
+    if (existingReq.status === 'incomplete' && existingReq.result_json) {
+      try {
+        return JSON.parse(existingReq.result_json) as AgentChatResponse;
+      } catch {
+        // fall through
+      }
+    }
+  } else {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO agent_requests (request_id, request_fingerprint, raw_message, client_time_json, context_json, status)
+       VALUES (?, ?, ?, ?, ?, 'processing')`,
+    )
+      .bind(requestId, fingerprint, userMessage, JSON.stringify(clientTime), JSON.stringify(contextHint || {}))
+      .run();
+  }
+
+  // 2. 并行装配上下文 & 加载归一化压缩历史
   const [systemInstruction, history] = await Promise.all([
     assembleDynamicContext(env.DB, clientTime),
     loadCompressedHistory(env.DB, sessionDate),
   ]);
 
+  const contextSuffix =
+    contextHint?.selectedDate || contextHint?.prefillType
+      ? `\n[当前页面上下文] 选中日期=${String(contextHint.selectedDate || clientTime.date)} 来源=${String(contextHint.source || '')} 预设类型=${String(contextHint.prefillType || '')}`
+      : '';
+
   const workingContents: GeminiContent[] = [
     ...history.contents,
-    { role: 'user', parts: [{ text: userMessage }] },
+    { role: 'user', parts: [{ text: `${userMessage}${contextSuffix}` }] },
   ];
 
   const collectedCards: AgentCard[] = [];
   const calledTools: string[] = [];
   const compactTokens: string[] = [];
+  const receipts: AgentActionReceipt[] = [];
   let finalReply = '';
-  let modelUsed = env.OPENAI_MODEL || env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
-
+  let finalStatus: AgentRequestStatus = 'succeeded';
+  let modelUsed = env.OPENAI_MODEL || env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   let forceNextToolCall = isDirectSearchOrExportCommand(userMessage);
 
-  // 2. 最多 MAX_TOOL_ROUNDS 轮有界 Agent Loop
+  // 3. 有界 Agent 循环
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const turn = await callGeminiWithRetry({
-      env,
-      systemInstruction,
-      contents: workingContents,
-      tools: AGENT_TOOL_DECLARATIONS,
-      forceToolCall: forceNextToolCall,
-      temperature: round === 0 ? 0.2 : 0.3,
-      maxOutputTokens: 2048,
-    });
+    let turn;
+    try {
+      turn = await callGeminiWithRetry({
+        env,
+        systemInstruction,
+        contents: workingContents,
+        tools: AGENT_TOOL_DECLARATIONS,
+        forceToolCall: forceNextToolCall,
+        temperature: round === 0 ? 0.2 : 0.3,
+        maxOutputTokens: 4096,
+      });
+    } catch (err) {
+      // 如果已有成功的写操作，降级返回 partial（HTTP 200），绝不丢掉已成功动作！
+      if (receipts.some((r) => r.status === 'succeeded')) {
+        finalStatus = 'partial';
+        const errMsg = err instanceof Error ? err.message : '分析超时';
+        finalReply = finalReply || '已完成的记录已保存，后续分析暂时超时，可点重试仅重跑分析。';
+        for (const r of receipts) {
+          if (READ_TOOLS.has(r.tool) && r.status === 'succeeded') {
+            r.status = 'failed';
+            r.retryable = true;
+            r.error = errMsg;
+            await env.DB.prepare(
+              `UPDATE agent_actions SET status = 'failed', retryable = 1, error_code = 'analysis_timeout', error_message = ?, updated_at = datetime('now') WHERE action_id = ?`,
+            )
+              .bind(errMsg, r.actionId)
+              .run();
+          }
+        }
+        break;
+      }
+      await env.DB.prepare(
+        `UPDATE agent_requests SET status = 'failed', updated_at = datetime('now') WHERE request_id = ?`,
+      )
+        .bind(requestId)
+        .run();
+      throw err;
+    }
+
     forceNextToolCall = false;
     modelUsed = turn.modelUsed;
 
+    // M04: 模型返回 MAX_TOKENS / LENGTH 截断 -> 当前不完整批次零写入，直接标 incomplete！
+    if (isTruncatedFinishReason(turn.finishReason)) {
+      finalStatus = 'incomplete';
+      finalReply = '内容较多导致本批输出被截断，为避免漏记或写入残片，本批暂未入账。请分批发送或稍后继续。';
+      break;
+    }
+
     if (turn.functionCalls.length === 0) {
       const cleaned = stripInternalLogMarkers(turn.text);
-      // 反幻觉拦截：第 1 轮 0 工具调用却口头宣称“已创建/已记账/已找到”或明显需要调工具 -> 强制第 2 轮调用工具！
       if (round === 0 && calledTools.length === 0) {
         if (looksLikeHallucinatedAction(cleaned) || looksLikeToolIntent(userMessage)) {
           workingContents.push({ role: 'model', parts: [{ text: cleaned || '（未调用工具）' }] });
@@ -137,7 +540,6 @@ export async function runAgentTurn(params: {
           forceNextToolCall = true;
           continue;
         }
-        // 偶发超短残字截断（如闲聊“你好”被截成“已”）-> 不强行调工具，要求完整回复
         if (looksLikeTruncatedReply(cleaned)) {
           workingContents.push({
             role: 'user',
@@ -151,29 +553,118 @@ export async function runAgentTurn(params: {
       break;
     }
 
+    // 4. 先持久化本批全部计划动作（保障断点可恢复与可审计）
     const orderedCalls = sortToolCallsWriteFirst(turn.functionCalls);
-    const results: Array<{ callId?: string; res: ToolExecutionResult }> = [];
-    for (const fc of orderedCalls) {
+    const planStmts: D1PreparedStatement[] = [];
+    const baseOrdinal = receipts.length;
+    const actionIds: string[] = [];
+
+    orderedCalls.forEach((fc, idx) => {
+      const ordinal = baseOrdinal + idx + 1;
+      const actionId = `${requestId}.${ordinal}`;
+      actionIds.push(actionId);
+      planStmts.push(
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO agent_actions (action_id, request_id, ordinal, source_span, tool_name, args_json, status)
+           VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+        ).bind(
+          actionId,
+          requestId,
+          ordinal,
+          typeof fc.args.source_text === 'string' ? fc.args.source_text : '',
+          fc.name,
+          JSON.stringify(fc.args || {}),
+        ),
+      );
+    });
+    if (planStmts.length > 0) {
+      // 分批写入避免超大型清单（如 100 项 M05）超出单批限制
+      for (let i = 0; i < planStmts.length; i += 80) {
+        await env.DB.batch(planStmts.slice(i, i + 80));
+      }
+    }
+
+    // 5. 逐项执行工具并落盘结果凭证
+    const results: Array<{ actionId: string; ordinal: number; callId?: string; res: ToolExecutionResult }> = [];
+    const updateStmts: D1PreparedStatement[] = [];
+
+    for (let idx = 0; idx < orderedCalls.length; idx++) {
+      const fc = orderedCalls[idx];
+      const actionId = actionIds[idx];
+      const ordinal = baseOrdinal + idx + 1;
       calledTools.push(fc.name);
-      const res = await executeAgentTool(fc.name, fc.args, env, clientTime, userMessage);
-      results.push({ callId: fc.id, res });
+
+      const res = await executeAgentTool(
+        fc.name,
+        { ...fc.args, _actionId: actionId, _requestId: requestId },
+        env,
+        clientTime,
+        userMessage,
+      );
+      results.push({ actionId, ordinal, callId: fc.id, res });
       if (res.cards) collectedCards.push(...res.cards);
       compactTokens.push(res.compactSummary);
+
+      const entity = inferEntityFromCard(res.cards?.[0]);
+      const actStatus = res.success
+        ? 'succeeded'
+        : res.needConfirmation
+          ? 'awaiting_confirmation'
+          : 'failed';
+
+      receipts.push({
+        actionId,
+        ordinal,
+        tool: fc.name,
+        status: actStatus,
+        entity: entity || undefined,
+        retryable: !res.success && !res.needConfirmation,
+        error: res.success ? undefined : res.directReply,
+      });
+
+      updateStmts.push(
+        env.DB.prepare(
+          `UPDATE agent_actions
+           SET status = ?, entity_type = ?, entity_id = ?, after_version = ?, result_json = ?, error_code = ?, error_message = ?, retryable = ?, updated_at = datetime('now')
+           WHERE action_id = ?`,
+        ).bind(
+          actStatus,
+          entity?.type || null,
+          entity?.id || null,
+          entity?.version || null,
+          JSON.stringify({ cards: res.cards || [], directReply: res.directReply }),
+          res.success ? null : res.needConfirmation ? 'needs_confirmation' : 'tool_failed',
+          res.success ? null : res.directReply,
+          !res.success && !res.needConfirmation ? 1 : 0,
+          actionId,
+        ),
+      );
+    }
+
+    for (let i = 0; i < updateStmts.length; i += 80) {
+      await env.DB.batch(updateStmts.slice(i, i + 80));
     }
 
     const hasFailure = results.some((x) => !x.res.success && !x.res.needConfirmation);
-    const needsSynthesis = results.some((x) => x.res.needsLlmSynthesis) || hasFailure;
+    const hasConfirmation = results.some((x) => x.res.needConfirmation);
+    const needsSynthesis = results.some((x) => x.res.needsLlmSynthesis) || (hasFailure && results.every((x) => !READ_TOOLS.has(x.res.toolName)));
 
-    // 确定性写操作全部成功：直接拼友好短句（若模型在首轮顺带附了安慰/回答文本也保留，但剔除内部方括号日志标记！）
     if (!needsSynthesis) {
       const toolReply = results.map((x) => x.res.directReply).join('\n');
       const cleanedText = stripInternalLogMarkers(turn.text);
       finalReply =
         cleanedText && !toolReply.includes(cleanedText.slice(0, 10)) ? `${toolReply}\n${cleanedText}` : toolReply;
+      finalStatus = hasFailure
+        ? results.some((x) => x.res.success)
+          ? 'partial'
+          : 'failed'
+        : hasConfirmation
+          ? 'needs_input'
+          : 'succeeded';
       break;
     }
 
-    // 需要查询综合分析或工具失败自纠：把结构化载荷回传模型（携带精确 callId 兼容 OpenAI 工具链）
+    // 需要查询综合分析或自纠：失败时绝不回滚已成功写入（M03）！
     const toolResponseParts: GeminiPart[] = results.map((x) => ({
       functionResponse: {
         id: x.callId,
@@ -184,7 +675,6 @@ export async function runAgentTurn(params: {
     workingContents.push({ role: 'model', parts: turn.rawModelParts });
     workingContents.push({ role: 'user', parts: toolResponseParts });
 
-    // 若已是最后一轮，强制不传 tools 做纯文本总结收尾
     if (round === MAX_TOOL_ROUNDS - 1) {
       try {
         const finalTurn = await callGeminiWithRetry({
@@ -196,47 +686,73 @@ export async function runAgentTurn(params: {
         });
         modelUsed = finalTurn.modelUsed;
         finalReply = stripInternalLogMarkers(finalTurn.text) || results.map((x) => x.res.directReply).join('\n');
-      } catch {
-        finalReply = results.map((x) => x.res.directReply).join('\n');
+      } catch (err) {
+        finalStatus = 'partial';
+        finalReply = `${results.filter((x) => !READ_TOOLS.has(x.res.toolName)).map((x) => x.res.directReply).join('\n') || '已完成写入'}（分析暂时超时，可稍后仅重试分析）`;
+        const errMsg = err instanceof Error ? err.message : 'analysis_timeout';
+        for (const item of results) {
+          if (item.res.needsLlmSynthesis) {
+            const rc = receipts.find((r) => r.actionId === item.actionId);
+            if (rc) {
+              rc.status = 'failed';
+              rc.retryable = true;
+              rc.error = errMsg;
+            }
+            await env.DB.prepare(
+              `UPDATE agent_actions SET status = 'failed', retryable = 1, error_code = 'analysis_timeout', error_message = ?, updated_at = datetime('now') WHERE action_id = ?`,
+            )
+              .bind(errMsg, item.actionId)
+              .run();
+          }
+        }
       }
     }
   }
 
-  // 严禁 0 工具空返回假报“已处理完成！”
   if (!finalReply) {
     if (calledTools.length > 0) {
       finalReply = '已完成处理。';
+    } else if (finalStatus === 'incomplete') {
+      finalReply = '内容较多导致输出被截断，本批暂未写入，请分批再试。';
     } else {
+      finalStatus = 'failed';
+      await env.DB.prepare(`UPDATE agent_requests SET status = 'failed', updated_at = datetime('now') WHERE request_id = ?`)
+        .bind(requestId)
+        .run();
       throw new Error('刚刚走神没听清，麻烦再说一次～');
     }
   }
 
-  // 3. 凭证上限放宽至 600 字，杜绝大批量记账截断 ID
-  const compactContext = compactTokens.join(' ').slice(0, 600);
+  // 计算最终聚合状态
+  if (finalStatus !== 'incomplete' && receipts.length > 0) {
+    const anyFailed = receipts.some((r) => r.status === 'failed');
+    const anySucceeded = receipts.some((r) => r.status === 'succeeded');
+    const anyConfirm = receipts.some((r) => r.status === 'awaiting_confirmation' || r.status === 'needs_input');
+    if (anyFailed && anySucceeded) finalStatus = 'partial';
+    else if (anyFailed && !anySucceeded) finalStatus = 'failed';
+    else if (anyConfirm) finalStatus = 'needs_input';
+    else finalStatus = 'succeeded';
+  }
 
-  // 4. 原子成对写入 user + assistant，彻底消灭孤立脏消息！
+  const compactContext = compactTokens.join(' ').slice(0, 600);
   const batchRes = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO chat_messages (session_date, role, content, compact_context, cards_json)
-       VALUES (?, 'user', ?, ?, '[]')`,
-    ).bind(sessionDate, userMessage, userMessage.slice(0, 180)),
+      `INSERT INTO chat_messages (session_date, role, content, compact_context, cards_json, request_id)
+       VALUES (?, 'user', ?, ?, '[]', ?)`,
+    ).bind(sessionDate, userMessage, userMessage.slice(0, 180), requestId),
     env.DB.prepare(
-      `INSERT INTO chat_messages (session_date, role, content, compact_context, cards_json)
-       VALUES (?, 'assistant', ?, ?, ?)`,
-    ).bind(sessionDate, finalReply, compactContext, JSON.stringify(collectedCards)),
+      `INSERT INTO chat_messages (session_date, role, content, compact_context, cards_json, request_id)
+       VALUES (?, 'assistant', ?, ?, ?, ?)`,
+    ).bind(sessionDate, finalReply, compactContext, JSON.stringify(collectedCards), requestId),
   ]);
 
   const messageId = Number((batchRes[1] as { meta?: { last_row_id?: number } })?.meta?.last_row_id || 0);
   const baseline = await getQuickTodayBaseline(env.DB, sessionDate);
 
-  // 5. 异步触发第三层滚动摘要压缩
-  if (ctx && typeof ctx.waitUntil === 'function') {
-    ctx.waitUntil(maybeCompressSessionSummary(env, sessionDate));
-  } else {
-    maybeCompressSessionSummary(env, sessionDate).catch(() => undefined);
-  }
-
-  return {
+  const response: AgentChatResponse = {
+    requestId,
+    status: finalStatus,
+    actions: receipts,
     reply: finalReply,
     cards: collectedCards,
     toolCalls: calledTools,
@@ -245,4 +761,18 @@ export async function runAgentTurn(params: {
     messageId,
     baseline,
   };
+
+  await env.DB.prepare(
+    `UPDATE agent_requests SET status = ?, result_json = ?, message_id = ?, updated_at = datetime('now') WHERE request_id = ?`,
+  )
+    .bind(finalStatus, JSON.stringify(response), messageId, requestId)
+    .run();
+
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(maybeCompressSessionSummary(env, sessionDate));
+  } else {
+    maybeCompressSessionSummary(env, sessionDate).catch(() => undefined);
+  }
+
+  return response;
 }

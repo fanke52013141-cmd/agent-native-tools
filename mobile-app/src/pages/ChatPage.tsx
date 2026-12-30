@@ -13,7 +13,7 @@ import {
 } from '../components/EditDrawers';
 import { MarkdownText } from '../components/MarkdownText';
 import { BrandMark } from '../components/Pickers';
-import { AgentCard, ApiClient, buildClientTime, ChatMessageItem, DueReminder } from '../lib/api';
+import { AgentCard, ApiClient, buildClientTime, ChatContextHint, ChatMessageItem, DueReminder } from '../lib/api';
 
 const QUICK_EXAMPLES = [
   '早上吃了一个包子花了5块',
@@ -46,8 +46,10 @@ interface Props {
   dueReminders: DueReminder[];
   pendingCommand: string | null;
   draftPrefill: string | null;
+  draftContext?: ChatContextHint | null;
   onConsumePendingCommand: () => void;
   onConsumeDraftPrefill: () => void;
+  onClearDraftContext?: () => void;
   onOpenReminders: () => void;
   onLogout: () => void;
   onUnauthorized: () => void;
@@ -64,8 +66,10 @@ export function ChatPage({
   dueReminders,
   pendingCommand,
   draftPrefill,
+  draftContext,
   onConsumePendingCommand,
   onConsumeDraftPrefill,
+  onClearDraftContext,
   onOpenReminders,
   onLogout,
   onUnauthorized,
@@ -226,13 +230,17 @@ export function ChatPage({
     }
   };
 
-  const sendText = async (rawText: string, replaceFailedMsgId?: number) => {
+  const sendText = async (rawText: string, replaceFailedMsgId?: number, existingRequestId?: string) => {
     const text = rawText.trim();
     if (!text || sending) return;
     if (!replaceFailedMsgId) {
       setInput('');
     }
     setSending(true);
+
+    const requestId =
+      existingRequestId || `req_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    const activeCtx = draftContext || undefined;
 
     const tempUserId = Date.now();
     setMessages((prev) => {
@@ -248,12 +256,14 @@ export function ChatPage({
               content: text,
               cards: [],
               createdAt: new Date().toISOString(),
+              requestId,
             },
           ];
     });
 
     try {
-      const res = await api.sendChat(text);
+      const res = await api.sendChat(text, { requestId, context: activeCtx });
+      if (activeCtx) onClearDraftContext?.();
       setMessages((prev) => [
         ...prev,
         {
@@ -263,6 +273,9 @@ export function ChatPage({
           content: res.reply,
           cards: res.cards || [],
           createdAt: new Date().toISOString(),
+          requestId: res.requestId || requestId,
+          requestStatus: res.status,
+          actions: res.actions,
         },
       ]);
       if (res.baseline) {
@@ -276,6 +289,30 @@ export function ChatPage({
       onDataMutated();
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : '网络开了小差，请重试';
+      // 网络断开时先核实服务端是否已受理，避免盲目重复写入（U02）
+      try {
+        const check = await api.getRequestStatus(requestId);
+        if (check.result) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: check.result!.cards ? tempUserId + 1 : tempUserId + 2,
+              sessionDate: buildClientTime().date,
+              role: 'assistant',
+              content: check.result!.reply,
+              cards: check.result!.cards || [],
+              createdAt: new Date().toISOString(),
+              requestId,
+              requestStatus: check.result!.status,
+              actions: check.result!.actions,
+            },
+          ]);
+          onDataMutated();
+          return;
+        }
+      } catch {
+        // 服务端确实未收到或仍无网络，保留同 requestId 供安全重试
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -287,8 +324,39 @@ export function ChatPage({
           createdAt: new Date().toISOString(),
           failed: true,
           retryPrompt: text,
+          requestId,
         },
       ]);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleRetryPartial = async (msg: ChatMessageItem) => {
+    if (!msg.requestId || sending) return;
+    setSending(true);
+    try {
+      const failedIds = (msg.actions || [])
+        .filter((a) => a.status === 'failed' && a.retryable)
+        .map((a) => a.actionId);
+      const res = await api.retryRequest(msg.requestId, failedIds.length > 0 ? failedIds : undefined);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msg.id
+            ? {
+                ...m,
+                content: res.reply,
+                cards: res.cards || m.cards,
+                requestStatus: res.status,
+                actions: res.actions,
+              }
+            : m,
+        ),
+      );
+      onDataMutated();
+      onToast(res.status === 'succeeded' ? '已完成剩余操作' : '仍有部分待处理');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '重试失败');
     } finally {
       setSending(false);
     }
@@ -470,7 +538,7 @@ export function ChatPage({
                           <button
                             type="button"
                             disabled={sending}
-                            onClick={() => sendText(m.retryPrompt!, m.id)}
+                            onClick={() => sendText(m.retryPrompt!, m.id, m.requestId)}
                             className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-[#ef4444] text-white active:scale-95 transition disabled:opacity-50"
                           >
                             <RotateCcw className="w-3 h-3" />
@@ -487,6 +555,25 @@ export function ChatPage({
                             改写内容
                           </button>
                         </div>
+                      )}
+                      {!m.failed && m.requestStatus === 'partial' && m.requestId && (
+                        <div className="mt-2.5 pt-2.5 border-t border-[#f1f5f9] flex items-center justify-between gap-2">
+                          <span className="text-xs text-[#f59e0b] font-medium">
+                            部分已完成 · {(m.actions || []).filter((a) => a.status === 'failed').length} 项待重试
+                          </span>
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() => handleRetryPartial(m)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-[#ffd84d] text-black active:scale-95 transition disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            仅重试失败项
+                          </button>
+                        </div>
+                      )}
+                      {!m.failed && m.requestStatus === 'incomplete' && (
+                        <div className="mt-2 text-xs text-[#f59e0b]">本批因内容过长未写入，请拆分后继续发送。</div>
                       )}
                     </div>
 

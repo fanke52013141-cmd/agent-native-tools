@@ -46,15 +46,49 @@ const DEFAULT_CATEGORIES: Array<[string, string, string, string, number]> = [
 
 let seededChecked = false;
 
-/** 幂等增量建表/加列迁移：保证老库升级后无需手动删库也能无缝兼容 V3.1+ 新字段 */
+/** 幂等增量建表/加列迁移：保证老库升级后无需手动删库也能无缝兼容 V4.0 新字段与数仓表 */
 async function ensureSchemaMigrated(db: D1Database): Promise<void> {
   const migrations = [
-    `ALTER TABLE todos ADD COLUMN raw_input TEXT NOT NULL DEFAULT ''`,
-    `ALTER TABLE task_cards ADD COLUMN raw_input TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE bills ADD COLUMN category_id INTEGER`,
+    `ALTER TABLE bills ADD COLUMN amount_fen INTEGER`,
+    `ALTER TABLE bills ADD COLUMN classification_status TEXT NOT NULL DEFAULT 'classified'`,
+    `ALTER TABLE bills ADD COLUMN note_source TEXT NOT NULL DEFAULT 'auto'`,
     `ALTER TABLE bills ADD COLUMN tags TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE bills ADD COLUMN source_text TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE bills ADD COLUMN version INTEGER NOT NULL DEFAULT 1`,
     `ALTER TABLE notes ADD COLUMN tags TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE notes ADD COLUMN version INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE todos ADD COLUMN raw_input TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE todos ADD COLUMN original_date TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE todos ADD COLUMN postpone_count INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE todos ADD COLUMN reopen_count INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE todos ADD COLUMN tags TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE todos ADD COLUMN version INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE task_cards ADD COLUMN raw_input TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE task_cards ADD COLUMN tags TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE task_cards ADD COLUMN delete_batch_id TEXT`,
+    `ALTER TABLE task_cards ADD COLUMN version INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE task_checkins ADD COLUMN rule_version INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE task_checkins ADD COLUMN action_id TEXT`,
+    `ALTER TABLE task_checkins ADD COLUMN delete_batch_id TEXT`,
+    `ALTER TABLE chat_messages ADD COLUMN request_id TEXT`,
+    `UPDATE bills SET amount_fen = CAST(ROUND(amount * 100) AS INTEGER) WHERE amount IS NOT NULL AND amount_fen IS NULL`,
+    `UPDATE todos SET original_date = todo_date WHERE original_date = ''`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_checkins_action_id ON task_checkins(action_id) WHERE action_id IS NOT NULL`,
+    `CREATE TABLE IF NOT EXISTS task_rule_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      task_card_id INTEGER NOT NULL,
+      version INTEGER NOT NULL,
+      effective_from TEXT NOT NULL,
+      effective_to TEXT,
+      cycle_type TEXT NOT NULL,
+      target_count INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      source TEXT NOT NULL DEFAULT 'user',
+      quality TEXT NOT NULL DEFAULT 'exact',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(task_card_id, version)
+    )`,
     `CREATE TABLE IF NOT EXISTS pending_confirmations (
       action_key TEXT PRIMARY KEY,
       expires_at TEXT NOT NULL
@@ -63,6 +97,159 @@ async function ensureSchemaMigrated(db: D1Database): Promise<void> {
       client_key TEXT PRIMARY KEY,
       fail_count INTEGER NOT NULL DEFAULT 0,
       locked_until INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS agent_requests (
+      request_id TEXT PRIMARY KEY,
+      request_fingerprint TEXT NOT NULL,
+      raw_message TEXT NOT NULL,
+      client_time_json TEXT NOT NULL,
+      context_json TEXT NOT NULL DEFAULT '{}',
+      plan_version INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'processing',
+      cursor INTEGER NOT NULL DEFAULT 0,
+      lease_until TEXT,
+      result_json TEXT,
+      message_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS agent_actions (
+      action_id TEXT PRIMARY KEY,
+      request_id TEXT,
+      ordinal INTEGER NOT NULL DEFAULT 1,
+      source_span TEXT NOT NULL DEFAULT '',
+      tool_name TEXT NOT NULL,
+      args_json TEXT NOT NULL DEFAULT '{}',
+      depends_on_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'pending',
+      entity_type TEXT,
+      entity_id INTEGER,
+      before_version INTEGER,
+      after_version INTEGER,
+      result_json TEXT,
+      error_code TEXT,
+      error_message TEXT,
+      retryable INTEGER NOT NULL DEFAULT 0,
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_actions_req_ord ON agent_actions(request_id, ordinal) WHERE request_id IS NOT NULL`,
+    `CREATE TABLE IF NOT EXISTS change_log (
+      revision INTEGER PRIMARY KEY AUTOINCREMENT,
+      action_id TEXT,
+      domain TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id INTEGER,
+      op TEXT NOT NULL,
+      affected_dates_json TEXT NOT NULL DEFAULT '[]',
+      affected_dims_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS todo_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      todo_id INTEGER NOT NULL,
+      action_id TEXT,
+      event_type TEXT NOT NULL,
+      from_date TEXT,
+      to_date TEXT,
+      event_date TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS reminder_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      note_id INTEGER NOT NULL,
+      action_id TEXT,
+      event_type TEXT NOT NULL,
+      event_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS bi_day (
+      domain TEXT NOT NULL,
+      business_date TEXT NOT NULL,
+      dimension_key TEXT NOT NULL,
+      metric_version TEXT NOT NULL DEFAULT 'v1',
+      payload_json TEXT NOT NULL,
+      source_revision INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (domain, business_date, dimension_key, metric_version)
+    )`,
+    `CREATE TABLE IF NOT EXISTS bi_cycle (
+      task_id INTEGER NOT NULL,
+      rule_version INTEGER NOT NULL,
+      cycle_start TEXT NOT NULL,
+      cycle_end TEXT NOT NULL,
+      cycle_type TEXT NOT NULL,
+      target_count INTEGER NOT NULL,
+      actual_count INTEGER NOT NULL,
+      effective_count INTEGER NOT NULL,
+      achieved INTEGER NOT NULL,
+      settled INTEGER NOT NULL,
+      quality TEXT NOT NULL DEFAULT 'exact',
+      source_revision INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (task_id, rule_version, cycle_start)
+    )`,
+    `CREATE TABLE IF NOT EXISTS bi_snapshot (
+      snapshot_id TEXT PRIMARY KEY,
+      scope_key TEXT NOT NULL,
+      metric_version TEXT NOT NULL DEFAULT 'v1',
+      generation INTEGER NOT NULL,
+      domain TEXT NOT NULL,
+      period_type TEXT NOT NULL,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      as_of TEXT NOT NULL,
+      source_revision INTEGER NOT NULL DEFAULT 0,
+      current_json TEXT NOT NULL,
+      comparisons_json TEXT NOT NULL,
+      breakdown_json TEXT NOT NULL DEFAULT '{}',
+      quality_json TEXT NOT NULL DEFAULT '{}',
+      generated_at TEXT NOT NULL,
+      UNIQUE(scope_key, metric_version, generation)
+    )`,
+    `CREATE TABLE IF NOT EXISTS bi_manifest (
+      scope_key TEXT NOT NULL,
+      metric_version TEXT NOT NULL DEFAULT 'v1',
+      snapshot_id TEXT NOT NULL,
+      generation INTEGER NOT NULL,
+      source_revision INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'ready',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (scope_key, metric_version)
+    )`,
+    `CREATE TABLE IF NOT EXISTS bi_dirty (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      scope_key TEXT,
+      domain TEXT NOT NULL,
+      affected_date TEXT,
+      dimension_key TEXT,
+      revision INTEGER NOT NULL DEFAULT 0,
+      reason TEXT NOT NULL DEFAULT 'write',
+      status TEXT NOT NULL DEFAULT 'pending',
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      next_retry_at TEXT,
+      lease_until TEXT,
+      last_error TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS bi_job (
+      job_id TEXT PRIMARY KEY,
+      scope_key TEXT,
+      mode TEXT NOT NULL,
+      as_of TEXT NOT NULL,
+      params_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'pending',
+      cursor TEXT,
+      source_revision INTEGER NOT NULL DEFAULT 0,
+      error_message TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS bi_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
   ];
@@ -70,9 +257,13 @@ async function ensureSchemaMigrated(db: D1Database): Promise<void> {
     try {
       await db.prepare(sql).run();
     } catch {
-      // 列或表已存在时 SQLite 会报 duplicate column，直接忽略即可
+      // 列或索引已存在时 SQLite 会报 duplicate column，安全跳过
     }
   }
+}
+
+export function resetSeedCheckForTest(): void {
+  seededChecked = false;
 }
 
 export async function ensureCategoriesSeeded(db: D1Database): Promise<void> {

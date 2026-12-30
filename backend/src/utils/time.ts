@@ -131,24 +131,22 @@ export function getTaskCycleKey(cycleType: 'daily' | 'weekly' | 'monthly', ymd: 
   return getMonthBounds(ymd).cycleKey;
 }
 
-/** 列出指定闭区间内涵盖的全部自然周期 cycle_key（用于严谨计算任务完成率分母与周期封顶） */
+/** 列出指定闭区间内涵盖的全部自然周期 cycle_key（无硬编码 400 天截断，支持任意跨度分段枚举） */
 export function enumerateCycleKeys(cycleType: 'daily' | 'weekly' | 'monthly', start: string, end: string): string[] {
   if (end < start) return [];
-  const keys = new Set<string>();
+  const keys: string[] = [];
   if (cycleType === 'daily') {
     let cur = start;
     while (cur <= end) {
-      keys.add(`D:${cur}`);
+      keys.push(`D:${cur}`);
       cur = addDays(cur, 1);
-      if (keys.size > 400) break;
     }
   } else if (cycleType === 'weekly') {
     let cur = getWeekBounds(start).start;
     const endMon = getWeekBounds(end).start;
     while (cur <= endMon) {
-      keys.add(`W:${cur}`);
+      keys.push(`W:${cur}`);
       cur = addDays(cur, 7);
-      if (keys.size > 100) break;
     }
   } else {
     let [y, m] = start.split('-').map(Number);
@@ -156,16 +154,47 @@ export function enumerateCycleKeys(cycleType: 'daily' | 'weekly' | 'monthly', st
     while (true) {
       const ym = `${y}-${String(m).padStart(2, '0')}`;
       if (ym > endYM) break;
-      keys.add(`M:${ym}`);
+      keys.push(`M:${ym}`);
       m += 1;
       if (m > 12) {
         m = 1;
         y += 1;
       }
-      if (keys.size > 60) break;
     }
   }
-  return Array.from(keys);
+  return keys;
+}
+
+/** 获取指定日期所在周期的下一周期起始日（周一 / 下月1日 / 明日） */
+export function getNextCycleStart(cycleType: 'daily' | 'weekly' | 'monthly', ymd: string): string {
+  if (cycleType === 'daily') return addDays(ymd, 1);
+  if (cycleType === 'weekly') return addDays(getWeekBounds(ymd).start, 7);
+  const mb = getMonthBounds(ymd);
+  return addDays(mb.end, 1);
+}
+
+/** 将 YYYY-MM-DD 按年偏移并安全处理闰年 2 月 29 日 -> 2 月 28 日 */
+export function shiftYearsClamped(ymd: string, deltaYears: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const targetYear = y + deltaYears;
+  const maxDay = new Date(Date.UTC(targetYear, m, 0, 12, 0, 0)).getUTCDate();
+  return `${targetYear}-${String(m).padStart(2, '0')}-${String(Math.min(d, maxDay)).padStart(2, '0')}`;
+}
+
+/** 将 YYYY-MM-DD 按月偏移并安全截断短月（如 3月31日 -> 2月28日） */
+export function shiftMonthsClamped(ymd: string, deltaMonths: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const totalMonths = y * 12 + (m - 1) + deltaMonths;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = (totalMonths % 12) + 1;
+  const maxDay = new Date(Date.UTC(targetYear, targetMonth, 0, 12, 0, 0)).getUTCDate();
+  return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(Math.min(d, maxDay)).padStart(2, '0')}`;
+}
+
+export function getCycleEndFromStart(cycleType: 'daily' | 'weekly' | 'monthly', cycleStart: string): string {
+  if (cycleType === 'daily') return cycleStart;
+  if (cycleType === 'weekly') return addDays(cycleStart, 6);
+  return getMonthBounds(cycleStart).end;
 }
 
 /** 支持按月/按年/自定义及常见口语（昨天/前天/近7天/近30天/上周/上月/去年），并自动纠正倒序区间 */
@@ -198,6 +227,18 @@ export function resolvePeriodRange(
   if (p === 'last_30_days' || p === 'recent_30_days') {
     const s = addDays(today, -29);
     return { start: s, end: today, label: `近30天 (${s} ~ ${today})` };
+  }
+  if (p === 'wtd') {
+    const wb = getWeekBounds(today);
+    return { start: wb.start, end: today, label: `本周至今 (${wb.start} ~ ${today})` };
+  }
+  if (p === 'mtd') {
+    const mb = getMonthBounds(today);
+    return { start: mb.start, end: today, label: `本月至今 (${mb.start} ~ ${today})` };
+  }
+  if (p === 'ytd') {
+    const yb = getYearBounds(today);
+    return { start: yb.start, end: today, label: `${today.slice(0, 4)}年至今` };
   }
   if (p === 'week' || p === 'this_week') {
     const wb = getWeekBounds(today);

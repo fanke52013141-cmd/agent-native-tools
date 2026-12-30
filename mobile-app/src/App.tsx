@@ -5,7 +5,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { BarChart3, Calendar, MessageCircle, Undo2 } from 'lucide-react';
 import { ReminderModal } from './components/ReminderModal';
-import { ApiClient, buildClientTime, DueReminder } from './lib/api';
+import { ApiClient, buildClientTime, ChatContextHint, DueReminder } from './lib/api';
 import { syncNativeReminderNotifications } from './lib/notifications';
 import { clearAuthSession, loadAuthSession, saveAuthSession } from './lib/storage';
 import { ChatPage } from './pages/ChatPage';
@@ -36,6 +36,7 @@ export default function App() {
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
   const [draftPrefill, setDraftPrefill] = useState<string | null>(null);
+  const [draftContext, setDraftContext] = useState<ChatContextHint | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -254,9 +255,10 @@ export default function App() {
     setPendingCommand(commandText);
   }, []);
 
-  const prefillAssistantInput = useCallback((starterText: string) => {
+  const prefillAssistantInput = useCallback((starterText: string, context?: ChatContextHint) => {
     setActiveTab('chat');
     setDraftPrefill(starterText);
+    setDraftContext(context || null);
   }, []);
 
   const handleDataMutated = useCallback(() => {
@@ -346,8 +348,12 @@ export default function App() {
             dueReminders={dueReminders}
             pendingCommand={pendingCommand}
             draftPrefill={draftPrefill}
+            draftContext={draftContext}
             onConsumePendingCommand={() => setPendingCommand(null)}
-            onConsumeDraftPrefill={() => setDraftPrefill(null)}
+            onConsumeDraftPrefill={() => {
+              setDraftPrefill(null);
+            }}
+            onClearDraftContext={() => setDraftContext(null)}
             onOpenReminders={() => {
               if (dueReminders.length === 0) {
                 showToast('暂无到期提醒');

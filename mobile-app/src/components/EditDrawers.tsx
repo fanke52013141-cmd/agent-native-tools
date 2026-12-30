@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Archive, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
-import { ApiClient, CategoryMeta } from '../lib/api';
+import { ApiClient, ApiConflictError, CategoryMeta } from '../lib/api';
 import { DatePillInput, TimePillInput, ToggleSwitch } from './Pickers';
 
 type UndoableDelete = (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
@@ -12,6 +12,7 @@ function SheetHandle() {
 /* ==================== 1. 账单轻编辑抽屉（Stitch 极简 token + 触控分类芯片） ==================== */
 export interface EditableBill {
   id: number;
+  version?: number;
   flow_type: 'expense' | 'income';
   major_category: string;
   minor_category: string;
@@ -98,19 +99,40 @@ export function BillEditDrawer({
     }
     setSaving(true);
     try {
-      const res = await api.updateBill(bill.id, {
-        flowType,
-        majorCategory: major,
-        minorCategory: minor || minors[0] || '未细分',
-        amount: trimmedAmt !== '' ? Number(trimmedAmt) : undefined,
-        billDate,
-        note: note.trim(),
-        tags: tags.trim(),
-      });
+      // U03/B06: 仅提交变更字段 + expectedVersion + 幂等 actionId
+      const patch: {
+        flowType?: 'expense' | 'income';
+        majorCategory?: string;
+        minorCategory?: string;
+        amount?: number;
+        billDate?: string;
+        note?: string;
+        tags?: string;
+        expectedVersion?: number;
+        actionId: string;
+      } = {
+        expectedVersion: bill.version,
+        actionId: `bill_edit_${bill.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      };
+      if (flowType !== bill.flow_type) patch.flowType = flowType;
+      if (major !== bill.major_category) patch.majorCategory = major;
+      const nextMinorVal = minor || minors[0] || '未细分';
+      if (nextMinorVal !== bill.minor_category) patch.minorCategory = nextMinorVal;
+      const origAmtStr = bill.amount !== null ? String(bill.amount) : '';
+      if (trimmedAmt !== '' && trimmedAmt !== origAmtStr) patch.amount = Number(trimmedAmt);
+      if (billDate !== bill.bill_date) patch.billDate = billDate;
+      if (note.trim() !== bill.note) patch.note = note.trim();
+      if (tags.trim() !== (bill.tags || '')) patch.tags = tags.trim();
+
+      const res = await api.updateBill(bill.id, patch);
       onToast('已保存');
       onSaved(res.bill);
       onClose();
     } catch (err) {
+      if (err instanceof ApiConflictError) {
+        onToast('这条账单刚被更新，请核对最新内容后再保存');
+        return;
+      }
       onToast(err instanceof Error ? err.message : '保存失败');
     } finally {
       setSaving(false);
