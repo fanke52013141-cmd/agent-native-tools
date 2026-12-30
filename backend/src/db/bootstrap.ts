@@ -108,6 +108,7 @@ async function ensureSchemaMigrated(db: D1Database): Promise<void> {
     `ALTER TABLE task_checkins ADD COLUMN action_id TEXT`,
     `ALTER TABLE task_checkins ADD COLUMN delete_batch_id TEXT`,
     `ALTER TABLE chat_messages ADD COLUMN request_id TEXT`,
+    `ALTER TABLE agent_actions ADD COLUMN before_snapshot_json TEXT`,
     `UPDATE bills SET amount_fen = CAST(ROUND(amount * 100) AS INTEGER) WHERE amount IS NOT NULL AND amount_fen IS NULL`,
     `UPDATE todos SET original_date = todo_date WHERE original_date = ''`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_checkins_action_id ON task_checkins(action_id) WHERE action_id IS NOT NULL`,

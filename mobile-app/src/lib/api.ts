@@ -211,6 +211,7 @@ export class ApiClient {
     modelUsed: string;
     compressed: boolean;
     messageId: number;
+    userMessageId?: number;
     baseline?: { todayExpense: number; weekExpense: number; monthExpense: number };
   }> {
     return this.request('/api/chat', {
@@ -241,6 +242,53 @@ export class ApiClient {
         baseline?: { todayExpense: number; weekExpense: number; monthExpense: number };
       };
     }>(`/api/requests/${encodeURIComponent(requestId)}`);
+  }
+
+  async previewRollback(messageId: number) {
+    return this.request<{
+      targetMessageId: number;
+      targetContent: string;
+      roundCount: number;
+      messageCount: number;
+      actionCount: number;
+      summary: {
+        billsCreated: number;
+        billsModified: number;
+        billsDeleted: number;
+        todosCreated: number;
+        todosModified: number;
+        todosDeleted: number;
+        notesCreated: number;
+        notesModified: number;
+        notesDeleted: number;
+        tasksCreated: number;
+        tasksModified: number;
+        tasksDeleted: number;
+        checkinsCreated: number;
+        checkinsUndone: number;
+        feedbacksCreated: number;
+        warnings: string[];
+      };
+    }>('/api/chat/rollback/preview', {
+      method: 'POST',
+      body: JSON.stringify({ messageId }),
+    });
+  }
+
+  async executeRollback(messageId: number) {
+    const ct = buildClientTime();
+    return this.request<{
+      targetMessageId: number;
+      revertedRounds: number;
+      revertedMessages: number;
+      revertedActions: number;
+      restoredText: string;
+      remindersToCancel: number[];
+      warnings: string[];
+    }>('/api/chat/rollback', {
+      method: 'POST',
+      body: JSON.stringify({ messageId, today: ct.date }),
+    });
   }
 
   async retryRequest(requestId: string, actionIds?: string[]) {

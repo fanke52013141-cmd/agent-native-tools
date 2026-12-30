@@ -16,6 +16,7 @@ import {
   updateTaskCardRecord,
 } from './services/domain';
 import { ExportDomain, generateDualSheetExcel } from './services/excel';
+import { executeRollback, previewRollback } from './services/rollback';
 import { getBillStats, getNoteStats, getQuickTodayBaseline, getTaskCardStats, getTodoStats } from './services/stats';
 import { ClientTimeInfo, Env } from './types';
 import { logError, logEvent, pruneOldLogs } from './utils/logger';
@@ -327,6 +328,33 @@ app.get('/api/requests/:requestId', async (c) => {
   const status = await getRequestStatus(c.env, requestId);
   if (!status) return c.json({ ok: false, message: '请求记录不存在' }, 404);
   return c.json({ ok: true, ...status });
+});
+
+// ==================== 1.1 对话回溯（预览 + 执行撤销并回显原消息） ====================
+app.post('/api/chat/rollback/preview', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { messageId?: number };
+  const messageId = Number(body.messageId || 0);
+  if (!Number.isFinite(messageId) || messageId <= 0) {
+    return c.json({ ok: false, message: '消息编号无效' }, 400);
+  }
+  const res = await previewRollback(c.env.DB, messageId);
+  if (!res.ok) return c.json({ ok: false, message: res.message }, (res.status || 400) as 400 | 404);
+  return c.json(res);
+});
+
+app.post('/api/chat/rollback', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { messageId?: number; today?: string };
+  const messageId = Number(body.messageId || 0);
+  if (!Number.isFinite(messageId) || messageId <= 0) {
+    return c.json({ ok: false, message: '消息编号无效' }, 400);
+  }
+  const res = await executeRollback(c.env.DB, messageId);
+  if (!res.ok) return c.json({ ok: false, message: res.message }, (res.status || 400) as 400 | 404);
+  const asOf = body.today && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : getShanghaiYMD();
+  c.executionCtx.waitUntil(
+    refreshAnalytics(c.env, { asOf, mode: 'incremental' }).catch(() => undefined),
+  );
+  return c.json(res);
 });
 
 app.post('/api/requests/:requestId/retry', async (c) => {

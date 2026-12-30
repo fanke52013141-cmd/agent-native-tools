@@ -87,6 +87,7 @@ export interface AgentChatResponse {
   modelUsed: string;
   compressed: boolean;
   messageId: number;
+  userMessageId?: number;
   baseline: {
     todayExpense: number;
     weekExpense: number;

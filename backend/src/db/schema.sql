@@ -225,6 +225,7 @@ CREATE TABLE IF NOT EXISTS agent_actions (
   entity_id INTEGER,
   before_version INTEGER,
   after_version INTEGER,
+  before_snapshot_json TEXT,
   result_json TEXT,
   error_code TEXT,
   error_message TEXT,

@@ -1,5 +1,5 @@
-import { FormEvent, Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowUp, Bell, BellRing, ChevronUp, Loader2, LogOut, Plus, RotateCcw, User } from 'lucide-react';
+import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDownToLine, ArrowUp, Bell, BellRing, Check, ChevronUp, Copy, Loader2, LogOut, Plus, RotateCcw, User } from 'lucide-react';
 import { AgentCardView } from '../components/AgentCardView';
 import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
@@ -15,7 +15,7 @@ import {
 import { MarkdownText } from '../components/MarkdownText';
 import { BrandMark } from '../components/Pickers';
 import { AgentCard, ApiClient, buildClientTime, ChatContextHint, ChatMessageItem, DueReminder } from '../lib/api';
-import { isAndroidNative } from '../lib/strongReminders';
+import { cancelStrongReminder, isAndroidNative } from '../lib/strongReminders';
 
 const QUICK_EXAMPLES = [
   '早上吃了一个包子花了5块',
@@ -66,6 +66,69 @@ function formatDateDivider(ymd: string, todayYmd: string): string {
 
 function cycleUnit(ct: string): string {
   return ct === 'daily' ? '每天' : ct === 'monthly' ? '每月' : '每周';
+}
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // 降级到 execCommand
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function formatRollbackSummaryItems(s: {
+  billsCreated: number;
+  billsModified: number;
+  billsDeleted: number;
+  todosCreated: number;
+  todosModified: number;
+  todosDeleted: number;
+  notesCreated: number;
+  notesModified: number;
+  notesDeleted: number;
+  tasksCreated: number;
+  tasksModified: number;
+  tasksDeleted: number;
+  checkinsCreated: number;
+  checkinsUndone: number;
+  feedbacksCreated: number;
+}): string[] {
+  const parts: string[] = [];
+  if (s.billsCreated) parts.push(`删除新增账单 ${s.billsCreated} 笔`);
+  if (s.billsModified) parts.push(`还原账单修改 ${s.billsModified} 笔`);
+  if (s.billsDeleted) parts.push(`恢复已删账单 ${s.billsDeleted} 笔`);
+  if (s.todosCreated) parts.push(`删除新增待办 ${s.todosCreated} 项`);
+  if (s.todosModified) parts.push(`还原待办状态 ${s.todosModified} 项`);
+  if (s.todosDeleted) parts.push(`恢复已删待办 ${s.todosDeleted} 项`);
+  if (s.notesCreated) parts.push(`删除新增记事/提醒 ${s.notesCreated} 条`);
+  if (s.notesModified) parts.push(`还原记事/提醒 ${s.notesModified} 条`);
+  if (s.notesDeleted) parts.push(`恢复已删记事/提醒 ${s.notesDeleted} 条`);
+  if (s.tasksCreated) parts.push(`删除新建任务卡 ${s.tasksCreated} 张`);
+  if (s.tasksModified) parts.push(`还原任务卡修改 ${s.tasksModified} 张`);
+  if (s.tasksDeleted) parts.push(`恢复已删任务卡 ${s.tasksDeleted} 张`);
+  if (s.checkinsCreated) parts.push(`撤销打卡 ${s.checkinsCreated} 次`);
+  if (s.checkinsUndone) parts.push(`恢复打卡 ${s.checkinsUndone} 次`);
+  if (s.feedbacksCreated) parts.push(`撤回反馈 ${s.feedbacksCreated} 条`);
+  return parts;
 }
 
 interface Props {
@@ -120,6 +183,10 @@ export function ChatPage({
   const [loadingInit, setLoadingInit] = useState(true);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [copiedMsgId, setCopiedMsgId] = useState<number | null>(null);
+  const [rollbackPreview, setRollbackPreview] = useState<Awaited<ReturnType<ApiClient['previewRollback']>> | null>(null);
+  const [rollingBack, setRollingBack] = useState(false);
+  const [previewLoadingId, setPreviewLoadingId] = useState<number | null>(null);
 
   const [editingBill, setEditingBill] = useState<EditableBill | null>(null);
   const [editingTodo, setEditingTodo] = useState<EditableTodo | null>(null);
@@ -139,6 +206,7 @@ export function ChatPage({
   const overlayStateRef = useRef({
     accountMenuOpen,
     logoutConfirmOpen,
+    rollbackPreview,
     editingBill,
     editingTodo,
     editingNote,
@@ -147,6 +215,7 @@ export function ChatPage({
   overlayStateRef.current = {
     accountMenuOpen,
     logoutConfirmOpen,
+    rollbackPreview,
     editingBill,
     editingTodo,
     editingNote,
@@ -156,6 +225,10 @@ export function ChatPage({
   useEffect(() => {
     return registerBackHandler(() => {
       const s = overlayStateRef.current;
+      if (s.rollbackPreview) {
+        setRollbackPreview(null);
+        return true;
+      }
       if (s.accountMenuOpen) {
         setAccountMenuOpen(false);
         return true;
@@ -325,7 +398,11 @@ export function ChatPage({
       }
 
       setMessages((prev) => [
-        ...prev,
+        ...prev.map((m) =>
+          m.id === tempUserId && res.userMessageId && res.userMessageId > 0
+            ? { ...m, id: res.userMessageId }
+            : m,
+        ),
         {
           id: res.messageId || tempUserId + 1,
           sessionDate: buildClientTime().date,
@@ -466,6 +543,68 @@ export function ChatPage({
     const res = await api.toggleTodo(todoId);
     onToast(res.status === 'completed' ? '已完成' : '已取消完成');
     onDataMutated();
+  };
+
+  // 仅在最近 8 轮用户消息下方展示「复制 + 回溯」按钮
+  const recentUserMsgIds = useMemo(() => {
+    const userMsgs = messages.filter((m) => m.role === 'user');
+    return new Set(userMsgs.slice(-8).map((m) => m.id));
+  }, [messages]);
+
+  const handleCopyMessage = async (msgId: number, content: string) => {
+    const ok = await copyTextSafe(content);
+    if (ok) {
+      setCopiedMsgId(msgId);
+      onToast('已复制');
+      setTimeout(() => {
+        setCopiedMsgId((cur) => (cur === msgId ? null : cur));
+      }, 1600);
+    } else {
+      onToast('复制失败，请长按手动选择');
+    }
+  };
+
+  const handleOpenRollback = async (msgId: number) => {
+    if (sending || previewLoadingId !== null) return;
+    setPreviewLoadingId(msgId);
+    try {
+      const preview = await api.previewRollback(msgId);
+      setRollbackPreview(preview);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载回溯预览失败');
+    } finally {
+      setPreviewLoadingId(null);
+    }
+  };
+
+  const handleConfirmRollback = async () => {
+    if (!rollbackPreview || rollingBack) return;
+    setRollingBack(true);
+    const targetId = rollbackPreview.targetMessageId;
+    try {
+      const res = await api.executeRollback(targetId);
+      if (Array.isArray(res.remindersToCancel)) {
+        res.remindersToCancel.forEach((rid) => cancelStrongReminder(rid).catch(() => undefined));
+      }
+      setMessages((prev) => prev.filter((m) => m.id < targetId));
+      setInput(res.restoredText || '');
+      setRollbackPreview(null);
+      api
+        .getBaseline()
+        .then((b) => setBaseline(b.baseline))
+        .catch(() => undefined);
+      onDataMutated();
+      onToast(
+        res.warnings && res.warnings.length > 0
+          ? `已回溯 ${res.revertedRounds} 轮（部分旧修改保留原值）`
+          : `已回溯 ${res.revertedRounds} 轮，原消息已放回输入框`,
+      );
+      setTimeout(() => textareaRef.current?.focus(), 80);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '回溯失败，请重试');
+    } finally {
+      setRollingBack(false);
+    }
   };
 
   return (
@@ -653,12 +792,13 @@ export function ChatPage({
                         <>
                           {!hideDuplicateBubble && (
                             <div
+                              style={{ WebkitTouchCallout: 'default', WebkitUserSelect: 'text', userSelect: 'text' }}
                               className={
                                 m.role === 'user'
-                                  ? 'max-w-[85%] lg:max-w-[70%] bg-[#ffd84d] text-black rounded-2xl px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap shadow-xs'
+                                  ? 'max-w-[85%] lg:max-w-[70%] bg-[#ffd84d] text-black rounded-2xl px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap shadow-xs select-text'
                                   : m.failed
-                                    ? 'bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-2xl px-4 py-3 text-sm leading-relaxed'
-                                    : 'bg-white text-[#0f172a] border border-[#f1f5f9] rounded-2xl p-4 shadow-xs'
+                                    ? 'bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-2xl px-4 py-3 text-sm leading-relaxed select-text'
+                                    : 'bg-white text-[#0f172a] border border-[#f1f5f9] rounded-2xl p-4 shadow-xs select-text'
                               }
                             >
                               {m.role === 'assistant' && !m.failed ? <MarkdownText content={m.content} /> : m.content}
@@ -704,6 +844,40 @@ export function ChatPage({
                               {!m.failed && m.requestStatus === 'incomplete' && (
                                 <div className="mt-2 text-xs text-[#f59e0b]">本批因内容过长未写入，请拆分后继续发送。</div>
                               )}
+                            </div>
+                          )}
+
+                          {m.role === 'user' && recentUserMsgIds.has(m.id) && (
+                            <div className="mt-1 flex items-center gap-1 pr-0.5 select-none">
+                              <button
+                                type="button"
+                                onClick={() => handleCopyMessage(m.id, m.content)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-[#64748b] hover:text-[#0f172a] hover:bg-[#e2e8f0]/60 active:scale-95 transition"
+                                aria-label="复制消息"
+                                title="复制"
+                              >
+                                {copiedMsgId === m.id ? (
+                                  <Check className="w-3 h-3 text-[#059669] stroke-[2.5]" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                <span>{copiedMsgId === m.id ? '已复制' : '复制'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={sending || previewLoadingId !== null}
+                                onClick={() => handleOpenRollback(m.id)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-[#64748b] hover:text-[#dc2626] hover:bg-[#fef2f2] active:scale-95 transition disabled:opacity-40"
+                                aria-label="回溯到此处"
+                                title="回溯并重新编辑"
+                              >
+                                {previewLoadingId === m.id ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="w-3 h-3" />
+                                )}
+                                <span>回溯</span>
+                              </button>
                             </div>
                           )}
 
@@ -797,6 +971,70 @@ export function ChatPage({
           </p>
         </div>
       </form>
+
+      {/* 回溯二次确认弹窗 */}
+      {rollbackPreview && (
+        <div
+          onClick={() => !rollingBack && setRollbackPreview(null)}
+          className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[2px] flex items-center justify-center p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#e2e8f0] p-5 shadow-xl space-y-4"
+          >
+            <div>
+              <div className="text-base font-bold text-[#0f172a]">确认回溯到这条消息？</div>
+              <p className="text-xs text-[#64748b] mt-1 leading-relaxed">
+                将撤销这条消息<strong className="text-[#0f172a]">自身及之后共 {rollbackPreview.roundCount} 轮对话</strong>的全部操作，并将原消息放回输入框供你编辑。
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3 text-xs space-y-1.5">
+              <div className="text-[#475569] line-clamp-2">“{rollbackPreview.targetContent}”</div>
+              <div className="pt-1.5 border-t border-[#e2e8f0]/70 space-y-1 text-[#0f172a]">
+                {(() => {
+                  const items = formatRollbackSummaryItems(rollbackPreview.summary);
+                  if (items.length === 0) {
+                    return <div className="text-[#64748b]">仅撤回对话记录，无数据库写入需要撤销。</div>;
+                  }
+                  return items.map((line) => (
+                    <div key={line} className="flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#ef4444] shrink-0" />
+                      <span>{line}</span>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
+
+            {rollbackPreview.summary.warnings.length > 0 && (
+              <div className="rounded-xl bg-[#fff7ed] border border-[#fed7aa] px-3 py-2 text-[11px] text-[#c2410c] leading-relaxed">
+                {rollbackPreview.summary.warnings.join(' ')}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={rollingBack}
+                onClick={() => setRollbackPreview(null)}
+                className="flex-1 py-2.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold disabled:opacity-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={rollingBack}
+                onClick={handleConfirmRollback}
+                className="flex-1 py-2.5 rounded-full bg-[#ef4444] hover:bg-[#dc2626] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition disabled:opacity-60"
+              >
+                {rollingBack && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {rollingBack ? '正在回溯…' : '确认回溯'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 退出登录二次确认弹窗 */}
       {logoutConfirmOpen && (

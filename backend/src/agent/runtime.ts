@@ -1,4 +1,5 @@
 import { getQuickTodayBaseline } from '../services/stats';
+import { captureBeforeSnapshot } from '../services/rollback';
 import {
   AgentActionReceipt,
   AgentCard,
@@ -593,6 +594,7 @@ export async function runAgentTurn(params: {
       const actionId = actionIds[idx];
       const ordinal = baseOrdinal + idx + 1;
       calledTools.push(fc.name);
+      const beforeSnapshot = await captureBeforeSnapshot(env.DB, fc.name, fc.args || {});
 
       const res = await executeAgentTool(
         fc.name,
@@ -625,13 +627,14 @@ export async function runAgentTurn(params: {
       updateStmts.push(
         env.DB.prepare(
           `UPDATE agent_actions
-           SET status = ?, entity_type = ?, entity_id = ?, after_version = ?, result_json = ?, error_code = ?, error_message = ?, retryable = ?, updated_at = datetime('now')
+           SET status = ?, entity_type = ?, entity_id = ?, after_version = ?, before_snapshot_json = ?, result_json = ?, error_code = ?, error_message = ?, retryable = ?, updated_at = datetime('now')
            WHERE action_id = ?`,
         ).bind(
           actStatus,
           entity?.type || null,
           entity?.id || null,
           entity?.version || null,
+          beforeSnapshot,
           JSON.stringify({ cards: res.cards || [], directReply: res.directReply }),
           res.success ? null : res.needConfirmation ? 'needs_confirmation' : 'tool_failed',
           res.success ? null : res.directReply,
@@ -746,6 +749,7 @@ export async function runAgentTurn(params: {
     ).bind(sessionDate, finalReply, compactContext, JSON.stringify(collectedCards), requestId),
   ]);
 
+  const userMessageId = Number((batchRes[0] as { meta?: { last_row_id?: number } })?.meta?.last_row_id || 0);
   const messageId = Number((batchRes[1] as { meta?: { last_row_id?: number } })?.meta?.last_row_id || 0);
   const baseline = await getQuickTodayBaseline(env.DB, sessionDate);
 
@@ -759,6 +763,7 @@ export async function runAgentTurn(params: {
     modelUsed,
     compressed: history.summaryUsed,
     messageId,
+    userMessageId,
     baseline,
   };
 
