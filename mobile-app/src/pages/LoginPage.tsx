@@ -12,8 +12,8 @@ interface Props {
   onSuccess: (token: string, username: string, apiBase: string) => void;
 }
 
-export function LoginPage({ initialApiBase, initialUsername = 'admin', notice, onSuccess }: Props) {
-  const [username, setUsername] = useState(initialUsername || 'admin');
+export function LoginPage({ initialApiBase, initialUsername = '', notice, onSuccess }: Props) {
+  const [username, setUsername] = useState(initialUsername || '');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [apiBase, setApiBase] = useState(initialApiBase);

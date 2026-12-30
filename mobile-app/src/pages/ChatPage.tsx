@@ -527,7 +527,7 @@ export function ChatPage({
               <div onClick={() => setAccountMenuOpen(false)} className="fixed inset-0 z-30" />
               <div className="absolute right-0 top-12 z-40 w-52 rounded-xl bg-white border border-[#e2e8f0] shadow-xl p-2 space-y-1.5">
                 <div className="px-3 py-2 border-b border-[#f1f5f9]">
-                  <div className="text-sm font-semibold text-[#0f172a] truncate">{username || 'admin'}</div>
+                  <div className="text-sm font-semibold text-[#0f172a] truncate">{username || '用户'}</div>
                   <div className="text-xs text-[#475569] mt-1 tabular-nums">
                     今日 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
                   </div>

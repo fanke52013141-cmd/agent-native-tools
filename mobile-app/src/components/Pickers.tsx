@@ -1,4 +1,4 @@
-import { Calendar, Clock, Sparkles } from 'lucide-react';
+import { Calendar, Clock } from 'lucide-react';
 
 function formatNiceDate(ymd: string, compact = false): string {
   if (!ymd) return '选择日期';
@@ -107,23 +107,17 @@ export function ToggleSwitch({
   );
 }
 
-/** 对齐 Stitch 优化版的极简品牌徽标 */
+/** 方案 A 极简鹅黄折角便签品牌徽标（与安卓桌面图标 & 网页 Favicon 统一） */
 export function BrandMark({ size = 36 }: { size?: number }) {
-  const isLarge = size >= 48;
   return (
-    <div
+    <img
+      src="./app-icon.png"
+      alt="AI 随手记"
+      width={size}
+      height={size}
       style={{ width: size, height: size }}
-      className={`shrink-0 bg-[#ffd84d] flex items-center justify-center ${
-        isLarge ? 'rounded-2xl' : 'rounded-lg'
-      }`}
-    >
-      {isLarge ? (
-        <div className="w-9 h-9 rounded-lg bg-[#0f172a] flex items-center justify-center">
-          <Sparkles className="w-5 h-5 text-[#ffd84d]" />
-        </div>
-      ) : (
-        <Sparkles className="w-4.5 h-4.5 text-black" />
-      )}
-    </div>
+      className={`shrink-0 object-cover select-none ${size >= 48 ? 'rounded-[22%] shadow-sm' : 'rounded-[22%]'}`}
+      draggable={false}
+    />
   );
 }

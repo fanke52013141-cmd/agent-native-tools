@@ -28,7 +28,7 @@ interface ToastState {
 export default function App() {
   const [booted, setBooted] = useState(false);
   const [token, setToken] = useState('');
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [apiBase, setApiBase] = useState('');
   const [loginNotice, setLoginNotice] = useState('');
   const [activeTab, setActiveTab] = useState<MainTab>('chat');
@@ -92,13 +92,13 @@ export default function App() {
 
   const handleTokenRenewed = useCallback((newToken: string) => {
     setToken(newToken);
-    saveAuthSession(newToken, usernameRef.current || 'admin').catch(() => undefined);
+    saveAuthSession(newToken, usernameRef.current || '').catch(() => undefined);
   }, []);
 
   useEffect(() => {
     loadAuthSession().then((s) => {
       setToken(s.token);
-      setUsername(s.username || 'admin');
+      setUsername(s.username || '');
       setApiBase(s.apiBase);
       setBooted(true);
     });
@@ -416,7 +416,7 @@ export default function App() {
 
           <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-[#f1f5f9]">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-[#0f172a] truncate">{username || 'admin'}</div>
+              <div className="text-xs font-semibold text-[#0f172a] truncate">{username || '用户'}</div>
               <div className="text-[11px] text-[#475569]">已登录</div>
             </div>
             <button
