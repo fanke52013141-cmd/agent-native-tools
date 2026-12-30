@@ -21,6 +21,7 @@ import {
   StickyNote,
   Wallet,
 } from 'lucide-react';
+import { CategoryBadge } from '../components/CategoryIcon';
 import { getCategoryColor, ProgressRing } from '../components/Charts';
 import {
   BillEditDrawer,
@@ -670,24 +671,33 @@ export function ReportPage({
                       key={b.id}
                       type="button"
                       onClick={() => setEditingBill(b)}
-                      className="w-full text-left py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-2 active:opacity-70 transition-colors"
+                      className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-3 active:opacity-70 transition-colors"
                     >
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
-                        <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-2 flex-wrap">
-                          <span>
-                            {b.bill_date} · {b.minor_category}
-                          </span>
-                          {b.tags &&
-                            b.tags
-                              .split(',')
-                              .filter(Boolean)
-                              .slice(0, 3)
-                              .map((t) => (
-                                <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
-                                  #{t}
-                                </span>
-                              ))}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <CategoryBadge
+                          majorCategory={b.major_category}
+                          minorCategory={b.minor_category}
+                          flowType={b.flow_type}
+                          size={34}
+                          rounded="full"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
+                          <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-2 flex-wrap">
+                            <span>
+                              {b.bill_date} · {b.minor_category}
+                            </span>
+                            {b.tags &&
+                              b.tags
+                                .split(',')
+                                .filter(Boolean)
+                                .slice(0, 3)
+                                .map((t) => (
+                                  <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
+                                    #{t}
+                                  </span>
+                                ))}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -777,7 +787,7 @@ export function ReportPage({
                           >
                             <div className="flex items-center justify-between text-sm">
                               <div className="flex items-center gap-2.5">
-                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                                <CategoryBadge majorCategory={m.majorCategory} flowType={flowType} size={28} rounded="lg" />
                                 <span className="font-medium text-[#0f172a]">{m.majorCategory}</span>
                                 <span className="text-xs text-[#94a3b8]">{m.count}笔</span>
                               </div>
@@ -869,24 +879,33 @@ export function ReportPage({
                         key={b.id}
                         type="button"
                         onClick={() => setEditingBill(b)}
-                        className="w-full text-left py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-2 active:opacity-70 transition-colors"
+                        className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-3 active:opacity-70 transition-colors"
                       >
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
-                          <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-2 flex-wrap">
-                            <span>
-                              {b.bill_date} · {b.major_category}/{b.minor_category}
-                            </span>
-                            {b.tags &&
-                              b.tags
-                                .split(',')
-                                .filter(Boolean)
-                                .slice(0, 3)
-                                .map((t) => (
-                                  <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
-                                    #{t}
-                                  </span>
-                                ))}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <CategoryBadge
+                            majorCategory={b.major_category}
+                            minorCategory={b.minor_category}
+                            flowType={b.flow_type}
+                            size={34}
+                            rounded="full"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
+                            <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-2 flex-wrap">
+                              <span>
+                                {b.bill_date} · {b.major_category}/{b.minor_category}
+                              </span>
+                              {b.tags &&
+                                b.tags
+                                  .split(',')
+                                  .filter(Boolean)
+                                  .slice(0, 3)
+                                  .map((t) => (
+                                    <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
+                                      #{t}
+                                    </span>
+                                  ))}
+                            </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">

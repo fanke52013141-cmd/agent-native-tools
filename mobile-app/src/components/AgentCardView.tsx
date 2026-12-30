@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AgentCard, ApiClient } from '../lib/api';
 import { downloadExcelFile } from '../lib/download';
+import { CategoryBadge } from './CategoryIcon';
 import { WaterWaveOrb } from './Charts';
 import { EditableBill, EditableNote, EditableTaskCard, EditableTodo } from './EditDrawers';
 
@@ -157,13 +158,23 @@ export function AgentCardView({
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-              card.type === 'task_card' || card.type === 'checkin' ? 'bg-[#fef3c7]' : 'bg-[#f8fafc]'
-            }`}
-          >
-            <CardIcon type={card.type} isIncome={card.data.flowType === 'income'} />
-          </span>
+          {card.type === 'bill' ? (
+            <CategoryBadge
+              majorCategory={String(card.data.majorCategory || '')}
+              minorCategory={String(card.data.minorCategory || '')}
+              flowType={card.data.flowType === 'income' ? 'income' : 'expense'}
+              size={36}
+              rounded="full"
+            />
+          ) : (
+            <span
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                card.type === 'task_card' || card.type === 'checkin' ? 'bg-[#fef3c7]' : 'bg-[#f8fafc]'
+              }`}
+            >
+              <CardIcon type={card.type} isIncome={card.data.flowType === 'income'} />
+            </span>
+          )}
           <div className="min-w-0">
             <div
               className={`text-sm font-semibold text-[#0f172a] leading-tight ${

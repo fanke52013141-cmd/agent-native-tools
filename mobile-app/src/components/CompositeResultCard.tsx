@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bell, CheckCircle2, ChevronDown, ChevronUp, Circle, Receipt, StickyNote, Target } from 'lucide-react';
 import { AgentCard } from '../lib/api';
+import { CategoryBadge } from './CategoryIcon';
 import { WaterWaveOrb } from './Charts';
 import { EditableBill, EditableNote, EditableTaskCard, EditableTodo } from './EditDrawers';
 
@@ -126,13 +127,22 @@ export function CompositeResultCard({
                 key={key}
                 type="button"
                 onClick={() => openBill(card)}
-                className="w-full min-h-[44px] py-1.5 flex items-center justify-between gap-2 text-left active:opacity-70 transition"
+                className="w-full min-h-[44px] py-1.5 flex items-center justify-between gap-2.5 text-left active:opacity-70 transition"
               >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-[#0f172a] truncate">{String(card.data.note || card.title)}</div>
-                  <div className="text-[11px] text-[#64748b] truncate">
-                    {String(card.data.majorCategory || '')} · {String(card.data.minorCategory || '')}
-                    {card.data.billDate ? ` · ${String(card.data.billDate).slice(5)}` : ''}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CategoryBadge
+                    majorCategory={String(card.data.majorCategory || '')}
+                    minorCategory={String(card.data.minorCategory || '')}
+                    flowType={card.data.flowType === 'income' ? 'income' : 'expense'}
+                    size={32}
+                    rounded="lg"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-[#0f172a] truncate">{String(card.data.note || card.title)}</div>
+                    <div className="text-[11px] text-[#64748b] truncate">
+                      {String(card.data.majorCategory || '')} · {String(card.data.minorCategory || '')}
+                      {card.data.billDate ? ` · ${String(card.data.billDate).slice(5)}` : ''}
+                    </div>
                   </div>
                 </div>
                 <span
