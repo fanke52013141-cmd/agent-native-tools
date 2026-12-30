@@ -7,10 +7,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
-  Flame,
+  ListTodo,
+  NotebookPen,
   Pencil,
   Plus,
-  StickyNote,
+  Target,
   Undo2,
   X,
 } from 'lucide-react';
@@ -714,8 +715,10 @@ export function SchedulePage({
                 {upcomingReminders.length > 0 && (
                   <section className="space-y-3">
                     <div className="flex items-center justify-between px-0.5">
-                      <div className="flex items-center gap-2">
-                        <Bell className="w-[18px] h-[18px] text-[#475569]" />
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-7 h-7 rounded-lg bg-[#fff7ed] text-[#ea580c] flex items-center justify-center shrink-0">
+                          <Bell className="w-4 h-4 stroke-[2.2]" />
+                        </span>
                         <h2 className="text-base font-bold text-[#0f172a]">即将到期</h2>
                         <span className="text-xs font-medium text-[#f59e0b] tabular-nums">{upcomingReminders.length}</span>
                       </div>
@@ -741,8 +744,10 @@ export function SchedulePage({
                 {/* 2. 待办（日模式单日清单；周/月未筛选某天时按日期分组） */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between px-0.5">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-[18px] h-[18px] text-[#475569]" />
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-7 h-7 rounded-lg bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
+                        <ListTodo className="w-4 h-4 stroke-[2.2]" />
+                      </span>
                       <h2 className="text-base font-bold text-[#0f172a]">
                         待办
                         {viewMode !== 'day' && !focusedDate && visibleTodos.length > 0 && (
@@ -887,8 +892,10 @@ export function SchedulePage({
                 {/* 3. 任务分区 */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between px-0.5">
-                    <div className="flex items-center gap-2">
-                      <Flame className="w-[18px] h-[18px] text-[#475569]" />
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-7 h-7 rounded-lg bg-[#fef3c7] text-[#d97706] flex items-center justify-center shrink-0">
+                        <Target className="w-4 h-4 stroke-[2.2]" />
+                      </span>
                       <h2 className="text-base font-bold text-[#0f172a]">任务</h2>
                     </div>
                     <button
@@ -987,8 +994,10 @@ export function SchedulePage({
                 {/* 4. 记事分区 */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2 px-0.5">
-                    <div className="flex items-center gap-2">
-                      <StickyNote className="w-[18px] h-[18px] text-[#475569]" />
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-7 h-7 rounded-lg bg-[#eff6ff] text-[#2563eb] flex items-center justify-center shrink-0">
+                        <NotebookPen className="w-4 h-4 stroke-[2.2]" />
+                      </span>
                       <h2 className="text-base font-bold text-[#0f172a]">记事</h2>
                     </div>
                     <div className="flex items-center gap-1.5">
