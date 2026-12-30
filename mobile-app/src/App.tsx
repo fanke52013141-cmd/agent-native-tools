@@ -10,6 +10,7 @@ import { ReminderModal } from './components/ReminderModal';
 import { StrongReminderSettingsModal } from './components/StrongReminderSettingsModal';
 import { ApiClient, buildClientTime, ChatContextHint, DueReminder } from './lib/api';
 import { fetchLatestAppVersion, getLocalAppInfo, isUpdaterSupported } from './lib/appUpdater';
+import { setLoggerAuth } from './lib/logger';
 import { syncNativeReminderNotifications } from './lib/notifications';
 import { cancelStrongReminder, clearStrongReminderAuth, syncStrongReminderAuth } from './lib/strongReminders';
 import { clearAuthSession, loadAuthSession, saveAuthSession } from './lib/storage';
@@ -175,6 +176,10 @@ export default function App() {
     },
     [fetchDueReminders],
   );
+
+  useEffect(() => {
+    setLoggerAuth(apiBase, token);
+  }, [apiBase, token]);
 
   useEffect(() => {
     if (!token) return;

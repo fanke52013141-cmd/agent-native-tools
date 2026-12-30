@@ -18,6 +18,7 @@ import {
 import { ExportDomain, generateDualSheetExcel } from './services/excel';
 import { getBillStats, getNoteStats, getQuickTodayBaseline, getTaskCardStats, getTodoStats } from './services/stats';
 import { ClientTimeInfo, Env } from './types';
+import { logError, logEvent, pruneOldLogs } from './utils/logger';
 import { normalizeTags } from './utils/tags';
 import {
   addDays,
@@ -31,6 +32,44 @@ import {
 } from './utils/time';
 
 const app = new Hono<{ Bindings: Env }>();
+
+// 全局未捕获异常兜底：写入 D1 app_logs 并附带 requestId 便于排查
+app.onError(async (err, c) => {
+  const reqId = c.req.header('X-Request-Id') || `err_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  c.header('X-Request-Id', reqId);
+  await logError(
+    c.env.DB,
+    'backend',
+    'unhandled_error',
+    err,
+    { method: c.req.method, path: c.req.path },
+    reqId,
+  );
+  return c.json({ ok: false, message: '服务器内部异常，错误已记录', requestId: reqId }, 500);
+});
+
+// 全链路 API 耗时与错误响应日志中间件（自动跳过 /api/logs 避免递归）
+app.use('/api/*', async (c, next) => {
+  const start = Date.now();
+  const reqId = c.req.header('X-Request-Id') || `req_${start}_${Math.random().toString(36).slice(2, 7)}`;
+  c.header('X-Request-Id', reqId);
+  await next();
+  const status = c.res.status;
+  const durationMs = Date.now() - start;
+  if (!c.req.path.startsWith('/api/logs') && status >= 400 && status !== 401) {
+    c.executionCtx.waitUntil(
+      logEvent(c.env.DB, {
+        level: status >= 500 ? 'error' : 'warn',
+        source: 'api',
+        event: 'http_error',
+        message: `${c.req.method} ${c.req.path} -> ${status}`,
+        context: { method: c.req.method, path: c.req.path, status },
+        requestId: reqId,
+        durationMs,
+      }),
+    );
+  }
+});
 
 // 跨域配置：显式暴露 X-Export-Filename 与 Content-Disposition，并支持 CORS_ORIGINS 环境变量白名单
 app.use('*', async (c, next) => {
@@ -184,7 +223,7 @@ app.post('/api/auth/login', async (c) => {
 
 // ==================== 鉴权中间件（支持滑动无感续期） ====================
 app.use('/api/*', async (c, next) => {
-  if (c.req.path === '/api/health' || c.req.path === '/api/auth/login') {
+  if (c.req.path === '/api/health' || c.req.path === '/api/auth/login' || c.req.path === '/api/app/version') {
     return next();
   }
   const secrets = resolveAuthSecrets(c.env);
@@ -266,6 +305,16 @@ app.post('/api/chat', async (c) => {
       return c.json({ ok: false, errorCode: 'request_conflict', message: err.message }, 409);
     }
     const rawMsg = err instanceof Error ? err.message : '';
+    c.executionCtx.waitUntil(
+      logError(
+        c.env.DB,
+        'agent',
+        'chat_turn_error',
+        err,
+        { messageLen: message.length, hasContext: Boolean(contextHint) },
+        body.requestId || c.req.header('X-Request-Id') || null,
+      ),
+    );
     const friendly = rawMsg.includes('拥挤') || rawMsg.includes('API Key') || rawMsg.includes('没听清')
       ? rawMsg
       : 'AI 响应有点慢或网络波动，请点重试。';
@@ -1140,11 +1189,101 @@ app.delete('/api/feedback/:id', async (c) => {
   return c.json({ ok: true, id });
 });
 
+// ==================== 7. 全链路错误与运行日志接口（前端上报 / 后台排查 / 定期清理） ====================
+app.post('/api/logs/client', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    entries?: Array<{
+      level?: string;
+      source?: string;
+      event?: string;
+      message?: string;
+      stack?: string;
+      requestId?: string;
+      durationMs?: number;
+      context?: Record<string, unknown>;
+    }>;
+  };
+  const entries = Array.isArray(body.entries) ? body.entries.slice(0, 20) : [];
+  if (entries.length === 0) return c.json({ ok: true, accepted: 0 });
+
+  for (const e of entries) {
+    const level = e.level === 'error' || e.level === 'warn' ? e.level : 'info';
+    const source = e.source === 'android' ? 'android' : 'frontend';
+    await logEvent(c.env.DB, {
+      level,
+      source,
+      event: String(e.event || 'client_event'),
+      message: String(e.message || ''),
+      stack: e.stack ? String(e.stack) : null,
+      requestId: e.requestId ? String(e.requestId) : null,
+      durationMs: typeof e.durationMs === 'number' ? e.durationMs : null,
+      context: e.context || null,
+    });
+  }
+  return c.json({ ok: true, accepted: entries.length });
+});
+
+app.get('/api/logs', async (c) => {
+  const level = (c.req.query('level') || '').toLowerCase();
+  const source = (c.req.query('source') || '').toLowerCase();
+  const requestId = (c.req.query('requestId') || '').trim();
+  const q = (c.req.query('q') || '').trim();
+  const limitRaw = Number(c.req.query('limit') || 100);
+  const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(1, limitRaw), 500) : 100;
+
+  const conds: string[] = [];
+  const binds: unknown[] = [];
+  if (level === 'info' || level === 'warn' || level === 'error') {
+    conds.push('level = ?');
+    binds.push(level);
+  }
+  if (source) {
+    conds.push('source = ?');
+    binds.push(source);
+  }
+  if (requestId) {
+    conds.push('request_id = ?');
+    binds.push(requestId);
+  }
+  if (q) {
+    conds.push('(message LIKE ? OR event LIKE ? OR stack LIKE ?)');
+    const like = `%${q}%`;
+    binds.push(like, like, like);
+  }
+
+  const where = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '';
+  const sql = `SELECT id, level, source, event, message, stack, context_json, request_id, duration_ms, created_at
+               FROM app_logs ${where} ORDER BY id DESC LIMIT ?`;
+  binds.push(limit);
+
+  const res = await c.env.DB.prepare(sql).bind(...binds).all();
+  const items = res.results || [];
+  return c.json({ ok: true, count: items.length, items });
+});
+
+app.delete('/api/logs', async (c) => {
+  const clearAll = c.req.query('clearAll') === 'true';
+  if (clearAll) {
+    const res = await c.env.DB.prepare(`DELETE FROM app_logs`).run();
+    return c.json({ ok: true, deleted: Number(res.meta?.changes || 0) });
+  }
+  const days = Number(c.req.query('beforeDays') || 30);
+  const deleted = await pruneOldLogs(c.env.DB, Number.isFinite(days) ? days : 30);
+  return c.json({ ok: true, deleted, retainedDays: Math.max(1, Math.floor(Number.isFinite(days) ? days : 30)) });
+});
+
 export default {
   fetch: app.fetch,
-  /** Cloudflare Workers 每周日 23:55 (东八区) 定时任务：基于本周人工修改反面示例静默自优化提示词 */
+  /** Cloudflare Workers 每周日 23:55 (东八区) 定时任务：基于本周人工修改反面示例静默自优化提示词 + 清理30天前日志 */
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext) {
     await ensureCategoriesSeeded(env.DB);
     await runWeeklyPromptOptimization(env, { todayOverride: getCronTargetDate() });
+    const pruned = await pruneOldLogs(env.DB, 30);
+    await logEvent(env.DB, {
+      level: 'info',
+      source: 'cron',
+      event: 'weekly_maintenance',
+      message: `每周自优化与日志清理完成（清理 ${pruned} 条旧日志）`,
+    });
   },
 };

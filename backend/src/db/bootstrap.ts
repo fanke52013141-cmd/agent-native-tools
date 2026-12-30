@@ -301,6 +301,21 @@ async function ensureSchemaMigrated(db: D1Database): Promise<void> {
       cleaned_at TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_user_feedback_status ON user_feedback(status, id DESC)`,
+    `CREATE TABLE IF NOT EXISTS app_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      level TEXT NOT NULL DEFAULT 'info',
+      source TEXT NOT NULL,
+      event TEXT NOT NULL,
+      message TEXT NOT NULL,
+      stack TEXT,
+      context_json TEXT,
+      request_id TEXT,
+      duration_ms INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_app_logs_created ON app_logs(created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_app_logs_level_created ON app_logs(level, created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_app_logs_request_id ON app_logs(request_id)`,
   ];
   for (const sql of migrations) {
     try {

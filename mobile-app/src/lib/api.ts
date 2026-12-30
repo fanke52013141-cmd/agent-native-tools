@@ -1,3 +1,5 @@
+import { clientLogger } from './logger';
+
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 export interface ClientTimePayload {
@@ -134,7 +136,13 @@ export class ApiClient {
     } catch (err) {
       clearTimeout(timer);
       if (err instanceof DOMException && err.name === 'AbortError') {
+        if (!path.startsWith('/api/logs')) {
+          clientLogger.error('api_timeout', new Error(`Timeout: ${path}`), { path, method: init?.method || 'GET' });
+        }
         throw new Error('网络响应超时，请稍后重试');
+      }
+      if (!path.startsWith('/api/logs')) {
+        clientLogger.error('api_network_error', err, { path, method: init?.method || 'GET' });
       }
       throw new Error('无法连接服务器，请检查网络或服务地址');
     } finally {
@@ -159,6 +167,14 @@ export class ApiClient {
       throw new ApiConflictError(data.message || '数据刚被更新，请核对最新内容', data.latest);
     }
     if (!resp.ok || data.ok === false) {
+      if (resp.status >= 500 && !path.startsWith('/api/logs')) {
+        clientLogger.error('api_server_error', new Error(data.message || `HTTP ${resp.status}`), {
+          path,
+          method: init?.method || 'GET',
+          status: resp.status,
+          requestId: resp.headers.get('X-Request-Id') || '',
+        });
+      }
       throw new Error(data.message || `请求失败 (${resp.status})`);
     }
     return data;
