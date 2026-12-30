@@ -44,8 +44,23 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
       )
       .all<{ entity_type: string; raw_input: string; ai_output: string; user_corrected: string }>(),
     db
-      .prepare(`SELECT id, name, cycle_type, target_count FROM task_cards WHERE is_deleted = 0 AND status = 'active' ORDER BY id ASC LIMIT 20`)
-      .all<{ id: number; name: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number }>(),
+      .prepare(
+        `SELECT id, name, description, cycle_type, target_count, start_date, end_date, status, final_rate, result_label, created_at
+         FROM task_cards WHERE is_deleted = 0 ORDER BY status ASC, id ASC LIMIT 25`,
+      )
+      .all<{
+        id: number;
+        name: string;
+        description: string;
+        cycle_type: 'daily' | 'weekly' | 'monthly';
+        target_count: number;
+        start_date: string | null;
+        end_date: string | null;
+        status: string;
+        final_rate: number | null;
+        result_label: string;
+        created_at: string;
+      }>(),
     db
       .prepare(
         `SELECT task_card_id, cycle_key, COUNT(*) AS cnt
@@ -140,17 +155,26 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
   for (const r of taskCycleCountsRes.results || []) {
     countMap.set(`${r.task_card_id}:${r.cycle_key}`, Number(r.cnt || 0));
   }
-  const activeTasks = tasksRes.results || [];
+  const allTasks = tasksRes.results || [];
   const taskLines =
-    activeTasks.length > 0
-      ? activeTasks
+    allTasks.length > 0
+      ? allTasks
           .map((t) => {
             const key = getTaskCycleKey(t.cycle_type, today);
             const cnt = countMap.get(`${t.id}:${key}`) || 0;
             const unit = t.cycle_type === 'daily' ? '日' : t.cycle_type === 'weekly' ? '周' : '月';
-            return `[T${t.id}]${t.name}(${unit}${cnt}/${t.target_count})`;
+            const span =
+              t.start_date || t.end_date
+                ? `${t.start_date || '开始'}~${t.end_date || '长期'}`
+                : '未设置起止日期(长期有效)';
+            const desc = t.description ? `,描述:${t.description.slice(0, 20)}` : '';
+            const statusPart =
+              t.status === 'archived'
+                ? `,已归档${t.result_label ? `(${t.result_label}${t.final_rate !== null ? ` ${t.final_rate.toFixed(0)}%` : ''})` : ''}`
+                : '';
+            return `[T${t.id}]${t.name}(打卡:${unit}${cnt}/${t.target_count},任务周期:${span}${desc}${statusPart})`;
           })
-          .join(' ')
+          .join(' ; ')
       : '无';
 
   const tomorrow = addDays(today, 1);
@@ -213,7 +237,7 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
    - 优先遵守「每周自优化补丁」与「本周反面示例」。
 3. 一句话含多个动作（如批量记多笔账、记账+打卡+勾待办）时，一次并行调用多个工具！
 4. 记账备注精简提炼；浓缩失败填原话。每次新增账单、记事、提醒、待办或任务卡时，顺手在参数 tags 中打上 1~3 个极简中文搜索标签（不带#，如 拿铁/通勤/小宝/房租/健身）。未提金额时照常调 add_bill（不填 amount）并问花了多少；若存在待补金额账单且用户回复纯数字，必须传对应 bill_id 调 update_bill 补填。
-5. 搜索与分析：凡用户说“搜一下/找一下/查一下某笔流水、某关键词、某标签(#xxx)或某金额区间”，必须调用 search_records（绝不可直接凭上下文瞎猜）；收到“分析/为什么贵了/对比上月”请求时，调用统计工具读取数据，用清晰分点输出结论与 1~2 条可执行建议。
+5. 搜索与分析：凡用户说“搜一下/找一下/查一下某笔流水、某关键词、某标签(#xxx)或某金额区间”，必须调用 search_records（绝不可直接凭上下文瞎猜）；收到“分析/为什么贵了/对比上月”请求时，调用统计工具读取数据，用清晰分点输出结论与 1~2 条可执行建议。若用户询问某个任务的起止时间/任务周期/描述/进度/归档评级，直接依据「任务卡清单」准确作答（若显示「未设置起止日期(长期有效)」，请明确告知目前未设置结束日期，并顺便提示可以说“把它设为 X月X日 到 X月X日”）。
 6. 报表导出只调 export_report 生成纯数据双 Sheet Excel。
 7. 用户反馈收集：凡用户反馈本软件自身的问题、Bug、报错、卡顿、体验槽点或功能改进建议（如“用户反馈：XX”“反馈个问题”“提个建议”“这里不好用”），必须调用 submit_user_feedback 存入后台「用户反馈」（绝不要误存为个人待办或普通记事）；若用户仅说“我要反馈”而未说出具体问题，先礼貌请对方描述具体问题。
 8. 回复自然简洁，不说技术名词或工具函数名，也严禁输出 [记账...]、[提醒...]、[待办...]、[打卡...]、[用户反馈...] 等方括号内部记录标记。
@@ -236,7 +260,7 @@ ${weeklyPatchText}
 【本周最新反面示例】
 ${recentNegLines}
 
-【活跃任务卡】
+【任务卡清单（含任务周期与打卡进度）】
 ${taskLines}
 
 【未完成待办（含未来7天）】

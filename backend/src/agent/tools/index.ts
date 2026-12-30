@@ -72,7 +72,7 @@ export async function executeAgentTool(
         return await toolQueryTaskCardsStats(env, args, ct);
 
       case 'search_records':
-        return await toolSearchRecords(env, args, ct);
+        return await toolSearchRecords(env, args, ct, rawUserInput);
 
       case 'get_analytics_snapshot': {
         const res = await readAnalyticsSnapshot(env.DB, {

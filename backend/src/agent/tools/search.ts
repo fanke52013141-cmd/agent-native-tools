@@ -15,6 +15,7 @@ export async function toolSearchRecords(
   env: Env,
   args: Record<string, unknown>,
   ct: ClientTimeInfo,
+  rawUserInput = '',
 ): Promise<ToolExecutionResult> {
   const rawQuery = String(args.query || '').trim();
   const rawTag = String(args.tag || '').trim().replace(/^[#＃]+/, '');
@@ -315,7 +316,7 @@ export async function toolSearchRecords(
     const taskRows =
       (
         await env.DB.prepare(
-          `SELECT id, name, description, cycle_type, target_count, status, tags
+          `SELECT id, name, description, cycle_type, target_count, status, start_date, end_date, final_rate, result_label, tags, created_at
            FROM task_cards
            WHERE ${wheres.join(' AND ')}
            ORDER BY id DESC
@@ -329,7 +330,12 @@ export async function toolSearchRecords(
             cycle_type: string;
             target_count: number;
             status: string;
+            start_date: string | null;
+            end_date: string | null;
+            final_rate: number | null;
+            result_label: string | null;
             tags: string;
+            created_at: string;
           }>()
       ).results || [];
 
@@ -337,13 +343,22 @@ export async function toolSearchRecords(
       totalMatched += taskRows.length;
       summaryLines.push(`找到 **${taskRows.length} 张**任务卡：`);
       for (const tc of taskRows.slice(0, 4)) {
-        summaryLines.push(`- ${tc.name}（${tc.cycle_type === 'daily' ? '每天' : tc.cycle_type === 'weekly' ? '每周' : '每月'} ${tc.target_count} 次）`);
+        const cycleLabel = `${tc.cycle_type === 'daily' ? '每天' : tc.cycle_type === 'weekly' ? '每周' : '每月'} ${tc.target_count} 次`;
+        const spanText =
+          tc.start_date || tc.end_date
+            ? `${tc.start_date || '开始'} ~ ${tc.end_date || '长期'}`
+            : '未设置起止时间（长期有效）';
+        const gradeText =
+          tc.status === 'archived' && tc.result_label
+            ? ` · ${tc.result_label}${tc.final_rate !== null ? `(${Number(tc.final_rate).toFixed(0)}%)` : ''}`
+            : '';
+        summaryLines.push(`- **${tc.name}**（打卡：${cycleLabel} · 任务周期：${spanText}${gradeText}）`);
         if (cards.length < 6) {
           cards.push({
             type: 'task_card',
             title: tc.name,
-            subtitle: tc.description || `${tc.cycle_type === 'daily' ? '每天' : tc.cycle_type === 'weekly' ? '每周' : '每月'} ${tc.target_count} 次`,
-            statusTag: tc.status === 'archived' ? '已归档' : '进行中',
+            subtitle: [tc.description || `打卡：${cycleLabel}`, `任务周期：${spanText}`].filter(Boolean).join(' · '),
+            statusTag: tc.status === 'archived' ? (tc.result_label || '已归档') : '进行中',
             badgeColor: tc.status === 'archived' ? 'slate' : 'amber',
             data: {
               id: tc.id,
@@ -351,13 +366,33 @@ export async function toolSearchRecords(
               description: tc.description,
               cycleType: tc.cycle_type,
               targetCount: tc.target_count,
+              startDate: tc.start_date,
+              endDate: tc.end_date,
+              finalRate: tc.final_rate,
+              resultLabel: tc.result_label,
               status: tc.status,
+              createdAt: tc.created_at,
               tags: parseTags(tc.tags),
             },
           });
         }
       }
-      payload.tasks = { count: taskRows.length };
+      payload.tasks = {
+        count: taskRows.length,
+        items: taskRows.slice(0, 8).map((tc) => ({
+          id: tc.id,
+          name: tc.name,
+          description: tc.description,
+          cycleType: tc.cycle_type,
+          targetCount: tc.target_count,
+          startDate: tc.start_date,
+          endDate: tc.end_date,
+          status: tc.status,
+          finalRate: tc.final_rate,
+          resultLabel: tc.result_label,
+          createdAt: tc.created_at,
+        })),
+      };
     }
   }
 
@@ -374,13 +409,17 @@ export async function toolSearchRecords(
     };
   }
 
+  const isSpecificQuestion =
+    Boolean(rawUserInput) &&
+    /[？?]|什么|哪|怎么|为何|为什么|多少|几|多久|区间|开始|结束|截止|评级|描述|详情|什么时候/.test(rawUserInput);
+
   return {
     toolName: 'search_records',
     success: true,
     cards,
     compactSummary: `[搜索(${label}): 命中 ${totalMatched} 条]`,
     directReply: summaryLines.join('\n'),
-    needsLlmSynthesis: false,
+    needsLlmSynthesis: isSpecificQuestion,
     llmPayload: { ...payload, totalMatched },
   };
 }

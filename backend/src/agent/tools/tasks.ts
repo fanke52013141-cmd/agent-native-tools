@@ -428,8 +428,13 @@ export async function toolQueryTaskCardsStats(
       cards: stats.cards.map((c) => ({
         id: `T${c.id}`,
         name: c.name,
+        description: c.description,
         status: c.status,
         cycle: `${cycleZh(c.cycleType)}${c.targetCount}次`,
+        startDate: c.startDate,
+        endDate: c.endDate,
+        finalRate: c.finalRate,
+        resultLabel: c.resultLabel,
         currentProgress: `${c.currentCycleDone}/${c.targetCount}`,
         periodProgress: `${c.periodCheckins}/${c.periodTarget}`,
         rate: `${c.completionRate.toFixed(1)}%`,

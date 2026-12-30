@@ -194,7 +194,15 @@ export function AgentCardView({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {card.type === 'checkin' && !isDeleted ? (
+          {card.type === 'feedback' ? (
+            <span
+              className="w-7 h-7 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0"
+              aria-label="已收集"
+              title="已收集"
+            >
+              <CheckCircle2 className="w-4 h-4 stroke-[2.2]" />
+            </span>
+          ) : card.type === 'checkin' && !isDeleted ? (
             (() => {
               const ratio = parseCheckinRatio(card);
               if (ratio) {

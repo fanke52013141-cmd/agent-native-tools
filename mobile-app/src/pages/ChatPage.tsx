@@ -780,8 +780,8 @@ export function ChatPage({
                   sendText(input);
                 }
               }}
-              placeholder="记一笔、建任务或问问情况..."
-              className="flex-1 bg-transparent resize-none text-[15px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none max-h-[120px] py-1.5 leading-snug"
+              placeholder=""
+              className="flex-1 bg-transparent resize-none text-[15px] text-[#0f172a] focus:outline-none max-h-[120px] py-1.5 leading-snug"
             />
             <button
               type="submit"
