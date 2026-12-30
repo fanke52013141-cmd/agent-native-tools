@@ -495,7 +495,7 @@ export function SchedulePage({
               <div className="flex items-center justify-between px-0.5">
                 <div className="flex items-center gap-2">
                   <Flame className="w-[18px] h-[18px] text-[#475569]" />
-                  <h2 className="text-base font-bold text-[#0f172a]">周期任务</h2>
+                  <h2 className="text-base font-bold text-[#0f172a]">任务</h2>
                 </div>
                 <button
                   type="button"
