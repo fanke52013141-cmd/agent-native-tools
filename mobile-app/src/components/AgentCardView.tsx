@@ -5,7 +5,7 @@ import {
   Circle,
   Download,
   FileSpreadsheet,
-  MessageSquarePlus,
+  MessageSquareWarning,
   Pencil,
   Receipt,
   Sparkles,
@@ -35,7 +35,7 @@ function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: bool
     case 'export':
       return <FileSpreadsheet className={`${cls} text-[#10b981]`} />;
     case 'feedback':
-      return <MessageSquarePlus className={`${cls} text-[#f59e0b]`} />;
+      return <MessageSquareWarning className={`${cls} text-[#ea580c] stroke-[2.2]`} />;
     default:
       return <Sparkles className={`${cls} text-[#f59e0b]`} />;
   }
@@ -169,7 +169,11 @@ export function AgentCardView({
           ) : (
             <span
               className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                card.type === 'task_card' || card.type === 'checkin' ? 'bg-[#fef3c7]' : 'bg-[#f8fafc]'
+                card.type === 'task_card' || card.type === 'checkin'
+                  ? 'bg-[#fef3c7]'
+                  : card.type === 'feedback'
+                    ? 'bg-[#fff7ed]'
+                    : 'bg-[#f8fafc]'
               }`}
             >
               <CardIcon type={card.type} isIncome={card.data.flowType === 'income'} />
@@ -183,7 +187,9 @@ export function AgentCardView({
             >
               {card.title}
             </div>
-            {card.subtitle && <div className="text-xs text-[#475569] mt-0.5 truncate leading-tight">{card.subtitle}</div>}
+            {card.subtitle && card.type !== 'feedback' && (
+              <div className="text-xs text-[#475569] mt-0.5 truncate leading-tight">{card.subtitle}</div>
+            )}
           </div>
         </div>
 

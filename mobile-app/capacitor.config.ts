@@ -5,8 +5,13 @@ const config: CapacitorConfig = {
   appName: 'AI随手记',
   webDir: 'dist',
   server: {
+    url: 'https://ai-life-agent-web.ai-life-agent-backend.workers.dev',
     androidScheme: 'https',
     cleartext: true,
+    allowNavigation: [
+      'ai-life-agent-web.ai-life-agent-backend.workers.dev',
+      'ai-life-agent-backend.ai-life-agent-backend.workers.dev',
+    ],
   },
   android: {
     allowMixedContent: true,

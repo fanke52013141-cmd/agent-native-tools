@@ -1,5 +1,8 @@
 name: 免费云端打包安卓 APK
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
     inputs:
@@ -73,3 +76,16 @@ jobs:
           name: AI随手记-Android-APK-v3.1-${{ github.run_number }}
           path: mobile-app/android/out/AI随手记.apk
           retention-days: 30
+
+      - name: 发布 GitHub Release（供 APK 内置检查更新直链下载）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp mobile-app/android/out/AI随手记.apk mobile-app/android/out/ai-life-agent.apk
+          TAG="v3.1.${{ github.run_number }}"
+          NOTES="versionCode: ${{ github.run_number }}
+          自动构建于 $(date -u '+%Y-%m-%d %H:%M UTC')，支持 App 内直接下载并覆盖安装。"
+          gh release create "$TAG" mobile-app/android/out/ai-life-agent.apk \
+            --title "AI随手记 $TAG" \
+            --notes "$NOTES" \
+            --latest || gh release upload "$TAG" mobile-app/android/out/ai-life-agent.apk --clobber

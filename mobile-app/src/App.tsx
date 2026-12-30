@@ -3,11 +3,13 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { Bell, BarChart3, Calendar, LogOut, MessageCircle, Undo2 } from 'lucide-react';
+import { ArrowDownToLine, Bell, BarChart3, Calendar, LogOut, MessageCircle, Undo2 } from 'lucide-react';
+import { AppUpdateModal } from './components/AppUpdateModal';
 import { BrandMark } from './components/Pickers';
 import { ReminderModal } from './components/ReminderModal';
 import { StrongReminderSettingsModal } from './components/StrongReminderSettingsModal';
 import { ApiClient, buildClientTime, ChatContextHint, DueReminder } from './lib/api';
+import { fetchLatestAppVersion, getLocalAppInfo, isUpdaterSupported } from './lib/appUpdater';
 import { syncNativeReminderNotifications } from './lib/notifications';
 import { cancelStrongReminder, clearStrongReminderAuth, syncStrongReminderAuth } from './lib/strongReminders';
 import { clearAuthSession, loadAuthSession, saveAuthSession } from './lib/storage';
@@ -38,6 +40,8 @@ export default function App() {
   const [dueReminders, setDueReminders] = useState<DueReminder[]>([]);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [reminderSettingsOpen, setReminderSettingsOpen] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [hasApkUpdate, setHasApkUpdate] = useState(false);
   const [sidebarLogoutOpen, setSidebarLogoutOpen] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
   const [draftPrefill, setDraftPrefill] = useState<string | null>(null);
@@ -64,6 +68,8 @@ export default function App() {
   reminderModalOpenRef.current = reminderModalOpen;
   const reminderSettingsOpenRef = useRef(reminderSettingsOpen);
   reminderSettingsOpenRef.current = reminderSettingsOpen;
+  const updateModalOpenRef = useRef(updateModalOpen);
+  updateModalOpenRef.current = updateModalOpen;
   const dueRemindersRef = useRef(dueReminders);
   dueRemindersRef.current = dueReminders;
 
@@ -210,9 +216,24 @@ export default function App() {
   }, [token, apiBase, fetchDueReminders, checkMidnightAndPoll]);
 
   useEffect(() => {
+    if (!token || !apiBase || !isUpdaterSupported()) return;
+    Promise.all([getLocalAppInfo(), fetchLatestAppVersion(apiBase)])
+      .then(([local, latest]) => {
+        if (latest.available && local && latest.versionCode > local.versionCode) {
+          setHasApkUpdate(true);
+        }
+      })
+      .catch(() => undefined);
+  }, [token, apiBase]);
+
+  useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => Promise<void> } | null = null;
     CapApp.addListener('backButton', () => {
+      if (updateModalOpenRef.current) {
+        setUpdateModalOpen(false);
+        return;
+      }
       if (reminderSettingsOpenRef.current) {
         setReminderSettingsOpen(false);
         return;
@@ -381,13 +402,14 @@ export default function App() {
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-full text-sm transition-colors ${
+                  className={`relative w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm transition-all ${
                     active
-                      ? 'bg-[#ffd84d] text-black font-semibold shadow-sm'
-                      : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] font-medium'
+                      ? 'bg-[#fff8d6] text-[#0f172a] font-bold border border-[#f5e19a]/80 shadow-xs'
+                      : 'text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] font-medium border border-transparent'
                   }`}
                 >
-                  <Icon className={`w-5 h-5 ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
+                  {active && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#f59e0b]" />}
+                  <Icon className={`w-[18px] h-[18px] ${active ? 'text-[#d97706] stroke-[2.3]' : 'stroke-[1.8]'}`} />
                   <span>{label}</span>
                 </button>
               );
@@ -396,6 +418,18 @@ export default function App() {
         </div>
 
         <div className="space-y-2.5 pt-4 border-t border-[#f1f5f9]">
+          <button
+            type="button"
+            onClick={() => setUpdateModalOpen(true)}
+            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] transition-colors"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <ArrowDownToLine className="w-[18px] h-[18px]" />
+              <span>检查更新</span>
+            </span>
+            {hasApkUpdate && <span className="w-2 h-2 rounded-full bg-[#10b981]" />}
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -455,6 +489,7 @@ export default function App() {
               }
             }}
             onOpenReminderSettings={() => setReminderSettingsOpen(true)}
+            onOpenAppUpdate={() => setUpdateModalOpen(true)}
             onLogout={handleLogout}
             onUnauthorized={handleUnauthorized}
             onDataMutated={handleDataMutated}
@@ -489,9 +524,9 @@ export default function App() {
         </div>
       </main>
 
-      {/* 移动端底部导航（<1024px & Android APK 保持不变） */}
+      {/* 移动端底部导航（柔和选中态 + 底部微光指示条） */}
       {!keyboardOpen && (
-        <nav className="lg:hidden shrink-0 bg-white border-t border-[#f1f5f9] grid grid-cols-3 gap-2 px-6 pt-2 safe-pb">
+        <nav className="lg:hidden shrink-0 bg-white/95 backdrop-blur border-t border-[#f1f5f9] grid grid-cols-3 px-4 pt-1.5 safe-pb">
           {navItems.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
@@ -499,18 +534,19 @@ export default function App() {
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`flex flex-col items-center gap-1 py-1 transition-colors ${
-                  active ? 'text-[#0f172a]' : 'text-[#475569] hover:text-[#0f172a]'
-                }`}
+                className="relative flex flex-col items-center gap-0.5 py-1 transition-all active:scale-95"
               >
                 <span
-                  className={`px-4 py-1 rounded-full flex items-center justify-center transition-colors ${
-                    active ? 'bg-[#ffd84d] text-black' : ''
+                  className={`w-12 h-7 rounded-xl flex items-center justify-center transition-all ${
+                    active ? 'bg-[#fff8d6] text-[#d97706]' : 'text-[#64748b]'
                   }`}
                 >
-                  <Icon className={`w-5 h-5 ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
+                  <Icon className={`w-[19px] h-[19px] ${active ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
                 </span>
-                <span className={`text-xs ${active ? 'font-semibold' : 'font-normal'}`}>{label}</span>
+                <span className={`text-[11px] leading-tight transition-colors ${active ? 'font-bold text-[#0f172a]' : 'font-medium text-[#64748b]'}`}>
+                  {label}
+                </span>
+                {active && <span className="w-4 h-0.5 rounded-full bg-[#ffd84d] mt-0.5" />}
               </button>
             );
           })}
@@ -565,6 +601,13 @@ export default function App() {
       <StrongReminderSettingsModal
         open={reminderSettingsOpen}
         onClose={() => setReminderSettingsOpen(false)}
+        onToast={showToast}
+      />
+
+      <AppUpdateModal
+        open={updateModalOpen}
+        apiBase={apiBase}
+        onClose={() => setUpdateModalOpen(false)}
         onToast={showToast}
       />
 

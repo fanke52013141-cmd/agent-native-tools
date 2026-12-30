@@ -73,6 +73,62 @@ app.get('/api/health', (c) => {
   });
 });
 
+// APK 版本检查接口（自动读取 GitHub Releases 最新版，免手动改配置）
+app.get('/api/app/version', async (c) => {
+  const repo = 'fanke52013141-cmd/agent-native-tools';
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'ai-life-agent-backend',
+      },
+      cf: { cacheTtl: 60, cacheEverything: true } as RequestInitCfProperties,
+    });
+    if (!resp.ok) {
+      return c.json({
+        ok: true,
+        available: false,
+        versionCode: 0,
+        versionName: '',
+        downloadUrl: '',
+        notes: resp.status === 404 ? '暂未发布可直连下载的 Release 安装包' : `检查失败 (${resp.status})`,
+        publishedAt: '',
+      });
+    }
+    const rel = (await resp.json()) as {
+      tag_name?: string;
+      name?: string;
+      body?: string;
+      published_at?: string;
+      assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
+    };
+    const tag = String(rel.tag_name || '');
+    const codeMatch = (rel.body || '').match(/versionCode\s*[:=]\s*(\d+)/i) || tag.match(/(\d+)$/);
+    const versionCode = codeMatch ? Number(codeMatch[1]) : 0;
+    const apkAsset = (rel.assets || []).find((a) => (a.name || '').toLowerCase().endsWith('.apk'));
+    return c.json({
+      ok: true,
+      available: Boolean(apkAsset?.browser_download_url && versionCode > 0),
+      versionCode,
+      versionName: tag.replace(/^v/i, '') || rel.name || '',
+      downloadUrl: apkAsset?.browser_download_url || '',
+      sizeBytes: apkAsset?.size || 0,
+      notes: (rel.body || '').replace(/versionCode\s*[:=]\s*\d+/gi, '').trim(),
+      publishedAt: rel.published_at || '',
+    });
+  } catch {
+    return c.json({
+      ok: true,
+      available: false,
+      versionCode: 0,
+      versionName: '',
+      downloadUrl: '',
+      notes: '暂时无法连接 GitHub Releases，请稍后再试',
+      publishedAt: '',
+    });
+  }
+});
+
 app.post('/api/auth/login', async (c) => {
   const clientKey = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || 'local';
   const nowSec = Math.floor(Date.now() / 1000);

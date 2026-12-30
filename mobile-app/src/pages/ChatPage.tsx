@@ -1,5 +1,5 @@
 import { FormEvent, Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Bell, BellRing, ChevronUp, Loader2, LogOut, PenLine, Plus, RotateCcw, User } from 'lucide-react';
+import { ArrowDownToLine, ArrowUp, Bell, BellRing, ChevronUp, Loader2, LogOut, Plus, RotateCcw, User } from 'lucide-react';
 import { AgentCardView } from '../components/AgentCardView';
 import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
@@ -81,6 +81,7 @@ interface Props {
   onClearDraftContext?: () => void;
   onOpenReminders: () => void;
   onOpenReminderSettings?: () => void;
+  onOpenAppUpdate?: () => void;
   onLogout: () => void;
   onUnauthorized: () => void;
   onDataMutated: () => void;
@@ -102,6 +103,7 @@ export function ChatPage({
   onClearDraftContext,
   onOpenReminders,
   onOpenReminderSettings,
+  onOpenAppUpdate,
   onLogout,
   onUnauthorized,
   onDataMutated,
@@ -468,19 +470,19 @@ export function ChatPage({
 
   return (
     <div className="flex flex-col h-full bg-[#f8fafc]">
-      {/* 顶栏：移动端保留品牌徽标与账户按钮；桌面端毛玻璃顶栏 + 极简圆形新建记录按钮 */}
+      {/* 顶栏：压缩至约 3/5 高度，释放更多对话可视区 */}
       <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-transparent lg:border-[#f1f5f9] safe-pt z-10">
-        <div className="w-full max-w-4xl mx-auto px-6 lg:px-8 py-4 lg:py-5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-full max-w-4xl mx-auto px-5 lg:px-8 py-1.5 lg:py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             <div className="lg:hidden shrink-0">
-              <BrandMark size={36} />
+              <BrandMark size={26} />
             </div>
             <div className="min-w-0">
-              <h1 className="text-[20px] lg:text-[24px] font-bold text-[#0f172a] tracking-tight truncate leading-tight">
+              <h1 className="text-[16px] lg:text-[19px] font-bold text-[#0f172a] tracking-tight truncate leading-tight">
                 <span className="lg:hidden">AI 随手记</span>
                 <span className="hidden lg:inline">助手</span>
               </h1>
-              <p className="hidden lg:block text-xs text-[#475569] mt-1 tabular-nums">
+              <p className="hidden lg:block text-[11px] text-[#475569] leading-tight mt-0.5 tabular-nums">
                 今日支出 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
               </p>
             </div>
@@ -495,43 +497,56 @@ export function ChatPage({
             }}
             aria-label="快速输入"
             title="聚焦输入框"
-            className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-sm transition-colors"
+            className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
           >
-            <Plus className="w-[18px] h-[18px]" />
+            <Plus className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-2 relative lg:hidden">
+          <div className="flex items-center gap-1.5 relative lg:hidden">
           <button
             type="button"
             onClick={onOpenReminders}
-            className="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
+            className="relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
             aria-label="提醒通知"
           >
-            <Bell className="w-5 h-5" />
+            <Bell className="w-4 h-4" />
             {dueReminders.length > 0 && (
-              <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#ef4444]" />
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#ef4444]" />
             )}
           </button>
 
           <button
             type="button"
             onClick={() => setAccountMenuOpen((v) => !v)}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
             aria-label="个人中心"
           >
-            <User className="w-5 h-5" />
+            <User className="w-4 h-4" />
           </button>
 
           {accountMenuOpen && (
             <>
               <div onClick={() => setAccountMenuOpen(false)} className="fixed inset-0 z-30" />
-              <div className="absolute right-0 top-12 z-40 w-52 rounded-xl bg-white border border-[#e2e8f0] shadow-xl p-2 space-y-1.5">
+              <div className="absolute right-0 top-10 z-40 w-52 rounded-xl bg-white border border-[#e2e8f0] shadow-xl p-2 space-y-1">
                 <div className="px-3 py-2 border-b border-[#f1f5f9]">
                   <div className="text-sm font-semibold text-[#0f172a] truncate">{username || '用户'}</div>
                   <div className="text-xs text-[#475569] mt-1 tabular-nums">
                     今日 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
                   </div>
                 </div>
+                {onOpenAppUpdate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      onOpenAppUpdate();
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#f8fafc] text-xs font-semibold text-[#0f172a] flex items-center gap-2"
+                  >
+                    <ArrowDownToLine className="w-3.5 h-3.5 text-[#059669]" />
+                    检查更新
+                  </button>
+                )}
                 {isAndroidNative() && onOpenReminderSettings && (
                   <button
                     type="button"
@@ -746,8 +761,7 @@ export function ChatPage({
       {/* Stitch 优化版悬浮胶囊输入栏 */}
       <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc]/90 backdrop-blur pt-2 lg:pt-3 pb-3 lg:pb-6">
         <div className="w-full max-w-4xl mx-auto px-6 lg:px-8">
-          <div className="bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] rounded-full px-4 lg:px-5 py-1.5 lg:py-2.5 shadow-sm flex items-center gap-2 lg:gap-3 transition-colors">
-            <PenLine className="w-4.5 h-4.5 lg:w-5 lg:h-5 text-[#94a3b8] shrink-0" />
+          <div className="bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] rounded-full pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 lg:py-2 shadow-sm flex items-center gap-2 lg:gap-3 transition-colors">
             <textarea
               ref={textareaRef}
               rows={1}
