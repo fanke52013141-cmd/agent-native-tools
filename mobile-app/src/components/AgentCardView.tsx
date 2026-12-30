@@ -17,7 +17,7 @@ import { downloadExcelFile } from '../lib/download';
 import { EditableBill, EditableNote, EditableTaskCard, EditableTodo } from './EditDrawers';
 
 function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: boolean }) {
-  const cls = 'w-5 h-5 shrink-0';
+  const cls = 'w-[18px] h-[18px] shrink-0';
   switch (type) {
     case 'bill':
       return <Receipt className={`${cls} ${isIncome ? 'text-[#10b981]' : 'text-[#f59e0b]'}`} />;
@@ -141,36 +141,24 @@ export function AgentCardView({
   return (
     <article
       onClick={isEditable ? triggerCardEdit : undefined}
-      className={`mt-2.5 bg-white border border-[#f1f5f9] rounded-xl p-4 shadow-sm ${
+      className={`mt-2 bg-white border border-[#f1f5f9] rounded-xl px-3.5 py-2.5 shadow-sm ${
         isEditable ? 'cursor-pointer active:scale-[0.99] transition' : ''
       } ${isDeleted ? 'opacity-55' : ''}`}
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="w-10 h-10 rounded-full bg-[#f8fafc] flex items-center justify-center shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-9 h-9 rounded-full bg-[#f8fafc] flex items-center justify-center shrink-0">
             <CardIcon type={card.type} isIncome={card.data.flowType === 'income'} />
           </span>
           <div className="min-w-0">
             <div
-              className={`text-sm font-semibold text-[#0f172a] ${
+              className={`text-sm font-semibold text-[#0f172a] leading-tight ${
                 card.type === 'note' || card.type === 'reminder' || card.type === 'feedback' ? 'line-clamp-3 leading-snug' : 'truncate'
               }`}
             >
               {card.title}
             </div>
-            {card.subtitle && <div className="text-xs text-[#475569] mt-0.5 truncate">{card.subtitle}</div>}
-            {cardTags.length > 0 && !isDeleted && (
-              <div className="flex flex-wrap gap-1 mt-1.5">
-                {cardTags.slice(0, 4).map((t) => (
-                  <span
-                    key={t}
-                    className="inline-block px-2 py-0.5 rounded-full bg-[#f8fafc] border border-[#f1f5f9] text-[10px] font-medium text-[#64748b]"
-                  >
-                    #{t}
-                  </span>
-                ))}
-              </div>
-            )}
+            {card.subtitle && <div className="text-xs text-[#475569] mt-0.5 truncate leading-tight">{card.subtitle}</div>}
           </div>
         </div>
 
