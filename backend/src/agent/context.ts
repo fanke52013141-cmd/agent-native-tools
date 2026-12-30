@@ -25,6 +25,7 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
     pendingBillsRes,
     recentNotesRes,
     dueRemindersRes,
+    upcomingRemindersRes,
     baseline,
   ] = await Promise.all([
     db
@@ -102,6 +103,19 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
          ORDER BY target_date ASC, id ASC LIMIT 5`,
       )
       .bind(today, today, currentKey)
+      .all<{ id: number; target_date: string; remind_at: string | null; content: string }>(),
+    db
+      .prepare(
+        `SELECT id, target_date, remind_at, content
+         FROM notes
+         WHERE is_deleted = 0 AND note_type = 'reminder' AND reminder_status = 'pending'
+           AND (
+             (target_date = ? AND remind_at IS NOT NULL AND remind_at > ?)
+             OR (target_date > ? AND target_date <= ?)
+           )
+         ORDER BY target_date ASC, remind_at ASC, id ASC LIMIT 15`,
+      )
+      .bind(today, currentKey, today, plus7)
       .all<{ id: number; target_date: string; remind_at: string | null; content: string }>(),
     getQuickTodayBaseline(db, today),
   ]);
@@ -182,6 +196,11 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
       .map((r) => `[N${r.id}]${r.remind_at || r.target_date}:${r.content}`)
       .join(' ; ') || '无';
 
+  const upcomingLines =
+    (upcomingRemindersRes.results || [])
+      .map((r) => `[N${r.id}]${r.remind_at || r.target_date}:${r.content}`)
+      .join(' ; ') || '无';
+
   return `你是「AI 随手记」个人生活助手，负责用工具帮用户记账、记事设提醒、管理待办与周期任务卡，并基于真实统计数据给出清晰分析。
 
 【核心准则】
@@ -233,5 +252,8 @@ ${pendingBillLines}
 ${recentNoteLines}
 
 【当前已到期未读提醒】
-${dueLines}`;
+${dueLines}
+
+【未来7天待触发提醒】
+${upcomingLines}`;
 }

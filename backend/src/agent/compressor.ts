@@ -2,7 +2,7 @@ import { Env } from '../types';
 import { addDays } from '../utils/time';
 import { callGeminiWithRetry, GeminiContent } from './gemini';
 
-const MAX_RECENT_MESSAGES = 6; // 保留最近 6 条（3 问 3 答）
+const MAX_RECENT_MESSAGES = 16; // 保留最近 16 条（8 问 8 答）
 
 export interface CompressedHistory {
   contents: GeminiContent[];
