@@ -334,7 +334,7 @@ export function ReportPage({
                 </h1>
                 {!(drillMajor && tab === 'bill') && (
                   <span className="hidden lg:inline text-sm text-[#475569] font-medium">
-                    {tab === 'bill' ? '账单总览' : tab === 'task' ? '周期任务' : tab === 'todo' ? '待办统计' : '记事与提醒'}
+                    {tab === 'bill' ? '账单总览' : tab === 'task' ? '任务' : tab === 'todo' ? '待办统计' : '记事与提醒'}
                   </span>
                 )}
               </div>
@@ -797,26 +797,6 @@ export function ReportPage({
                     </div>
                   )}
                 </article>
-              </div>
-
-              {/* 上下文快捷分析入口 */}
-              <div className="flex items-center gap-2.5 overflow-x-auto pb-0.5 no-scrollbar flex-wrap">
-                {(
-                  [
-                    `${timeDisplayLabel}为什么${flowType === 'expense' ? '花得比较多' : '收入有变化'}？`,
-                    `对比上期变化最大的分类是什么？`,
-                  ] as const
-                ).map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => onRequestAiAnalysis(prompt)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#f1f5f9] text-xs font-medium text-[#475569] hover:text-[#0f172a] whitespace-nowrap active:scale-95 transition"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-[#f59e0b]" />
-                    {prompt}
-                  </button>
-                ))}
               </div>
 
               {/* 轻量待补金额提醒（仅当有待补账单时出现） */}
