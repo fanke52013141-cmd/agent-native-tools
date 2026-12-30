@@ -314,7 +314,7 @@ export function ChatPage({
               subtitle: upd.subtitle,
               statusTag:
                 nextAmt !== null && prevAmt !== nextAmt
-                  ? `¥${prevAmt.toFixed(0)} → ¥${nextAmt.toFixed(0)} · 已改`
+                  ? `¥${prevAmt.toFixed(2)} → ¥${nextAmt.toFixed(2)} · 已改`
                   : upd.statusTag,
               data: { ...c.data, ...upd.data },
             }),
@@ -833,12 +833,12 @@ export function ChatPage({
               (c) => ({
                 ...c,
                 title: `${updated.major_category} · ${updated.minor_category}`,
-                subtitle: `${updated.bill_date}｜${updated.note || '无备注'}`,
+                subtitle: `${updated.bill_date} · ${updated.note || '无备注'}`,
                 statusTag:
                   updated.amount !== null
-                    ? `${updated.flow_type === 'income' ? '+' : '-'}¥${updated.amount.toFixed(2)}`
+                    ? `${updated.flow_type === 'income' ? '收入' : '支出'} ¥${updated.amount.toFixed(2)}`
                     : '待补金额',
-                badgeColor: updated.amount === null ? 'amber' : updated.flow_type === 'income' ? 'emerald' : 'indigo',
+                badgeColor: updated.amount === null ? 'rose' : updated.flow_type === 'income' ? 'emerald' : 'amber',
                 data: {
                   ...c.data,
                   flowType: updated.flow_type,

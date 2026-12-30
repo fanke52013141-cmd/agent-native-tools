@@ -254,6 +254,7 @@ export async function toolUpdateBill(
     });
   }
 
+  const flowLabel = u.flow_type === 'income' ? '收入' : '支出';
   const amtStr = u.amount !== null ? `¥${u.amount.toFixed(2)}` : '待补金额';
 
   return {
@@ -264,7 +265,7 @@ export async function toolUpdateBill(
         type: 'bill',
         title: `${u.major_category} · ${u.minor_category}`,
         subtitle: `${u.bill_date} · ${u.note}`,
-        statusTag: `已更新 · ${amtStr}`,
+        statusTag: u.amount !== null ? `已更新 · ${flowLabel} ${amtStr}` : '已更新 · 待补金额',
         badgeColor: 'emerald',
         data: {
           id: u.id,
