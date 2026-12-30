@@ -55,3 +55,20 @@ body,
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes aiLifeWaveDrift {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.wave-drift-front {
+  animation: aiLifeWaveDrift 3s linear infinite;
+}
+
+.wave-drift-back {
+  animation: aiLifeWaveDrift 4.6s linear infinite reverse;
+}

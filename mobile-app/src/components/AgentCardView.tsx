@@ -5,15 +5,16 @@ import {
   Circle,
   Download,
   FileSpreadsheet,
-  Flame,
   MessageSquarePlus,
   Pencil,
   Receipt,
   Sparkles,
   StickyNote,
+  Target,
 } from 'lucide-react';
 import { AgentCard, ApiClient } from '../lib/api';
 import { downloadExcelFile } from '../lib/download';
+import { WaterWaveOrb } from './Charts';
 import { EditableBill, EditableNote, EditableTaskCard, EditableTodo } from './EditDrawers';
 
 function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: boolean }) {
@@ -29,7 +30,7 @@ function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: bool
       return <CheckCircle2 className={`${cls} text-[#10b981]`} />;
     case 'task_card':
     case 'checkin':
-      return <Flame className={`${cls} text-[#f59e0b]`} />;
+      return <Target className={`${cls} text-[#d97706] stroke-[2.2]`} />;
     case 'export':
       return <FileSpreadsheet className={`${cls} text-[#10b981]`} />;
     case 'feedback':
@@ -37,6 +38,15 @@ function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: bool
     default:
       return <Sparkles className={`${cls} text-[#f59e0b]`} />;
   }
+}
+
+function parseCheckinRatio(card: AgentCard): { done: number; target: number } | null {
+  if (typeof card.data.done === 'number' && typeof card.data.target === 'number' && card.data.target > 0) {
+    return { done: card.data.done, target: card.data.target };
+  }
+  const m = (card.statusTag || '').match(/(\d+)\s*\/\s*(\d+)/);
+  if (m) return { done: Number(m[1]), target: Number(m[2]) };
+  return null;
 }
 
 /** 严格对齐 Stitch 优化版助手主页的极简无色条纯白卡片 */
@@ -147,7 +157,11 @@ export function AgentCardView({
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-9 h-9 rounded-full bg-[#f8fafc] flex items-center justify-center shrink-0">
+          <span
+            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+              card.type === 'task_card' || card.type === 'checkin' ? 'bg-[#fef3c7]' : 'bg-[#f8fafc]'
+            }`}
+          >
             <CardIcon type={card.type} isIncome={card.data.flowType === 'income'} />
           </span>
           <div className="min-w-0">
@@ -164,12 +178,20 @@ export function AgentCardView({
 
         <div className="flex items-center gap-2 shrink-0">
           {card.type === 'checkin' && !isDeleted ? (
-            <div className="flex items-center gap-1.5">
-              {card.statusTag && <span className="text-xs font-semibold text-[#475569] tabular-nums">{card.statusTag}</span>}
-              <span className="w-8 h-8 rounded-full bg-[#f8fafc] flex items-center justify-center text-[#10b981]">
-                <CheckCircle2 className="w-5 h-5" />
-              </span>
-            </div>
+            (() => {
+              const ratio = parseCheckinRatio(card);
+              if (ratio) {
+                return <WaterWaveOrb done={ratio.done} target={ratio.target} size={42} />;
+              }
+              return (
+                <div className="flex items-center gap-1.5">
+                  {card.statusTag && <span className="text-xs font-semibold text-[#475569] tabular-nums">{card.statusTag}</span>}
+                  <span className="w-8 h-8 rounded-full bg-[#ecfdf5] flex items-center justify-center text-[#10b981]">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </span>
+                </div>
+              );
+            })()
           ) : (
             <>
               {card.statusTag && (

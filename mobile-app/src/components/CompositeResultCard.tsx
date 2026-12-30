@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Bell, CheckCircle2, ChevronDown, ChevronUp, Circle, Flame, Receipt, StickyNote } from 'lucide-react';
+import { Bell, CheckCircle2, ChevronDown, ChevronUp, Circle, Receipt, StickyNote, Target } from 'lucide-react';
 import { AgentCard } from '../lib/api';
+import { WaterWaveOrb } from './Charts';
 import { EditableBill, EditableNote, EditableTaskCard, EditableTodo } from './EditDrawers';
 
 interface CompositeProps {
@@ -243,25 +244,34 @@ export function CompositeResultCard({
         {tasks.length > 0 && (
           <div className="px-4 py-2.5 space-y-1">
             <div className="text-[11px] font-semibold text-[#64748b] flex items-center gap-1 pb-0.5">
-              <Flame className="w-3.5 h-3.5 text-[#f59e0b]" />
+              <Target className="w-3.5 h-3.5 text-[#d97706]" />
               <span>任务与打卡</span>
             </div>
-            {tasks.map(({ card, key }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => openTask(card)}
-                className="w-full min-h-[44px] py-1.5 flex items-center justify-between gap-2 text-left active:opacity-70 transition"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-[#0f172a] truncate">{card.title}</div>
-                  {card.subtitle && <div className="text-[11px] text-[#64748b] truncate">{card.subtitle}</div>}
-                </div>
-                {card.statusTag && (
-                  <span className="text-xs font-semibold text-[#0f172a] tabular-nums shrink-0">{card.statusTag}</span>
-                )}
-              </button>
-            ))}
+            {tasks.map(({ card, key }) => {
+              const m = (card.statusTag || '').match(/(\d+)\s*\/\s*(\d+)/);
+              const orbDone = typeof card.data.done === 'number' ? card.data.done : m ? Number(m[1]) : null;
+              const orbTarget = typeof card.data.target === 'number' ? card.data.target : m ? Number(m[2]) : null;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => openTask(card)}
+                  className="w-full min-h-[44px] py-1.5 flex items-center justify-between gap-2 text-left active:opacity-70 transition"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-[#0f172a] truncate">{card.title}</div>
+                    {card.subtitle && <div className="text-[11px] text-[#64748b] truncate">{card.subtitle}</div>}
+                  </div>
+                  {card.type === 'checkin' && orbDone !== null && orbTarget && orbTarget > 0 ? (
+                    <WaterWaveOrb done={orbDone} target={orbTarget} size={36} />
+                  ) : (
+                    card.statusTag && (
+                      <span className="text-xs font-semibold text-[#0f172a] tabular-nums shrink-0">{card.statusTag}</span>
+                    )
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

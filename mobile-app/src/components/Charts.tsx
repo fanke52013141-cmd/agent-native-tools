@@ -156,3 +156,79 @@ export function ProgressRing({
     </div>
   );
 }
+
+/** 液态水波纹进度球：用球内液面面积直观表示任务完成度（如 1/3、2/3、3/3） */
+export function WaterWaveOrb({
+  done,
+  target,
+  size = 42,
+}: {
+  done: number;
+  target: number;
+  size?: number;
+}) {
+  const safeTarget = Math.max(1, Number.isFinite(target) ? target : 1);
+  const safeDone = Math.max(0, Number.isFinite(done) ? done : 0);
+  const ratio = Math.max(0, Math.min(1, safeDone / safeTarget));
+  const achieved = safeDone >= safeTarget;
+  const waveColor = achieved ? '#10b981' : '#ffd84d';
+  const waveBackColor = achieved ? '#6ee7b7' : '#fde68a';
+  const ringColor = achieved ? '#a7f3d0' : safeDone > 0 ? '#fde68a' : '#e2e8f0';
+  const bgColor = achieved ? '#ecfdf5' : '#f8fafc';
+  const textColor = achieved && ratio >= 0.5 ? '#ffffff' : '#0f172a';
+
+  return (
+    <div
+      className="relative rounded-full overflow-hidden shrink-0 flex items-center justify-center select-none"
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: bgColor,
+        boxShadow: `inset 0 0 0 1.5px ${ringColor}`,
+      }}
+      role="img"
+      aria-label={`已完成 ${safeDone}/${safeTarget}`}
+    >
+      {ratio > 0 && (
+        <div
+          className="absolute inset-x-0 bottom-0 transition-all duration-500 ease-out"
+          style={{ height: `${Math.min(100, ratio * 100)}%` }}
+        >
+          {/* 后层浅色波浪 */}
+          {ratio < 1 && (
+            <div className="wave-drift-back absolute -top-[5px] left-0 w-[200%] h-[8px] pointer-events-none">
+              <svg viewBox="0 0 120 12" preserveAspectRatio="none" className="w-full h-full block">
+                <path
+                  d="M0 6 Q 15 0, 30 6 T 60 6 T 90 6 T 120 6 V12 H0 Z"
+                  fill={waveBackColor}
+                />
+              </svg>
+            </div>
+          )}
+          {/* 前层主色波浪 */}
+          {ratio < 1 && (
+            <div className="wave-drift-front absolute -top-[4px] left-0 w-[200%] h-[7px] pointer-events-none">
+              <svg viewBox="0 0 120 12" preserveAspectRatio="none" className="w-full h-full block">
+                <path
+                  d="M0 6 Q 15 11, 30 6 T 60 6 T 90 6 T 120 6 V12 H0 Z"
+                  fill={waveColor}
+                />
+              </svg>
+            </div>
+          )}
+          {/* 液面以下实体填充 */}
+          <div className="w-full h-full" style={{ backgroundColor: waveColor }} />
+        </div>
+      )}
+      <span
+        className="relative z-10 font-bold tabular-nums leading-none"
+        style={{
+          fontSize: size >= 40 ? 11 : 10,
+          color: textColor,
+        }}
+      >
+        {safeDone}/{safeTarget}
+      </span>
+    </div>
+  );
+}
