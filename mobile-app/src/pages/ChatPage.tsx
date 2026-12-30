@@ -1,5 +1,5 @@
 import { FormEvent, Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Bell, ChevronUp, Loader2, LogOut, PenLine, Plus, RotateCcw, User } from 'lucide-react';
+import { ArrowUp, Bell, BellRing, ChevronUp, Loader2, LogOut, PenLine, Plus, RotateCcw, User } from 'lucide-react';
 import { AgentCardView } from '../components/AgentCardView';
 import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
@@ -15,6 +15,7 @@ import {
 import { MarkdownText } from '../components/MarkdownText';
 import { BrandMark } from '../components/Pickers';
 import { AgentCard, ApiClient, buildClientTime, ChatContextHint, ChatMessageItem, DueReminder } from '../lib/api';
+import { isAndroidNative } from '../lib/strongReminders';
 
 const QUICK_EXAMPLES = [
   '早上吃了一个包子花了5块',
@@ -79,6 +80,7 @@ interface Props {
   onConsumeDraftPrefill: () => void;
   onClearDraftContext?: () => void;
   onOpenReminders: () => void;
+  onOpenReminderSettings?: () => void;
   onLogout: () => void;
   onUnauthorized: () => void;
   onDataMutated: () => void;
@@ -99,6 +101,7 @@ export function ChatPage({
   onConsumeDraftPrefill,
   onClearDraftContext,
   onOpenReminders,
+  onOpenReminderSettings,
   onLogout,
   onUnauthorized,
   onDataMutated,
@@ -529,6 +532,19 @@ export function ChatPage({
                     今日 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
                   </div>
                 </div>
+                {isAndroidNative() && onOpenReminderSettings && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      onOpenReminderSettings();
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#f8fafc] text-xs font-semibold text-[#0f172a] flex items-center gap-2"
+                  >
+                    <BellRing className="w-3.5 h-3.5 text-[#f59e0b]" />
+                    系统强提醒设置
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

@@ -26,6 +26,52 @@
 
         </activity>
 
+        <!-- 锁屏/熄屏全屏强提醒闹钟页 -->
+        <activity
+            android:name=".reminders.ReminderAlarmActivity"
+            android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:exported="false" />
+
+        <!-- 持续响铃 + 震动 + 悬浮窗强提醒前台服务 -->
+        <service
+            android:name=".reminders.ReminderOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- 精准闹钟触发接收器 -->
+        <receiver
+            android:name=".reminders.ReminderAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.ailife.agent.ACTION_FIRE_REMINDER" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 通知栏快捷操作接收器 -->
+        <receiver
+            android:name=".reminders.ReminderActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.ailife.agent.ACTION_REMINDER_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 开机/覆盖安装/精准闹钟授权变更后自动恢复闹钟 -->
+        <receiver
+            android:name=".reminders.ReminderBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -40,4 +86,13 @@
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 </manifest>

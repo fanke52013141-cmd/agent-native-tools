@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Bell, X } from 'lucide-react';
+import { Bell, BellRing, X } from 'lucide-react';
 import { ApiClient, DueReminder } from '../lib/api';
+import { isAndroidNative } from '../lib/strongReminders';
 
 interface Props {
   api: ApiClient;
@@ -8,9 +9,10 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onHandled: (handledId: number, toastMsg: string) => void;
+  onOpenSettings?: () => void;
 }
 
-export function ReminderModal({ api, reminders, open, onClose, onHandled }: Props) {
+export function ReminderModal({ api, reminders, open, onClose, onHandled, onOpenSettings }: Props) {
   const [busyId, setBusyId] = useState<number | null>(null);
 
   if (!open || reminders.length === 0) return null;
@@ -91,6 +93,22 @@ export function ReminderModal({ api, reminders, open, onClose, onHandled }: Prop
             );
           })}
         </div>
+
+        {isAndroidNative() && onOpenSettings && (
+          <div className="px-5 py-3 bg-[#f8fafc] border-t border-[#f1f5f9]">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSettings();
+              }}
+              className="w-full py-2 rounded-full bg-white border border-[#e2e8f0] text-xs font-semibold text-[#0f172a] inline-flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+            >
+              <BellRing className="w-3.5 h-3.5 text-[#f59e0b]" />
+              开启系统强弹窗 / 悬浮窗权限 →
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -6,8 +6,10 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { Bell, BarChart3, Calendar, LogOut, MessageCircle, Undo2 } from 'lucide-react';
 import { BrandMark } from './components/Pickers';
 import { ReminderModal } from './components/ReminderModal';
+import { StrongReminderSettingsModal } from './components/StrongReminderSettingsModal';
 import { ApiClient, buildClientTime, ChatContextHint, DueReminder } from './lib/api';
 import { syncNativeReminderNotifications } from './lib/notifications';
+import { cancelStrongReminder, clearStrongReminderAuth, syncStrongReminderAuth } from './lib/strongReminders';
 import { clearAuthSession, loadAuthSession, saveAuthSession } from './lib/storage';
 import { ChatPage } from './pages/ChatPage';
 import { LoginPage } from './pages/LoginPage';
@@ -35,6 +37,7 @@ export default function App() {
 
   const [dueReminders, setDueReminders] = useState<DueReminder[]>([]);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
+  const [reminderSettingsOpen, setReminderSettingsOpen] = useState(false);
   const [sidebarLogoutOpen, setSidebarLogoutOpen] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
   const [draftPrefill, setDraftPrefill] = useState<string | null>(null);
@@ -59,6 +62,8 @@ export default function App() {
   activeTabRef.current = activeTab;
   const reminderModalOpenRef = useRef(reminderModalOpen);
   reminderModalOpenRef.current = reminderModalOpen;
+  const reminderSettingsOpenRef = useRef(reminderSettingsOpen);
+  reminderSettingsOpenRef.current = reminderSettingsOpen;
   const dueRemindersRef = useRef(dueReminders);
   dueRemindersRef.current = dueReminders;
 
@@ -76,9 +81,11 @@ export default function App() {
     if (unauthorizedGuardRef.current) return;
     unauthorizedGuardRef.current = true;
     clearAuthSession().catch(() => undefined);
+    clearStrongReminderAuth().catch(() => undefined);
     setToken('');
     setDueReminders([]);
     setReminderModalOpen(false);
+    setReminderSettingsOpen(false);
     setActiveTab('chat');
     setLoginNotice('登录状态已过期，请重新登录');
   }, []);
@@ -166,6 +173,7 @@ export default function App() {
   useEffect(() => {
     if (!token) return;
     unauthorizedGuardRef.current = false;
+    syncStrongReminderAuth(apiBase, token).catch(() => undefined);
     fetchDueReminders(true);
 
     const interval = setInterval(() => {
@@ -205,6 +213,10 @@ export default function App() {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => Promise<void> } | null = null;
     CapApp.addListener('backButton', () => {
+      if (reminderSettingsOpenRef.current) {
+        setReminderSettingsOpen(false);
+        return;
+      }
       if (reminderModalOpenRef.current) {
         dueRemindersRef.current.forEach((r) => dismissedReminderIdsRef.current.add(r.id));
         setReminderModalOpen(false);
@@ -291,6 +303,7 @@ export default function App() {
   const handleReminderHandled = (handledId: number, msg: string) => {
     if (handledId > 0) {
       dismissedReminderIdsRef.current.delete(handledId);
+      cancelStrongReminder(handledId).catch(() => undefined);
       setDueReminders((prev) => {
         const next = prev.filter((r) => r.id !== handledId);
         if (next.length === 0) setReminderModalOpen(false);
@@ -310,10 +323,12 @@ export default function App() {
 
   const handleLogout = async () => {
     await clearAuthSession();
+    await clearStrongReminderAuth();
     dismissedReminderIdsRef.current.clear();
     setToken('');
     setDueReminders([]);
     setReminderModalOpen(false);
+    setReminderSettingsOpen(false);
     setLoginNotice('');
     setActiveTab('chat');
   };
@@ -439,6 +454,7 @@ export default function App() {
                 setReminderModalOpen(true);
               }
             }}
+            onOpenReminderSettings={() => setReminderSettingsOpen(true)}
             onLogout={handleLogout}
             onUnauthorized={handleUnauthorized}
             onDataMutated={handleDataMutated}
@@ -542,6 +558,13 @@ export default function App() {
         open={reminderModalOpen}
         onClose={handleCloseReminderModal}
         onHandled={handleReminderHandled}
+        onOpenSettings={() => setReminderSettingsOpen(true)}
+      />
+
+      <StrongReminderSettingsModal
+        open={reminderSettingsOpen}
+        onClose={() => setReminderSettingsOpen(false)}
+        onToast={showToast}
       />
 
       {toast && (
