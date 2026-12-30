@@ -274,6 +274,7 @@ export async function toolUpdateBill(
           majorCategory: u.major_category,
           minorCategory: u.minor_category,
           amount: u.amount,
+          prevAmount: u.prev.amount,
           amountFen: u.amount_fen,
           billDate: u.bill_date,
           note: u.note,

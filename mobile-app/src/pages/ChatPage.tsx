@@ -1,6 +1,7 @@
 import { FormEvent, Fragment, useEffect, useRef, useState } from 'react';
 import { ArrowUp, Bell, ChevronUp, Loader2, LogOut, PenLine, RotateCcw, User } from 'lucide-react';
 import { AgentCardView } from '../components/AgentCardView';
+import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
   BillEditDrawer,
   EditableBill,
@@ -24,6 +25,33 @@ const QUICK_EXAMPLES = [
   '分析一下本月的消费情况',
 ];
 
+function isPureWriteConfirmation(content: string, cards: AgentCard[]): boolean {
+  if (!cards || cards.length === 0) return false;
+  const hasAnalysisOrStats = cards.some((c) => c.type === 'stats' || c.type === 'export');
+  if (hasAnalysisOrStats) return false;
+  const lines = content.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (lines.length === 0) return true;
+  return lines.every((l) =>
+    /^(已记下|已记录|已更新|已删除|已添加到|提醒已设|任务卡已创建|已打卡|已勾选|已改回|已顺延|已归档|已恢复|已转为|【)/.test(l),
+  );
+}
+
+function isTouchDevice(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(pointer: coarse)').matches;
+}
+
+function countActionableCards(cards: AgentCard[]): number {
+  let count = 0;
+  for (const c of cards) {
+    if (c.type === 'bill' || c.type === 'note' || c.type === 'reminder' || c.type === 'task_card' || c.type === 'checkin') {
+      count += 1;
+    } else if (c.type === 'todo' && Array.isArray(c.data.items)) {
+      count += (c.data.items as unknown[]).length;
+    }
+  }
+  return count;
+}
 function formatDateDivider(ymd: string, todayYmd: string): string {
   if (ymd === todayYmd) return '今天';
   const [y, m, d] = todayYmd.split('-').map(Number);
@@ -264,6 +292,33 @@ export function ChatPage({
     try {
       const res = await api.sendChat(text, { requestId, context: activeCtx });
       if (activeCtx) onClearDraftContext?.();
+      const returnedCards = res.cards || [];
+
+      // P0: 若本轮包含 update_bill 改账且返回了 prevAmount，同步原地更新历史对话里的原账单卡片并显示变化提示！
+      const billUpdates = returnedCards.filter(
+        (c) => c.type === 'bill' && Number(c.data.id) > 0 && c.data.prevAmount !== undefined && c.data.prevAmount !== null,
+      );
+      if (billUpdates.length > 0) {
+        billUpdates.forEach((upd) => {
+          const id = Number(upd.data.id);
+          const prevAmt = Number(upd.data.prevAmount);
+          const nextAmt = upd.data.amount !== null && upd.data.amount !== undefined ? Number(upd.data.amount) : null;
+          patchCardInMessages(
+            (c) => c.type === 'bill' && Number(c.data.id) === id,
+            (c) => ({
+              ...c,
+              title: upd.title,
+              subtitle: upd.subtitle,
+              statusTag:
+                nextAmt !== null && prevAmt !== nextAmt
+                  ? `¥${prevAmt.toFixed(0)} → ¥${nextAmt.toFixed(0)} · 已改`
+                  : upd.statusTag,
+              data: { ...c.data, ...upd.data },
+            }),
+          );
+        });
+      }
+
       setMessages((prev) => [
         ...prev,
         {
@@ -271,7 +326,7 @@ export function ChatPage({
           sessionDate: buildClientTime().date,
           role: 'assistant',
           content: res.reply,
-          cards: res.cards || [],
+          cards: returnedCards,
           createdAt: new Date().toISOString(),
           requestId: res.requestId || requestId,
           requestStatus: res.status,
@@ -523,78 +578,109 @@ export function ChatPage({
                     </div>
                   )}
                   <div className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-stretch'}`}>
-                    <div
-                      className={
-                        m.role === 'user'
-                          ? 'max-w-[85%] bg-[#ffd84d] text-black rounded-xl px-4 py-3 text-sm font-medium leading-relaxed whitespace-pre-wrap shadow-sm'
-                          : m.failed
-                            ? 'bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-xl px-4 py-3 text-sm leading-relaxed'
-                            : 'bg-white text-[#0f172a] border border-[#f1f5f9] rounded-xl p-5 shadow-sm'
-                      }
-                    >
-                      {m.role === 'assistant' && !m.failed ? <MarkdownText content={m.content} /> : m.content}
-                      {m.failed && m.retryPrompt && (
-                        <div className="mt-2.5 pt-2.5 border-t border-[#fecaca] flex items-center gap-2.5">
-                          <button
-                            type="button"
-                            disabled={sending}
-                            onClick={() => sendText(m.retryPrompt!, m.id, m.requestId)}
-                            className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-[#ef4444] text-white active:scale-95 transition disabled:opacity-50"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            重试发送
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setInput(m.retryPrompt!);
-                              textareaRef.current?.focus();
-                            }}
-                            className="text-xs font-medium text-[#dc2626] underline"
-                          >
-                            改写内容
-                          </button>
-                        </div>
-                      )}
-                      {!m.failed && m.requestStatus === 'partial' && m.requestId && (
-                        <div className="mt-2.5 pt-2.5 border-t border-[#f1f5f9] flex items-center justify-between gap-2">
-                          <span className="text-xs text-[#f59e0b] font-medium">
-                            部分已完成 · {(m.actions || []).filter((a) => a.status === 'failed').length} 项待重试
-                          </span>
-                          <button
-                            type="button"
-                            disabled={sending}
-                            onClick={() => handleRetryPartial(m)}
-                            className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-[#ffd84d] text-black active:scale-95 transition disabled:opacity-50"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            仅重试失败项
-                          </button>
-                        </div>
-                      )}
-                      {!m.failed && m.requestStatus === 'incomplete' && (
-                        <div className="mt-2 text-xs text-[#f59e0b]">本批因内容过长未写入，请拆分后继续发送。</div>
-                      )}
-                    </div>
+                    {(() => {
+                      const hasCards = m.role === 'assistant' && m.cards && m.cards.length > 0;
+                      const hideDuplicateBubble =
+                        hasCards &&
+                        !m.failed &&
+                        m.requestStatus !== 'partial' &&
+                        m.requestStatus !== 'incomplete' &&
+                        isPureWriteConfirmation(m.content, m.cards);
+                      const isComposite =
+                        hasCards &&
+                        countActionableCards(m.cards) >= 2 &&
+                        !m.cards.some((c) => c.type === 'stats' || c.type === 'export');
 
-                    {m.role === 'assistant' && m.cards && m.cards.length > 0 && (
-                      <div className="w-full">
-                        {m.cards.map((card, cIdx) => (
-                          <AgentCardView
-                            key={cIdx}
-                            card={card}
-                            api={api}
-                            onEditBill={setEditingBill}
-                            onEditTodo={setEditingTodo}
-                            onEditNote={setEditingNote}
-                            onEditTaskCard={setEditingTaskCard}
-                            onToggleTodo={handleToggleChatTodo}
-                            onUnauthorized={onUnauthorized}
-                            onToast={onToast}
-                          />
-                        ))}
-                      </div>
-                    )}
+                      return (
+                        <>
+                          {!hideDuplicateBubble && (
+                            <div
+                              className={
+                                m.role === 'user'
+                                  ? 'max-w-[85%] bg-[#ffd84d] text-black rounded-2xl px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap shadow-xs'
+                                  : m.failed
+                                    ? 'bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-2xl px-4 py-3 text-sm leading-relaxed'
+                                    : 'bg-white text-[#0f172a] border border-[#f1f5f9] rounded-2xl p-4 shadow-xs'
+                              }
+                            >
+                              {m.role === 'assistant' && !m.failed ? <MarkdownText content={m.content} /> : m.content}
+                              {m.failed && m.retryPrompt && (
+                                <div className="mt-2.5 pt-2.5 border-t border-[#fecaca] flex items-center gap-2.5">
+                                  <button
+                                    type="button"
+                                    disabled={sending}
+                                    onClick={() => sendText(m.retryPrompt!, m.id, m.requestId)}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#ef4444] text-white active:scale-95 transition disabled:opacity-50"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    重试发送
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setInput(m.retryPrompt!);
+                                      textareaRef.current?.focus();
+                                    }}
+                                    className="text-xs font-medium text-[#dc2626] underline"
+                                  >
+                                    改写内容
+                                  </button>
+                                </div>
+                              )}
+                              {!m.failed && m.requestStatus === 'partial' && m.requestId && (
+                                <div className="mt-2.5 pt-2.5 border-t border-[#f1f5f9] flex items-center justify-between gap-2">
+                                  <span className="text-xs text-[#f59e0b] font-medium">
+                                    部分已完成 · {(m.actions || []).filter((a) => a.status === 'failed').length} 项待重试
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={sending}
+                                    onClick={() => handleRetryPartial(m)}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#ffd84d] text-black active:scale-95 transition disabled:opacity-50"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    仅重试失败项
+                                  </button>
+                                </div>
+                              )}
+                              {!m.failed && m.requestStatus === 'incomplete' && (
+                                <div className="mt-2 text-xs text-[#f59e0b]">本批因内容过长未写入，请拆分后继续发送。</div>
+                              )}
+                            </div>
+                          )}
+
+                          {hasCards && (
+                            <div className={hideDuplicateBubble ? 'w-full' : 'w-full mt-2'}>
+                              {isComposite ? (
+                                <CompositeResultCard
+                                  cards={m.cards}
+                                  onEditBill={setEditingBill}
+                                  onEditTodo={setEditingTodo}
+                                  onEditNote={setEditingNote}
+                                  onEditTaskCard={setEditingTaskCard}
+                                  onToggleTodo={handleToggleChatTodo}
+                                />
+                              ) : (
+                                m.cards.map((card, cIdx) => (
+                                  <AgentCardView
+                                    key={cIdx}
+                                    card={card}
+                                    api={api}
+                                    onEditBill={setEditingBill}
+                                    onEditTodo={setEditingTodo}
+                                    onEditNote={setEditingNote}
+                                    onEditTaskCard={setEditingTaskCard}
+                                    onToggleTodo={handleToggleChatTodo}
+                                    onUnauthorized={onUnauthorized}
+                                    onToast={onToast}
+                                  />
+                                ))
+                              )}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </Fragment>
               );
@@ -629,13 +715,14 @@ export function ChatPage({
               composingRef.current = false;
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing) {
+              // 手机触控端回车默认换行、点击发送提交；桌面端回车提交、Shift+Enter 换行
+              if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
                 e.preventDefault();
                 sendText(input);
               }
             }}
             placeholder="记一笔、建任务或问问情况..."
-            className="flex-1 bg-transparent resize-none text-base text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none max-h-[100px] py-1.5 leading-snug"
+            className="flex-1 bg-transparent resize-none text-[15px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none max-h-[120px] py-1.5 leading-snug"
           />
           <button
             type="submit"

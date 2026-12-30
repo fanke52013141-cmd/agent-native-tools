@@ -198,6 +198,11 @@ app.post('/api/chat', async (c) => {
       contextHint,
       ctx: c.executionCtx,
     });
+    if (result.toolCalls.some((t) => !t.startsWith('query_') && t !== 'search_records' && t !== 'get_analytics_snapshot')) {
+      c.executionCtx.waitUntil(
+        refreshAnalytics(c.env, { asOf: clientTime.date, mode: 'incremental' }).catch(() => undefined),
+      );
+    }
     return c.json({ ok: true, ...result });
   } catch (err) {
     if (err instanceof RequestConflictError) {
@@ -601,6 +606,7 @@ app.post('/api/task-cards/:id/checkins', async (c) => {
 
   return c.json({
     ok: true,
+    requestId: res.data!.checkinId,
     replayed: Boolean(res.replayed),
     checkinId: res.data.checkinId,
     done: res.data.done,
@@ -787,7 +793,7 @@ app.post('/api/reminders/:id/action', async (c) => {
 app.get('/api/views/schedule', async (c) => {
   const today = c.req.query('today') || getShanghaiYMD();
   const selectedDate = c.req.query('date') || today;
-  const mb = getMonthBounds(today);
+  const mb = getMonthBounds(selectedDate);
 
   const [todayTodosRes, overdueTodosRes, taskStats, notesRes] = await Promise.all([
     c.env.DB.prepare(
@@ -804,7 +810,7 @@ app.get('/api/views/schedule', async (c) => {
     )
       .bind(today)
       .all(),
-    getTaskCardStats(c.env.DB, mb.start, mb.end, today),
+    getTaskCardStats(c.env.DB, mb.start, mb.end, selectedDate),
     c.env.DB.prepare(
       `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
        FROM notes WHERE is_deleted = 0

@@ -16,13 +16,12 @@ import {
   Layers,
   LayoutGrid,
   Pencil,
-  PieChart,
   SlidersHorizontal,
   Sparkles,
   StickyNote,
   Wallet,
 } from 'lucide-react';
-import { DonutChart, DonutSlice, getCategoryColor, ProgressRing } from '../components/Charts';
+import { getCategoryColor, ProgressRing } from '../components/Charts';
 import {
   BillEditDrawer,
   EditableBill,
@@ -86,6 +85,7 @@ export function ReportPage({
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
 
   const [billStats, setBillStats] = useState<Awaited<ReturnType<ApiClient['getBillStats']>> | null>(null);
+  const [billSnap, setBillSnap] = useState<Awaited<ReturnType<ApiClient['queryAnalytics']>> | null>(null);
   const [taskStats, setTaskStats] = useState<Awaited<ReturnType<ApiClient['getTaskStats']>> | null>(null);
   const [todoStats, setTodoStats] = useState<Awaited<ReturnType<ApiClient['getTodoStats']>> | null>(null);
   const [noteStats, setNoteStats] = useState<Awaited<ReturnType<ApiClient['getNoteStats']>> | null>(null);
@@ -176,14 +176,24 @@ export function ReportPage({
     const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
-      const [b, t, td, n] = await Promise.all([
+      const [b, t, td, n, snap] = await Promise.all([
         api.getBillStats(timeQuery, flowType),
         api.getTaskStats(timeQuery),
         api.getTodoStats(timeQuery),
         api.getNoteStats(timeQuery),
+        api
+          .queryAnalytics({
+            domain: 'bill',
+            period: timeMode === 'custom' ? 'custom' : timeMode === 'year' ? String(selectedYear) : selectedMonth,
+            startDate: timeMode === 'custom' ? customStart : undefined,
+            endDate: timeMode === 'custom' ? customEnd : undefined,
+            flowType,
+          })
+          .catch(() => null),
       ]);
       if (seq === reqSeqRef.current) {
         setBillStats(b);
+        setBillSnap(snap);
         setTaskStats(t);
         setTodoStats(td);
         setNoteStats(n);
@@ -278,30 +288,6 @@ export function ReportPage({
       });
     }
   };
-
-  const billDonutSlices: DonutSlice[] = useMemo(() => {
-    if (!billStats || billStats.majors.length === 0) return [];
-    const top = billStats.majors.slice(0, 3).map((m, idx) => ({
-      label: m.majorCategory,
-      value: m.amount,
-      ratio: m.ratio,
-      color: getCategoryColor(idx, flowType),
-      clickable: true,
-    }));
-    const rest = billStats.majors.slice(3);
-    if (rest.length > 0) {
-      const restVal = rest.reduce((s, r) => s + r.amount, 0);
-      const restRatio = rest.reduce((s, r) => s + r.ratio, 0);
-      top.push({
-        label: '其他',
-        value: restVal,
-        ratio: restRatio,
-        color: '#e2e8f0',
-        clickable: false,
-      });
-    }
-    return top;
-  }, [billStats, flowType]);
 
   const activeMajorObj = drillMajor ? billStats?.majors.find((m) => m.majorCategory === drillMajor) || null : null;
   const activeMajorIdx = drillMajor && billStats ? Math.max(0, billStats.majors.findIndex((m) => m.majorCategory === drillMajor)) : 0;
@@ -615,7 +601,6 @@ export function ReportPage({
                         <span className="text-sm font-semibold text-[#0f172a] tabular-nums">
                           {b.amount === null ? '待补' : `¥${b.amount.toFixed(2)}`}
                         </span>
-                        <Pencil className="w-3.5 h-3.5 text-[#94a3b8]" />
                       </div>
                     </button>
                   ))}
@@ -656,12 +641,37 @@ export function ReportPage({
                   <div className="flex items-center gap-1.5">
                     <Wallet className="w-3.5 h-3.5" />
                     <span>
-                      {flowType === 'expense' ? '收入' : '支出'} ¥
-                      {billStats.otherFlowTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {billSnap?.status === 'ready' && billSnap.comparisons?.previous?.deltaFen !== undefined
+                        ? `较上期 ${billSnap.comparisons.previous.deltaFen >= 0 ? '+' : ''}¥${(billSnap.comparisons.previous.deltaFen / 100).toFixed(0)}${
+                            billSnap.comparisons.previous.changeBp !== null && billSnap.comparisons.previous.changeBp !== undefined
+                              ? ` (${billSnap.comparisons.previous.changeBp >= 0 ? '+' : ''}${(billSnap.comparisons.previous.changeBp / 100).toFixed(0)}%)`
+                              : ''
+                          }`
+                        : `${flowType === 'expense' ? '收入' : '支出'} ¥${billStats.otherFlowTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                     </span>
                   </div>
                 </div>
               </section>
+
+              {/* 上下文快捷分析入口（自动携带当前所选时间、收支与分类） */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+                {(
+                  [
+                    `${timeDisplayLabel}为什么${flowType === 'expense' ? '花得比较多' : '收入有变化'}？`,
+                    `对比上期变化最大的分类是什么？`,
+                  ] as const
+                ).map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    onClick={() => onRequestAiAnalysis(prompt)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-[#f1f5f9] text-xs font-medium text-[#475569] shadow-xs whitespace-nowrap active:scale-95 transition"
+                  >
+                    <Sparkles className="w-3 h-3 text-[#f59e0b]" />
+                    {prompt}
+                  </button>
+                ))}
+              </div>
 
               {/* 轻量待补金额提醒（仅当有待补账单时出现） */}
               {billStats.pendingAmountCount > 0 && (
@@ -703,23 +713,7 @@ export function ReportPage({
                 </div>
               )}
 
-              {/* 支出/收入构成环形图卡片 */}
-              {billDonutSlices.length > 0 && (
-                <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
-                  <header className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <PieChart className="w-5 h-5 text-[#f59e0b]" />
-                      <h2 className="text-base font-bold text-[#0f172a]">
-                        {flowType === 'expense' ? '支出构成' : '收入构成'}
-                      </h2>
-                    </div>
-                    <span className="text-xs text-[#94a3b8]">点击下钻</span>
-                  </header>
-                  <DonutChart slices={billDonutSlices} onSelectSlice={(majorName) => setDrillMajor(majorName)} />
-                </article>
-              )}
-
-              {/* 分类排行 / 全部流水切换卡片 */}
+              {/* 分类排行 / 全部流水切换卡片（总览直出排行避免与环形图重复，点按分类下钻） */}
               <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-4">
                 <header className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -812,7 +806,6 @@ export function ReportPage({
                           >
                             {b.amount === null ? '待补' : `${b.flow_type === 'income' ? '+' : '-'}¥${b.amount.toFixed(2)}`}
                           </span>
-                          <Pencil className="w-3.5 h-3.5 text-[#94a3b8]" />
                         </div>
                       </button>
                     ))}
