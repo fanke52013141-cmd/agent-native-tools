@@ -188,3 +188,41 @@ export function ClayCalendarMonth({ active = false }: { active?: boolean }) {
     </svg>
   );
 }
+
+/** 柔弹 3D 暖珊瑚奶油「待办清单」图标（替代暗淡灰绿旧图标） */
+export function ClayTodoListIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      width={size}
+      height={size}
+      fill="none"
+      className="shrink-0 drop-shadow-[0_1.5px_2px_rgba(249,115,22,0.18)]"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="tdl-card" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFDF5" />
+          <stop offset="100%" stopColor="#FFF0DC" />
+        </linearGradient>
+        <linearGradient id="tdl-clip" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FFB36B" />
+          <stop offset="100%" stopColor="#FF7E5F" />
+        </linearGradient>
+      </defs>
+      {/* 底托卡片 */}
+      <rect x="4" y="6" width="24" height="23" rx="6.5" fill="url(#tdl-card)" stroke="#FFD7B5" strokeWidth="1.2" />
+      {/* 顶部暖橙夹扣 */}
+      <rect x="10.5" y="2.8" width="11" height="5.5" rx="2.75" fill="url(#tdl-clip)" />
+      <circle cx="16" cy="5.5" r="1.2" fill="#FFFDF5" />
+      {/* 第一行：珊瑚橙实心打勾点 + 暖色短条 */}
+      <circle cx="10.2" cy="14" r="2.7" fill="url(#tdl-clip)" />
+      <path d="M9 14l0.9 1 1.7-1.9" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="14.8" y="12.7" width="9.2" height="2.6" rx="1.3" fill="#F5C431" />
+      {/* 第二行：鹅黄勾选点 + 柔和条 */}
+      <circle cx="10.2" cy="20.8" r="2.7" fill="#FFD166" />
+      <path d="M9 20.8l0.9 1 1.7-1.9" stroke="#713F12" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="14.8" y="19.5" width="7.2" height="2.6" rx="1.3" fill="#FFB39B" />
+    </svg>
+  );
+}

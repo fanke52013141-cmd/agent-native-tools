@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ClayCalendarDay,
-  ClayCalendarMonth,
-  ClayCalendarWeek,
   ClayChevronLeft,
   ClayChevronRight,
   ClayCircle,
   ClayPlus,
+  ClayTodoListIcon,
 } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import { EmptyState } from '../components/EmptyState';
@@ -542,29 +540,30 @@ export function SchedulePage({
           <div className="flex items-center justify-between gap-3 w-full lg:w-auto lg:flex-1 lg:justify-start lg:gap-5">
             <h1 className="text-[22px] lg:text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
 
-            {/* 柔弹 3D 糖果日历视图切换器（移动端右上角 / 桌面端标题右侧） */}
+            {/* 日 / 周 / 月 三个汉字柔彩胶囊切换器（移动端右上角 / 桌面端标题右侧） */}
             <div className="inline-flex items-center gap-0.5 bg-[#F1F4F9] p-1 rounded-full ml-auto lg:ml-0 shrink-0">
               {(
                 [
-                  { id: 'day', label: '日视图', icon: (act: boolean) => <ClayCalendarDay active={act} dayNum={Number(today.slice(8, 10))} /> },
-                  { id: 'week', label: '周视图', icon: (act: boolean) => <ClayCalendarWeek active={act} /> },
-                  { id: 'month', label: '月视图', icon: (act: boolean) => <ClayCalendarMonth active={act} /> },
+                  ['day', '日'],
+                  ['week', '周'],
+                  ['month', '月'],
                 ] as const
-              ).map((item) => {
-                const active = viewMode === item.id;
+              ).map(([id, label]) => {
+                const active = viewMode === id;
                 return (
                   <button
-                    key={item.id}
+                    key={id}
                     type="button"
-                    onClick={() => switchMode(item.id)}
-                    aria-label={item.label}
+                    onClick={() => switchMode(id)}
+                    aria-label={`${label}视图`}
                     aria-pressed={active}
-                    title={item.label}
-                    className={`w-10 h-9 rounded-full inline-flex items-center justify-center transition-all duration-200 active:scale-95 ${
-                      active ? 'bg-white shadow-sm' : 'hover:bg-white/60 opacity-85 hover:opacity-100'
+                    className={`w-10 h-8 rounded-full text-[13px] inline-flex items-center justify-center transition-all duration-150 active:scale-95 ${
+                      active
+                        ? 'bg-[#FEF7DC] text-[#713F12] font-bold shadow-xs ring-1 ring-[#F5C431]/35'
+                        : 'text-[#5B677B] font-medium hover:text-[#1E293B]'
                     }`}
                   >
-                    {item.icon(active)}
+                    {label}
                   </button>
                 );
               })}
@@ -618,8 +617,8 @@ export function SchedulePage({
       </header>
 
       {/* 内容区 */}
-      <div className={`flex-1 overflow-y-auto py-3 lg:py-6 pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 lg:space-y-5">
+      <div className={`flex-1 min-h-0 flex flex-col overflow-y-auto py-3 lg:py-6 pb-4 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 lg:space-y-5 flex-1 flex flex-col">
           {/* 周视图 7 日条 */}
           {viewMode === 'week' && (
             <section className="bg-white border border-[#E8ECF2] rounded-2xl p-3 sm:p-4 shadow-xs space-y-2.5">
@@ -754,7 +753,7 @@ export function SchedulePage({
           {loading && !data ? (
             <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-4 flex-1 flex flex-col">
               {/* 1. 即将到期的提醒（对齐 Stitch v2 02 / 11） */}
               {upcomingReminders.length > 0 && (
                 <section className="bg-white border border-[#E8ECF2] rounded-2xl shadow-xs overflow-hidden">
@@ -812,13 +811,11 @@ export function SchedulePage({
 
               {/* 2. 待办 Tab 内容 */}
               {sectionTab === 'todo' && (
-                <section className="space-y-3">
+                <section className={`space-y-3 ${overdueTodos.length === 0 && visibleTodos.length === 0 ? 'flex-1 flex flex-col' : ''}`}>
                   <div className="flex items-center justify-between px-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="w-6 h-6 flex items-center justify-center shrink-0">
-                        <ClayIcon name="ui_checklist" size={22} />
-                      </span>
-                      <h2 className="text-sm font-bold text-[#0f172a]">待办清单</h2>
+                      <ClayTodoListIcon size={24} />
+                      <h2 className="text-sm font-bold text-[#1E293B]">待办清单</h2>
                     </div>
                     <div className="flex items-center gap-1.5">
                       {overdueTodos.length > 1 && (
@@ -850,14 +847,14 @@ export function SchedulePage({
                     </div>
                   </div>
 
+                  {overdueTodos.length === 0 && visibleTodos.length === 0 ? (
+                    <EmptyState
+                      className="flex-1"
+                      title={viewMode === 'day' || focusedDate ? '当日暂无待办' : viewMode === 'week' ? '本周暂无待办' : '本月暂无待办'}
+                      subtitle="点右上角 + 或去「灵感」说一句"
+                    />
+                  ) : (
                   <div className="bg-white border border-[#E8ECF2] rounded-2xl divide-y divide-[#F1F4F9] overflow-hidden shadow-xs">
-                    {overdueTodos.length === 0 && visibleTodos.length === 0 ? (
-                      <EmptyState
-                        compact
-                        title={viewMode === 'day' || focusedDate ? '当日暂无待办' : viewMode === 'week' ? '本周暂无待办' : '本月暂无待办'}
-                        subtitle="点右上角 + 或去「灵感」说一句"
-                      />
-                    ) : (
                       <>
                         {/* 逾期未完成项（仅在不重复出现在范围内时展示） */}
                         {overdueTodos
@@ -948,17 +945,17 @@ export function SchedulePage({
                           </div>
                         )}
                       </>
-                    )}
                   </div>
+                  )}
                 </section>
               )}
 
               {/* 3. 习惯 Tab 内容（对齐 Stitch v2 02 / 11：桌面双列卡片 + 柔粉彩频次胶囊） */}
               {sectionTab === 'task' && (
-                <section className="space-y-3">
+                <section className={`space-y-3 ${visibleTaskCards.length === 0 ? 'flex-1 flex flex-col' : ''}`}>
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="flex items-center gap-2">
-                      <ClayIcon name="habit" size={24} />
+                      <ClayIcon name="ui_clock" size={23} />
                       <h2 className="text-sm font-bold text-[#1E293B]">习惯</h2>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -995,12 +992,11 @@ export function SchedulePage({
                   </div>
 
                   {visibleTaskCards.length === 0 ? (
-                    <div className="bg-white border border-[#E8ECF2] rounded-2xl shadow-xs">
-                      <EmptyState
-                        title={taskStatusTab === 'active' ? '暂无进行中的习惯' : '暂无已归档的习惯'}
-                        subtitle={taskStatusTab === 'active' ? '点右上角 + 新建一个小习惯吧' : '到期的习惯会自动归档在这里'}
-                      />
-                    </div>
+                    <EmptyState
+                      className="flex-1"
+                      title={taskStatusTab === 'active' ? '暂无进行中的习惯' : '暂无已归档的习惯'}
+                      subtitle={taskStatusTab === 'active' ? '点右上角 + 新建一个小习惯吧' : '到期的习惯会自动归档在这里'}
+                    />
                   ) : (
                     <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
                       {visibleTaskCards.map((c) => {
@@ -1093,13 +1089,11 @@ export function SchedulePage({
 
               {/* 4. 笔记 Tab 内容（纯粹记录，无提醒功能） */}
               {sectionTab === 'note' && (
-                <section className="space-y-3">
+                <section className={`space-y-3 ${filteredNotes.length === 0 ? 'flex-1 flex flex-col' : ''}`}>
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="w-6 h-6 flex items-center justify-center shrink-0">
-                        <ClayIcon name="ui_note" size={22} />
-                      </span>
-                      <h2 className="text-sm font-bold text-[#0f172a]">笔记</h2>
+                      <ClayIcon name="ui_note" size={24} />
+                      <h2 className="text-sm font-bold text-[#1E293B]">笔记</h2>
                     </div>
                     <button
                       type="button"
@@ -1117,12 +1111,11 @@ export function SchedulePage({
                   </div>
 
                   {filteredNotes.length === 0 ? (
-                    <div className="bg-white border border-[#E8ECF2] rounded-2xl shadow-xs">
-                      <EmptyState
-                        title={viewMode === 'day' || focusedDate ? '暂无笔记' : viewMode === 'week' ? '本周暂无笔记' : '本月暂无笔记'}
-                        subtitle="把一闪而过的想法随时记下来"
-                      />
-                    </div>
+                    <EmptyState
+                      className="flex-1"
+                      title={viewMode === 'day' || focusedDate ? '暂无笔记' : viewMode === 'week' ? '本周暂无笔记' : '本月暂无笔记'}
+                      subtitle="把一闪而过的想法随时记下来"
+                    />
                   ) : (
                     <div className="space-y-3">
                       {filteredNotes.map((n) => (
@@ -1259,6 +1252,7 @@ export function SchedulePage({
                           value={manualCheckinDate}
                           onChange={setManualCheckinDate}
                           compact
+                          showIcon={false}
                           className="px-3 py-2 rounded-full bg-[#F1F4F9] text-xs shrink-0"
                         />
                         <input

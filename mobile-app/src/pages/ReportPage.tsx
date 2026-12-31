@@ -271,7 +271,7 @@ export function ReportPage({
       ? selectedMonth.replace('-', '.')
       : timeMode === 'year'
         ? `${selectedYear}年`
-        : `${customStart.slice(5)}–${customEnd.slice(5)}`;
+        : `${customStart.slice(5)} ~ ${customEnd.slice(5)}`;
 
   const drillWeeklyBars = useMemo(() => {
     const sums = [0, 0, 0, 0];
@@ -475,70 +475,94 @@ export function ReportPage({
                 )}
               </div>
 
-              {/* 时间维度弹出菜单（Stitch v2 21 · #06） */}
-              {timeMenuOpen && (
-                <>
-                  <div onClick={() => setTimeMenuOpen(false)} className="fixed inset-0 z-30" />
-                  <div className="absolute right-0 top-11 z-40 w-60 rounded-2xl bg-white border border-[#E8ECF2] shadow-2xl p-2 space-y-1">
-                    {(
-                      [
-                        ['month', '按月统计'],
-                        ['year', '按年统计'],
-                        ['custom', '自定义范围'],
-                      ] as const
-                    ).map(([k, label]) => {
-                      const active = timeMode === k;
-                      return (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => {
-                            setTimeMode(k);
-                            if (k !== 'custom') setTimeMenuOpen(false);
-                          }}
-                          className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
-                            active ? 'bg-[#FEF7DC] text-[#713F12]' : 'text-[#1E293B] hover:bg-[#F8F9FB]'
-                          }`}
-                        >
-                          <span>{label}</span>
-                          {active && <ClayCheck className="w-3.5 h-3.5 text-[#A56A07]" />}
-                        </button>
-                      );
-                    })}
-                    {timeMode === 'custom' && (
-                      <div className="space-y-2 p-2 pt-2 border-t border-[#F1F4F9]">
-                        <div className="grid grid-cols-2 gap-2">
-                          <DatePillInput
-                            value={customStart}
-                            onChange={(v) => {
-                              setCustomStart(v);
-                              if (v > customEnd) setCustomEnd(v);
-                            }}
-                            compact
-                            className="px-2.5 py-1.5 rounded-full bg-[#F1F4F9] text-xs"
-                          />
-                          <DatePillInput
-                            value={customEnd}
-                            onChange={(v) => {
-                              setCustomEnd(v);
-                              if (v < customStart) setCustomStart(v);
-                            }}
-                            compact
-                            className="px-2.5 py-1.5 rounded-full bg-[#F1F4F9] text-xs"
-                          />
-                        </div>
+              {/* 时间维度弹窗：移动端底部弹出 Bottom Sheet，桌面端居中卡片（均挂载至 body） */}
+              {timeMenuOpen &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                  <div
+                    onClick={() => setTimeMenuOpen(false)}
+                    className="fixed inset-0 z-[85] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-end lg:items-center justify-center lg:p-6"
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full lg:max-w-[340px] rounded-t-3xl lg:rounded-3xl bg-white border border-[#E8ECF2] shadow-2xl px-5 pt-3 pb-5 safe-pb lg:p-5 space-y-3"
+                    >
+                      <div className="w-10 h-1 rounded-full bg-[#E2E8F0] mx-auto lg:hidden" />
+                      <div className="flex items-center justify-between px-1">
+                        <span className="text-[15px] font-bold text-[#1E293B]">选择统计时间</span>
                         <button
                           type="button"
                           onClick={() => setTimeMenuOpen(false)}
-                          className="w-full py-2 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold"
+                          aria-label="关闭"
+                          className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#94A3B8]"
                         >
-                          确定
+                          <ClayX className="w-4 h-4" />
                         </button>
                       </div>
-                    )}
-                  </div>
-                </>
-              )}
+                      <div className="space-y-1.5">
+                        {(
+                          [
+                            ['month', '按月统计'],
+                            ['year', '按年统计'],
+                            ['custom', '自定义范围'],
+                          ] as const
+                        ).map(([k, label]) => {
+                          const active = timeMode === k;
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              onClick={() => {
+                                setTimeMode(k);
+                                if (k !== 'custom') setTimeMenuOpen(false);
+                              }}
+                              className={`w-full px-4 py-3 rounded-2xl text-sm font-semibold flex items-center justify-between transition ${
+                                active ? 'bg-[#FEF7DC] text-[#713F12]' : 'bg-[#F8F9FB] text-[#1E293B] hover:bg-[#F1F4F9]'
+                              }`}
+                            >
+                              <span>{label}</span>
+                              {active && <ClayCheck className="w-4 h-4 text-[#A56A07]" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {timeMode === 'custom' && (
+                        <div className="space-y-3 pt-2 border-t border-[#F1F4F9]">
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <DatePillInput
+                              value={customStart}
+                              onChange={(v) => {
+                                setCustomStart(v);
+                                if (v > customEnd) setCustomEnd(v);
+                              }}
+                              compact
+                              showIcon={false}
+                              className="w-full py-2.5 px-3 rounded-full bg-[#F1F4F9] text-sm"
+                            />
+                            <DatePillInput
+                              value={customEnd}
+                              onChange={(v) => {
+                                setCustomEnd(v);
+                                if (v < customStart) setCustomStart(v);
+                              }}
+                              compact
+                              showIcon={false}
+                              className="w-full py-2.5 px-3 rounded-full bg-[#F1F4F9] text-sm"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setTimeMenuOpen(false)}
+                            className="w-full py-3 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-sm font-bold active:scale-[0.98] transition"
+                          >
+                            确定
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>,
+                  document.body,
+                )}
             </div>
           </div>
 
