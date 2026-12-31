@@ -13,6 +13,7 @@ import {
 } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import { EmptyState } from '../components/EmptyState';
+import { ProgressiveBlurEdge } from '../components/ProgressiveBlurEdge';
 import {
   BillEditDrawer,
   EditableBill,
@@ -446,10 +447,18 @@ export function ReportPage({
     </div>
   ) : null;
 
+  const isBillDrill = Boolean(drillMajor && tab === 'bill');
+
   return (
-    <div className="flex flex-col h-full relative bg-[#F8F9FB]">
-      {/* 顶栏：Stitch v2 03 / 12 极简规范 */}
-      <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10">
+    <div className="relative h-full overflow-hidden bg-[#F8F9FB]">
+      {/* 顶部渐进式高斯模糊：悬浮在滚动卡片上方、标题与时间胶囊下方 */}
+      <ProgressiveBlurEdge
+        edge="top"
+        className={isBillDrill ? '[--pbe-h:84px] lg:[--pbe-h:84px]' : '[--pbe-h:132px] lg:[--pbe-h:84px]'}
+      />
+
+      {/* 顶栏：透明悬浮，极简规范 */}
+      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none bg-transparent safe-pt">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 relative w-full lg:gap-5">
             <div className="flex items-center gap-2 shrink-0">
@@ -461,7 +470,7 @@ export function ReportPage({
                     setDrillMinor(null);
                   }}
                   aria-label="返回看板"
-                  className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] inline-flex items-center justify-center text-[#1E293B] hover:bg-[#F1F4F9] shadow-xs transition-colors"
+                  className="pointer-events-auto w-9 h-9 rounded-full bg-white border border-[#E8ECF2] inline-flex items-center justify-center text-[#1E293B] hover:bg-[#F1F4F9] shadow-xs transition-colors"
                 >
                   <ClayArrowLeft className="w-4 h-4" />
                 </button>
@@ -480,7 +489,7 @@ export function ReportPage({
 
             {/* 桌面端四板块胶囊条 */}
             {!(drillMajor && tab === 'bill') && (
-              <div className="hidden lg:grid grid-cols-4 gap-1 bg-[#F1F4F9] p-1 rounded-full w-[272px]">
+              <div className="pointer-events-auto hidden lg:grid grid-cols-4 gap-1 bg-[#F1F4F9] p-1 rounded-full w-[272px]">
                 {[
                   { id: 'bill', label: '账单' },
                   { id: 'task', label: '习惯' },
@@ -507,7 +516,7 @@ export function ReportPage({
 
             <div className="flex items-center gap-2 ml-auto shrink-0">
               {/* 时间胶囊 */}
-              <div className="flex items-center gap-0.5 bg-white border border-[#E8ECF2] rounded-full px-1.5 py-1 shadow-xs">
+              <div className="pointer-events-auto flex items-center gap-0.5 bg-white border border-[#E8ECF2] rounded-full px-1.5 py-1 shadow-xs">
                 {timeMode !== 'custom' && (
                   <button
                     type="button"
@@ -634,7 +643,7 @@ export function ReportPage({
 
           {/* 移动端四板块胶囊条 */}
           {!(drillMajor && tab === 'bill') && (
-            <div className="grid grid-cols-4 gap-1 bg-[#F1F4F9] p-1 rounded-full lg:hidden">
+            <div className="pointer-events-auto grid grid-cols-4 gap-1 bg-[#F1F4F9] p-1 rounded-full lg:hidden">
               {[
                 { id: 'bill', label: '账单' },
                 { id: 'task', label: '习惯' },
@@ -661,8 +670,12 @@ export function ReportPage({
         </div>
       </header>
 
-      {/* 主看板内容区 */}
-      <div className={`flex-1 overflow-y-auto py-3 lg:py-6 pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}>
+      {/* 主看板内容区：全屏高度穿透到顶栏与底部 4 角色导航后方 */}
+      <div
+        className={`h-full overflow-y-auto ${
+          isBillDrill ? 'pt-[72px] pb-8' : 'pt-[118px] pb-[98px]'
+        } lg:pt-[78px] lg:pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}
+      >
         <div
           className={`w-full mx-auto px-4 lg:px-8 space-y-4 lg:space-y-6 ${
             tab === 'todo' || tab === 'note' ? 'max-w-4xl' : 'max-w-5xl'
@@ -1402,13 +1415,16 @@ export function ReportPage({
         </div>
       </div>
 
-      {onNavigate && !(drillMajor && tab === 'bill') && (
-        <ClayBottomNav
-          active="report"
-          onSelect={onNavigate}
-          hasReminderDot={hasReminderDot}
-          hasUpdateDot={hasUpdateDot}
-        />
+      {onNavigate && !isBillDrill && (
+        <>
+          <ProgressiveBlurEdge edge="bottom" className="lg:hidden [--pbe-h:96px]" />
+          <ClayBottomNav
+            active="report"
+            onSelect={onNavigate}
+            hasReminderDot={hasReminderDot}
+            hasUpdateDot={hasUpdateDot}
+          />
+        </>
       )}
 
       {exportSheetNode && typeof document !== 'undefined' ? createPortal(exportSheetNode, document.body) : null}

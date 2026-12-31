@@ -35,7 +35,7 @@ export function ClayBottomNav({
   return (
     <nav
       aria-label="页面切换"
-      className={`lg:hidden shrink-0 bg-[#F8F9FB] border-t border-transparent px-4 pt-2 pb-2 safe-pb select-none ${className}`}
+      className={`lg:hidden absolute inset-x-0 bottom-0 z-20 pointer-events-none bg-transparent border-t border-transparent px-4 pt-2 pb-2 safe-pb select-none ${className}`}
     >
       <div className="max-w-md mx-auto flex items-end justify-around h-[60px]">
         {BOTTOM_ITEMS.map((item) => {
@@ -53,7 +53,7 @@ export function ClayBottomNav({
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
               title={item.label}
-              className={`relative min-w-[60px] flex items-end justify-center px-2 transition-all duration-200 active:scale-95 ${
+              className={`pointer-events-auto relative min-w-[60px] flex items-end justify-center px-2 transition-all duration-200 active:scale-95 ${
                 isActive
                   ? 'opacity-100 cursor-default drop-shadow-[0_3px_6px_rgba(30,41,59,0.16)]'
                   : 'opacity-48 grayscale-[25%] saturate-[0.72] hover:opacity-85 hover:grayscale-0 hover:saturate-100'

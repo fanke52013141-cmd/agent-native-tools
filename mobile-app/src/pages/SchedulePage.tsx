@@ -7,6 +7,7 @@ import {
 } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import { EmptyState } from '../components/EmptyState';
+import { ProgressiveBlurEdge } from '../components/ProgressiveBlurEdge';
 import {
   EditableNote,
   EditableTaskCard,
@@ -551,16 +552,19 @@ export function SchedulePage({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#F8F9FB]">
-      {/* 顶栏：对齐新设计 — 左标题 + 右侧柔弹 3D 日/周/月图标胶囊，下方居中无图标日期切换胶囊 */}
-      <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10">
+    <div className="relative h-full overflow-hidden bg-[#F8F9FB]">
+      {/* 顶部渐进式高斯模糊：悬浮在滚动卡片上方、标题与切换器下方 */}
+      <ProgressiveBlurEdge edge="top" className="[--pbe-h:132px] lg:[--pbe-h:84px]" />
+
+      {/* 顶栏：透明悬浮，左标题 + 右侧日/周/月胶囊，下方居中无图标日期切换胶囊 */}
+      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none bg-transparent safe-pt">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 pt-2.5 pb-2 lg:py-3.5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
-          {/* 第 1 行：标题 + 柔弹 3D 日/周/月图标切换器 */}
+          {/* 第 1 行：标题 + 日/周/月胶囊切换器 */}
           <div className="flex items-center justify-between gap-3 w-full lg:w-auto lg:flex-1 lg:justify-start lg:gap-5">
             <h1 className="text-[22px] lg:text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
 
             {/* 日 / 周 / 月 极简柔灰胶囊切换器（与页面内其余分段器风格 100% 统一） */}
-            <div className="inline-flex items-center gap-0.5 bg-[#F1F4F9] p-1 rounded-full ml-auto lg:ml-0 shrink-0">
+            <div className="pointer-events-auto inline-flex items-center gap-0.5 bg-[#F1F4F9] p-1 rounded-full ml-auto lg:ml-0 shrink-0">
               {(
                 [
                   ['day', '日'],
@@ -593,12 +597,12 @@ export function SchedulePage({
               <button
                 type="button"
                 onClick={jumpToCurrent}
-                className="px-3 py-1.5 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold active:scale-95 transition whitespace-nowrap shadow-xs"
+                className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold active:scale-95 transition whitespace-nowrap shadow-xs"
               >
                 {quickBackLabel}
               </button>
             )}
-            <div className="flex items-center bg-white border border-[#E8ECF2] rounded-full px-1.5 py-1 shadow-xs">
+            <div className="pointer-events-auto flex items-center bg-white border border-[#E8ECF2] rounded-full px-1.5 py-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => stepPeriod(-1)}
@@ -633,8 +637,8 @@ export function SchedulePage({
         </div>
       </header>
 
-      {/* 内容区 */}
-      <div className={`flex-1 min-h-0 flex flex-col overflow-y-auto py-3 lg:py-6 pb-4 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
+      {/* 内容区：全屏高度穿透到顶栏与底部 4 角色导航后方 */}
+      <div className={`h-full flex flex-col overflow-y-auto pt-[118px] pb-[96px] lg:pt-[76px] lg:pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 lg:space-y-5 flex-1 flex flex-col">
           {/* 周视图 7 日条 */}
           {viewMode === 'week' && (
@@ -1174,12 +1178,15 @@ export function SchedulePage({
       </div>
 
       {onNavigate && (
-        <ClayBottomNav
-          active="schedule"
-          onSelect={onNavigate}
-          hasReminderDot={hasReminderDot}
-          hasUpdateDot={hasUpdateDot}
-        />
+        <>
+          <ProgressiveBlurEdge edge="bottom" className="lg:hidden [--pbe-h:96px]" />
+          <ClayBottomNav
+            active="schedule"
+            onSelect={onNavigate}
+            hasReminderDot={hasReminderDot}
+            hasUpdateDot={hasUpdateDot}
+          />
+        </>
       )}
 
       {/* 习惯详情页（Stitch v2 06：排在编辑抽屉之前，彻底修复点击编辑被遮挡的 Bug！） */}

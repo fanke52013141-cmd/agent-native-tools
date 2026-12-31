@@ -15,6 +15,7 @@ import {
 } from '../components/EditDrawers';
 import { MarkdownText } from '../components/MarkdownText';
 import { ClayIcon, ClayIconName } from '../components/Pickers';
+import { ProgressiveBlurEdge } from '../components/ProgressiveBlurEdge';
 import { AgentCard, ApiClient, buildClientTime, ChatContextHint, ChatMessageItem, DueReminder } from '../lib/api';
 import { readCache, writeCache } from '../lib/cache';
 import { cancelStrongReminder } from '../lib/strongReminders';
@@ -309,10 +310,14 @@ export function ChatPage({
     }
     if (!initialScrolledRef.current) {
       initialScrolledRef.current = true;
-      bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+      const box = scrollBoxRef.current;
+      if (box) box.scrollTop = box.scrollHeight;
       return;
     }
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const box = scrollBoxRef.current;
+    if (box) {
+      box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+    }
   }, [messages.length, sending, loadingInit]);
 
   useEffect(() => {
@@ -630,9 +635,12 @@ export function ChatPage({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#F8F9FB]">
-      {/* 顶栏：Stitch v6 取消底部栏，右侧放置 日历/看板/小熊 3D 黏土快捷入口 */}
-      <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10 border-b border-[#F1F4F9]/80">
+    <div className="relative h-full overflow-hidden bg-[#F8F9FB]">
+      {/* 顶部渐进式高斯模糊：悬浮在滚动层（z-0）之上、「灵感」图标与标题（z-20）之下 */}
+      <ProgressiveBlurEdge edge="top" className="[--pbe-h:82px] lg:[--pbe-h:82px]" />
+
+      {/* 顶栏：透明悬浮，仅保留吉祥物图标 +「灵感」标题作为清晰实体 */}
+      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none bg-transparent safe-pt">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2 lg:py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <div className="lg:hidden shrink-0">
@@ -657,20 +665,20 @@ export function ChatPage({
             }}
             aria-label="快速输入"
             title="聚焦输入框"
-            className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#E8ECF2] text-[#5B677B] hover:text-[#1E293B] shadow-xs transition-colors"
+            className="pointer-events-auto hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#E8ECF2] text-[#5B677B] hover:text-[#1E293B] shadow-xs transition-colors"
           >
             <ClayPlus className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* 对话与记录流 */}
-      <div ref={scrollBoxRef} className="flex-1 overflow-y-auto py-3">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 h-full">
+      {/* 对话与记录流：全屏高度穿透到顶栏与底部输入框后方 */}
+      <div ref={scrollBoxRef} className="h-full overflow-y-auto pt-[68px] lg:pt-[70px] pb-[118px] lg:pb-[92px]">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 min-h-full flex flex-col">
         {loadingInit ? (
           <div className="py-16 text-center text-xs text-[#94A3B8]">加载中…</div>
         ) : messages.length === 0 ? (
-          <div className="min-h-full flex flex-col items-center justify-center py-4 max-w-md mx-auto">
+          <div className="flex-1 flex flex-col items-center justify-center py-4 max-w-md mx-auto w-full">
             <ClayIcon name="mascot" size={168} alt="AI 随手记吉祥物" />
             <h2 className="text-[22px] font-bold text-[#1E293B] tracking-tight mt-2 mb-6">说点什么</h2>
             <div className="w-full grid grid-cols-2 gap-3">
@@ -879,8 +887,11 @@ export function ChatPage({
         </div>
       </div>
 
-      {/* 自适应圆角输入栏：移动端将另外 3 只萌系角色趴在输入框上边缘，顶栏右上角保持留白 */}
-      <form onSubmit={handleSubmit} className="shrink-0 bg-[#F8F9FB] pt-0.5 pb-2 safe-pb lg:pt-2 lg:pb-5">
+      {/* 底部渐进式高斯模糊：穿过输入框及 3 只趴边角色后方的卡片平滑模糊 */}
+      <ProgressiveBlurEdge edge="bottom" className="[--pbe-h:122px] lg:[--pbe-h:88px]" />
+
+      {/* 自适应圆角输入栏：透明悬浮，移动端另外 3 只萌系角色保持清晰锐利趴在上边缘 */}
+      <form onSubmit={handleSubmit} className="absolute bottom-0 inset-x-0 z-20 pointer-events-none bg-transparent pt-0.5 pb-2 safe-pb lg:pt-2 lg:pb-5">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
           {onNavigate && (
             <PeekingInputDock
@@ -890,7 +901,7 @@ export function ChatPage({
             />
           )}
           <div
-            className={`relative z-0 bg-white border border-[#E8ECF2] focus-within:border-[#F5C431] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${
+            className={`pointer-events-auto relative z-0 bg-white border border-[#E8ECF2] focus-within:border-[#F5C431] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${
               inputMultiline ? 'rounded-2xl' : 'rounded-full'
             }`}
           >
