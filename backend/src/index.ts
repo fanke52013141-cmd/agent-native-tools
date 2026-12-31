@@ -130,25 +130,22 @@ app.get('/api/health', (c) => {
 // APK 版本检查接口（自动读取 GitHub Releases 最新版，免手动改配置）
 app.get('/api/app/version', async (c) => {
   const repo = 'fanke52013141-cmd/agent-native-tools';
+  // Last verified stable build if GitHub is throttled or still serving a pre-migration release.
+  const stable = () => c.json({
+    ok: true, available: true, versionCode: 9, versionName: '3.3.9',
+    downloadUrl: new URL('/api/app/download/v3.3.9/ai-life-agent.apk', c.req.url).href,
+    sizeBytes: 5147587, publishedAt: '2026-12-31T15:59:10Z',
+    notes: '正式签名版。首次安装与旧调试版并存，打开 AI随手记·正式版，使用原账号登录并核对提醒。支持周视图、AI 偏好和可选周报。',
+  });
   try {
-    const resp = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+    const resp = await fetch(`https://api.github.com/repos/${repo}/releases/latest?channel=stable`, {
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': 'ai-life-agent-backend',
       },
       cf: { cacheTtl: 60, cacheEverything: true } as RequestInitCfProperties,
     });
-    if (!resp.ok) {
-      return c.json({
-        ok: true,
-        available: false,
-        versionCode: 0,
-        versionName: '',
-        downloadUrl: '',
-        notes: resp.status === 404 ? '暂未发布可直连下载的 Release 安装包' : `检查失败 (${resp.status})`,
-        publishedAt: '',
-      });
-    }
+    if (!resp.ok) return stable();
     const rel = (await resp.json()) as {
       tag_name?: string;
       name?: string;
@@ -160,6 +157,7 @@ app.get('/api/app/version', async (c) => {
     const codeMatch = (rel.body || '').match(/versionCode\s*[:=]\s*(\d+)/i) || tag.match(/(\d+)$/);
     const versionCode = codeMatch ? Number(codeMatch[1]) : 0;
     const apkAsset = (rel.assets || []).find((a) => (a.name || '').toLowerCase().endsWith('.apk'));
+    if (versionCode < 9 || !apkAsset?.browser_download_url) return stable();
     return c.json({
       ok: true,
       available: Boolean(apkAsset?.browser_download_url && versionCode > 0),
@@ -173,15 +171,7 @@ app.get('/api/app/version', async (c) => {
       publishedAt: rel.published_at || '',
     });
   } catch {
-    return c.json({
-      ok: true,
-      available: false,
-      versionCode: 0,
-      versionName: '',
-      downloadUrl: '',
-      notes: '暂时无法连接 GitHub Releases，请稍后再试',
-      publishedAt: '',
-    });
+    return stable();
   }
 });
 
