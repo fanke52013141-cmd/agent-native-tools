@@ -1,3 +1,4 @@
+import { buildChangeLogStmt, setTodoStatusRecord } from '../../services/domain';
 import { getTodoStats } from '../../services/stats';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
 import { formatTagsInline, normalizeTags, parseTags } from '../../utils/tags';
@@ -33,12 +34,20 @@ export async function toolAddTodos(
   for (const title of titles) {
     const tags = normalizeTags(args.tags, remindAt ? ['待办', '提醒', title.slice(0, 6)] : ['待办', title.slice(0, 6)]);
     const ins = await env.DB.prepare(
-      `INSERT INTO todos (title, todo_date, status, remind_at, reminder_status, tags, raw_input) VALUES (?, ?, 'pending', ?, ?, ?, ?)`,
+      `INSERT INTO todos (title, todo_date, original_date, status, remind_at, reminder_status, tags, raw_input) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
     )
-      .bind(title.slice(0, 120), todoDate, remindAt, reminderStatus, tags, (rawInput || title).slice(0, 200))
+      .bind(title.slice(0, 120), todoDate, todoDate, remindAt, reminderStatus, tags, (rawInput || title).slice(0, 200))
       .run();
+    const newTodoId = Number(ins.meta.last_row_id);
+    await buildChangeLogStmt(env.DB, {
+      domain: 'todo',
+      entityType: 'todo',
+      entityId: newTodoId,
+      op: 'create',
+      affectedDates: [todoDate],
+    }).run();
     created.push({
-      id: Number(ins.meta.last_row_id),
+      id: newTodoId,
       title,
       todoDate,
       status: 'pending',
@@ -108,17 +117,11 @@ export async function toolToggleTodos(env: Env, args: Record<string, unknown>): 
     };
   }
 
-  const nowStr = getShanghaiDateTime();
   const updated: Array<{ id: number; title: string; todoDate: string; status: 'completed' | 'pending' }> = [];
   for (const id of ids) {
-    const row = await env.DB.prepare(`SELECT id, title, todo_date FROM todos WHERE id = ? AND is_deleted = 0`)
-      .bind(id)
-      .first<{ id: number; title: string; todo_date: string }>();
-    if (!row) continue;
-    await env.DB.prepare(`UPDATE todos SET status = ?, completed_at = ?, updated_at = datetime('now') WHERE id = ?`)
-      .bind(completed ? 'completed' : 'pending', completed ? nowStr : null, id)
-      .run();
-    updated.push({ id: row.id, title: row.title, todoDate: row.todo_date, status: completed ? 'completed' : 'pending' });
+    const res = await setTodoStatusRecord(env.DB, { id, completed });
+    if (!res.ok || !res.data) continue;
+    updated.push({ id: res.data.id, title: res.data.title, todoDate: res.data.todoDate, status: res.data.status });
   }
 
   if (updated.length === 0) {
@@ -161,13 +164,40 @@ export async function toolUpdateOrDeleteTodo(
   const action = String(args.action || 'update');
 
   if (action === 'postpone_overdue_to_today') {
-    const res = await env.DB.prepare(
-      `UPDATE todos SET todo_date = ?, updated_at = datetime('now')
-       WHERE is_deleted = 0 AND status = 'pending' AND todo_date < ?`,
-    )
-      .bind(ct.date, ct.date)
-      .run();
-    const count = Number(res.meta.changes || 0);
+    const overdueRows = (
+      await env.DB.prepare(
+        `SELECT id, todo_date, original_date FROM todos WHERE is_deleted = 0 AND status = 'pending' AND todo_date < ?`,
+      )
+        .bind(ct.date)
+        .all<{ id: number; todo_date: string; original_date: string }>()
+    ).results || [];
+    const count = overdueRows.length;
+    if (count > 0) {
+      const batchStmts: D1PreparedStatement[] = [];
+      const affectedDates = new Set<string>([ct.date]);
+      for (const r of overdueRows) {
+        affectedDates.add(r.original_date || r.todo_date);
+        affectedDates.add(r.todo_date);
+        batchStmts.push(
+          env.DB.prepare(
+            `UPDATE todos SET todo_date = ?, original_date = CASE WHEN original_date = '' THEN todo_date ELSE original_date END, postpone_count = postpone_count + 1, version = version + 1, updated_at = datetime('now') WHERE id = ?`,
+          ).bind(ct.date, r.id),
+          env.DB.prepare(
+            `INSERT INTO todo_events (todo_id, event_type, from_date, to_date, event_date) VALUES (?, 'rescheduled', ?, ?, ?)`,
+          ).bind(r.id, r.todo_date, ct.date, ct.date),
+        );
+      }
+      batchStmts.push(
+        buildChangeLogStmt(env.DB, {
+          domain: 'todo',
+          entityType: 'todo',
+          entityId: null,
+          op: 'postpone_batch',
+          affectedDates: Array.from(affectedDates),
+        }),
+      );
+      await env.DB.batch(batchStmts);
+    }
     return {
       toolName: 'update_or_delete_todo',
       success: true,
@@ -189,10 +219,10 @@ export async function toolUpdateOrDeleteTodo(
   }
 
   if (action === 'delete') {
-    const res = await env.DB.prepare(`UPDATE todos SET is_deleted = 1, updated_at = datetime('now') WHERE id = ? AND is_deleted = 0`)
+    const existingDel = await env.DB.prepare(`SELECT todo_date, original_date FROM todos WHERE id = ? AND is_deleted = 0`)
       .bind(todoId)
-      .run();
-    if (!res.meta.changes) {
+      .first<{ todo_date: string; original_date: string }>();
+    if (!existingDel) {
       return {
         toolName: 'update_or_delete_todo',
         success: false,
@@ -201,6 +231,16 @@ export async function toolUpdateOrDeleteTodo(
         llmPayload: { error: 'not_found' },
       };
     }
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE todos SET is_deleted = 1, version = version + 1, updated_at = datetime('now') WHERE id = ? AND is_deleted = 0`).bind(todoId),
+      buildChangeLogStmt(env.DB, {
+        domain: 'todo',
+        entityType: 'todo',
+        entityId: todoId,
+        op: 'delete',
+        affectedDates: [existingDel.original_date || existingDel.todo_date, existingDel.todo_date],
+      }),
+    ]);
     return {
       toolName: 'update_or_delete_todo',
       success: true,
@@ -211,13 +251,14 @@ export async function toolUpdateOrDeleteTodo(
   }
 
   const existing = await env.DB.prepare(
-    `SELECT id, title, todo_date, remind_at, reminder_status, raw_input, created_at FROM todos WHERE id = ? AND is_deleted = 0`,
+    `SELECT id, title, todo_date, original_date, remind_at, reminder_status, raw_input, created_at FROM todos WHERE id = ? AND is_deleted = 0`,
   )
     .bind(todoId)
     .first<{
       id: number;
       title: string;
       todo_date: string;
+      original_date: string;
       remind_at: string | null;
       reminder_status: 'none' | 'pending' | 'done';
       raw_input: string;
@@ -250,11 +291,27 @@ export async function toolUpdateOrDeleteTodo(
     if (nextDate >= ct.date) nextRemStatus = 'pending';
   }
 
-  await env.DB.prepare(
-    `UPDATE todos SET title = ?, todo_date = ?, remind_at = ?, reminder_status = ?, updated_at = datetime('now') WHERE id = ?`,
-  )
-    .bind(nextTitle, nextDate, nextRemindAt, nextRemStatus, todoId)
-    .run();
+  const movedLater = nextDate > existing.todo_date;
+  const updStmts: D1PreparedStatement[] = [
+    env.DB.prepare(
+      `UPDATE todos SET title = ?, todo_date = ?, original_date = CASE WHEN original_date = '' THEN todo_date ELSE original_date END, remind_at = ?, reminder_status = ?, postpone_count = postpone_count + ?, version = version + 1, updated_at = datetime('now') WHERE id = ?`,
+    ).bind(nextTitle, nextDate, nextRemindAt, nextRemStatus, movedLater ? 1 : 0, todoId),
+    buildChangeLogStmt(env.DB, {
+      domain: 'todo',
+      entityType: 'todo',
+      entityId: todoId,
+      op: movedLater ? 'reschedule' : 'update',
+      affectedDates: [existing.original_date || existing.todo_date, existing.todo_date, nextDate],
+    }),
+  ];
+  if (nextDate !== existing.todo_date) {
+    updStmts.push(
+      env.DB.prepare(
+        `INSERT INTO todo_events (todo_id, event_type, from_date, to_date, event_date) VALUES (?, 'rescheduled', ?, ?, ?)`,
+      ).bind(todoId, existing.todo_date, nextDate, ct.date),
+    );
+  }
+  await env.DB.batch(updStmts);
 
   // 排除逾期待办正常顺延到今日，避免污染反面示例
   const isNormalPostpone = existing.todo_date < ct.date && nextDate >= ct.date && nextTitle === existing.title;
@@ -292,6 +349,33 @@ export async function toolQueryTodosStats(
     args.end_date ? String(args.end_date) : undefined,
   );
   const stats = await getTodoStats(env.DB, range.start, range.end);
+  const extraRes = await env.DB.prepare(
+    `SELECT
+       SUM(CASE WHEN status = 'pending' AND todo_date < ? THEN 1 ELSE 0 END) AS overdue_cnt,
+       SUM(CASE WHEN todo_date BETWEEN ? AND ? THEN COALESCE(postpone_count, 0) ELSE 0 END) AS postpone_sum,
+       SUM(CASE WHEN todo_date BETWEEN ? AND ? AND remind_at IS NOT NULL THEN 1 ELSE 0 END) AS rem_total,
+       SUM(CASE WHEN todo_date BETWEEN ? AND ? AND remind_at IS NOT NULL AND (reminder_status = 'done' OR status = 'completed') THEN 1 ELSE 0 END) AS rem_done,
+       SUM(CASE WHEN todo_date BETWEEN ? AND ? AND status = 'completed' AND (completed_at IS NULL OR substr(completed_at, 1, 10) <= COALESCE(NULLIF(original_date, ''), todo_date)) THEN 1 ELSE 0 END) AS on_time_cnt,
+       SUM(CASE WHEN todo_date BETWEEN ? AND ? AND COALESCE(NULLIF(original_date, ''), todo_date) <= ? THEN 1 ELSE 0 END) AS due_cnt
+     FROM todos WHERE is_deleted = 0`,
+  )
+    .bind(ct.date, range.start, range.end, range.start, range.end, range.start, range.end, range.start, range.end, range.start, range.end, ct.date)
+    .first<{
+      overdue_cnt: number | null;
+      postpone_sum: number | null;
+      rem_total: number | null;
+      rem_done: number | null;
+      on_time_cnt: number | null;
+      due_cnt: number | null;
+    }>();
+
+  const overdueCount = Number(extraRes?.overdue_cnt || 0);
+  const postponeCount = Number(extraRes?.postpone_sum || 0);
+  const reminderTotal = Number(extraRes?.rem_total || 0);
+  const reminderDone = Number(extraRes?.rem_done || 0);
+  const dueCount = Number(extraRes?.due_cnt || 0);
+  const onTimeCount = Number(extraRes?.on_time_cnt || 0);
+  const onTimeRate = dueCount > 0 ? Math.round((onTimeCount / dueCount) * 1000) / 10 : null;
 
   return {
     toolName: 'query_todos_stats',
@@ -309,10 +393,12 @@ export async function toolQueryTodosStats(
           completedCount: stats.completedCount,
           pendingCount: stats.pendingCount,
           completionRate: stats.completionRate,
+          overdueCount,
+          postponeCount,
         },
       },
     ],
-    compactSummary: `[查待办 ${range.label}: 完成 ${stats.completedCount}/${stats.totalCount} (${stats.completionRate.toFixed(1)}%)]`,
+    compactSummary: `[查待办 ${range.label}: 完成 ${stats.completedCount}/${stats.totalCount} (${stats.completionRate.toFixed(1)}%), 逾期${overdueCount}]`,
     directReply: `${range.label}共 ${stats.totalCount} 项待办，已完成 ${stats.completedCount} 项（${stats.completionRate.toFixed(1)}%）。`,
     needsLlmSynthesis: true,
     llmPayload: {
@@ -321,7 +407,16 @@ export async function toolQueryTodosStats(
       completedCount: stats.completedCount,
       pendingCount: stats.pendingCount,
       completionRate: stats.completionRate,
-      items: stats.items.slice(0, 15).map((t) => ({ id: `D${t.id}`, date: t.todo_date, title: t.title, status: t.status })),
+      overdueCount,
+      postponeCount,
+      onTimeRate,
+      reminderStats: {
+        total: reminderTotal,
+        doneCount: reminderDone,
+        pendingCount: reminderTotal - reminderDone,
+        onTimeRate: reminderTotal > 0 ? Math.round((reminderDone / reminderTotal) * 1000) / 10 : null,
+      },
+      items: stats.items.slice(0, 15).map((t) => ({ id: `D${t.id}`, date: t.todo_date, title: t.title, status: t.status, remindAt: t.remind_at || null })),
     },
   };
 }

@@ -276,7 +276,7 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
   },
   {
     name: 'get_analytics_snapshot',
-    description: '只读获取已预计算的 BI 统计结果快照（含当期、上期同期环比、去年同期同比、排名与变化贡献），支持 bill/task/todo/note/overview 域。',
+    description: '【分析首选】获取已预计算的 BI 统计快照（零 AI 手算）：含当期汇总、上期环比、去年同比、月底消费预测(projection)、日/周/月趋势(trends)、工作日周末对比(structure)、异常大额(anomalies)、习惯连胜与薄弱星期、待办拖延榜与提醒履约率、热门标签及跨域 overview 亮点。',
     parameters: {
       type: 'OBJECT',
       properties: {

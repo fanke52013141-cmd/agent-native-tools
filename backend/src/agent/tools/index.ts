@@ -1,3 +1,4 @@
+import { refreshAnalytics } from '../../analytics/build';
 import { readAnalyticsSnapshot } from '../../analytics/reader';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
 import { toolAddBill, toolDeleteBill, toolQueryBillsStats, toolUpdateBill } from './bills';
@@ -98,16 +99,46 @@ export async function executeAgentTool(
           }
         }
 
-        const res = await readAnalyticsSnapshot(env.DB, {
+        const queryInput = {
           domain: String(args.domain || 'bill') as 'bill' | 'task' | 'todo' | 'note' | 'overview',
           period: safePeriod,
           asOf: ct.date,
           startDate: safeStart,
           endDate: safeEnd,
-          flowType: args.flow_type === 'income' || args.flow_type === 'all' ? args.flow_type : 'expense',
+          flowType: (args.flow_type === 'income' || args.flow_type === 'all' ? args.flow_type : 'expense') as
+            | 'expense'
+            | 'income'
+            | 'all',
           majorCategory: args.major_category ? String(args.major_category) : null,
           minorCategory: args.minor_category ? String(args.minor_category) : null,
-        });
+        };
+        let res = await readAnalyticsSnapshot(env.DB, queryInput);
+
+        // AI 调用命中未物化区间/冷门分类（202 pending）时，即时构建单一 customScope 并复读，保证首轮直出分析
+        if (res.httpStatus === 202) {
+          await refreshAnalytics(env, {
+            asOf: ct.date,
+            mode: 'incremental',
+            customScope: {
+              domain: queryInput.domain,
+              period: queryInput.period,
+              start: queryInput.startDate,
+              end: queryInput.endDate,
+              flowType: queryInput.flowType,
+              majorCategory: queryInput.majorCategory,
+              minorCategory: queryInput.minorCategory,
+            },
+          });
+          if (typeof res.body.jobId === 'string') {
+            await env.DB.prepare(
+              `UPDATE bi_job SET status = 'done', error_message = NULL, updated_at = datetime('now') WHERE job_id = ?`,
+            )
+              .bind(res.body.jobId)
+              .run();
+          }
+          res = await readAnalyticsSnapshot(env.DB, queryInput);
+        }
+
         const ready = res.httpStatus === 200 && res.body.status === 'ready';
         return {
           toolName: 'get_analytics_snapshot',

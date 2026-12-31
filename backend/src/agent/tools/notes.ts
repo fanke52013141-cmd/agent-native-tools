@@ -1,3 +1,4 @@
+import { buildChangeLogStmt } from '../../services/domain';
 import { getNoteStats } from '../../services/stats';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
 import { formatTagsInline, normalizeTags, parseTags } from '../../utils/tags';
@@ -24,6 +25,13 @@ export async function toolAddNote(
     .run();
 
   const noteId = Number(insert.meta.last_row_id);
+  await buildChangeLogStmt(env.DB, {
+    domain: 'note',
+    entityType: 'note',
+    entityId: noteId,
+    op: 'create',
+    affectedDates: [targetDate],
+  }).run();
   const tagText = formatTagsInline(tags);
 
   return {
@@ -61,13 +69,20 @@ export async function toolAddReminder(
   const tags = normalizeTags(args.tags, ['待办', '提醒', content.slice(0, 6)]);
 
   const insert = await env.DB.prepare(
-    `INSERT INTO todos (title, todo_date, status, remind_at, reminder_status, tags, raw_input)
-     VALUES (?, ?, 'pending', ?, 'pending', ?, ?)`,
+    `INSERT INTO todos (title, todo_date, original_date, status, remind_at, reminder_status, tags, raw_input)
+     VALUES (?, ?, ?, 'pending', ?, 'pending', ?, ?)`,
   )
-    .bind(content.slice(0, 120), targetDate, remindAt, tags, rawInput.slice(0, 200))
+    .bind(content.slice(0, 120), targetDate, targetDate, remindAt, tags, rawInput.slice(0, 200))
     .run();
 
   const todoId = Number(insert.meta.last_row_id);
+  await buildChangeLogStmt(env.DB, {
+    domain: 'todo',
+    entityType: 'todo',
+    entityId: todoId,
+    op: 'create_reminder',
+    affectedDates: [targetDate],
+  }).run();
   const tagText = formatTagsInline(tags);
 
   return {
@@ -149,11 +164,27 @@ export async function toolUpdateNoteOrReminder(
 
     await env.DB.prepare(`UPDATE notes SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(noteId).run();
     const todoInsert = await env.DB.prepare(
-      `INSERT INTO todos (title, todo_date, status, remind_at, reminder_status, raw_input) VALUES (?, ?, 'pending', ?, ?, ?)`,
+      `INSERT INTO todos (title, todo_date, original_date, status, remind_at, reminder_status, raw_input) VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
     )
-      .bind(existing.content.slice(0, 120), targetTodoDate, remindAt, remindAt ? 'pending' : 'none', existing.raw_input || existing.content)
+      .bind(existing.content.slice(0, 120), targetTodoDate, targetTodoDate, remindAt, remindAt ? 'pending' : 'none', existing.raw_input || existing.content)
       .run();
     const todoId = Number(todoInsert.meta.last_row_id);
+    await env.DB.batch([
+      buildChangeLogStmt(env.DB, {
+        domain: 'note',
+        entityType: 'note',
+        entityId: noteId,
+        op: 'convert_to_todo',
+        affectedDates: [existing.target_date],
+      }),
+      buildChangeLogStmt(env.DB, {
+        domain: 'todo',
+        entityType: 'todo',
+        entityId: todoId,
+        op: 'create',
+        affectedDates: [targetTodoDate],
+      }),
+    ]);
 
     await recordNegativeFeedback({
       db: env.DB,
@@ -195,11 +226,18 @@ export async function toolUpdateNoteOrReminder(
   const nextDate =
     typeof args.target_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.target_date) ? args.target_date : existing.target_date;
 
-  await env.DB.prepare(
-    `UPDATE notes SET note_type = 'note', content = ?, target_date = ?, remind_at = NULL, reminder_status = 'none', updated_at = datetime('now') WHERE id = ?`,
-  )
-    .bind(nextContent, nextDate, noteId)
-    .run();
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE notes SET note_type = 'note', content = ?, target_date = ?, remind_at = NULL, reminder_status = 'none', version = version + 1, updated_at = datetime('now') WHERE id = ?`,
+    ).bind(nextContent, nextDate, noteId),
+    buildChangeLogStmt(env.DB, {
+      domain: 'note',
+      entityType: 'note',
+      entityId: noteId,
+      op: 'update',
+      affectedDates: [existing.target_date, nextDate],
+    }),
+  ]);
 
   await recordNegativeFeedback({
     db: env.DB,
@@ -242,10 +280,10 @@ export async function toolDeleteNoteOrReminder(env: Env, args: Record<string, un
       llmPayload: { error: 'missing_id' },
     };
   }
-  const res = await env.DB.prepare(`UPDATE notes SET is_deleted = 1, updated_at = datetime('now') WHERE id = ? AND is_deleted = 0`)
+  const existing = await env.DB.prepare(`SELECT target_date FROM notes WHERE id = ? AND is_deleted = 0`)
     .bind(noteId)
-    .run();
-  if (!res.meta.changes) {
+    .first<{ target_date: string }>();
+  if (!existing) {
     return {
       toolName: 'delete_note_or_reminder',
       success: false,
@@ -254,6 +292,16 @@ export async function toolDeleteNoteOrReminder(env: Env, args: Record<string, un
       llmPayload: { error: 'not_found' },
     };
   }
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE notes SET is_deleted = 1, version = version + 1, updated_at = datetime('now') WHERE id = ? AND is_deleted = 0`).bind(noteId),
+    buildChangeLogStmt(env.DB, {
+      domain: 'note',
+      entityType: 'note',
+      entityId: noteId,
+      op: 'delete',
+      affectedDates: [existing.target_date],
+    }),
+  ]);
   return {
     toolName: 'delete_note_or_reminder',
     success: true,
@@ -283,6 +331,18 @@ export async function toolQueryNotes(
 
   const stats = await getNoteStats(env.DB, range.start, range.end);
   const filtered = stats.items.filter((item) => (!keyword || item.content.includes(keyword)));
+  let totalChars = 0;
+  const tagMap = new Map<string, number>();
+  for (const n of filtered) {
+    totalChars += (n.content || '').replace(/\s+/g, '').length;
+    for (const tg of parseTags(n.tags)) {
+      tagMap.set(tg, (tagMap.get(tg) || 0) + 1);
+    }
+  }
+  const topTags = Array.from(tagMap.entries())
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12);
 
   return {
     toolName: 'query_notes',
@@ -298,6 +358,7 @@ export async function toolQueryNotes(
           periodLabel: range.label,
           totalCount: filtered.length,
           pureNoteCount: filtered.length,
+          totalChars,
         },
       },
     ],
@@ -307,10 +368,15 @@ export async function toolQueryNotes(
     llmPayload: {
       period: range.label,
       totalCount: filtered.length,
+      pureNoteCount: filtered.length,
+      totalChars,
+      avgChars: filtered.length > 0 ? Math.round(totalChars / filtered.length) : 0,
+      topTags,
       items: filtered.slice(0, 20).map((n) => ({
         id: `N${n.id}`,
         date: n.target_date,
         content: n.content,
+        tags: parseTags(n.tags),
       })),
     },
   };
