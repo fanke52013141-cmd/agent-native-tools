@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { AppUpdateModal } from './components/AppUpdateModal';
+import { NavDestination } from './components/ClayNavBar';
 import { BrandMark, ClayIcon, ClayIconName } from './components/Pickers';
 import { ReminderModal } from './components/ReminderModal';
 import { StrongReminderSettingsModal } from './components/StrongReminderSettingsModal';
@@ -15,6 +16,7 @@ import { cancelStrongReminder, clearStrongReminderAuth, syncStrongReminderAuth }
 import { clearAuthSession, loadAuthSession, saveAuthSession } from './lib/storage';
 import { ChatPage } from './pages/ChatPage';
 import { LoginPage } from './pages/LoginPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { ReportPage } from './pages/ReportPage';
 import { SchedulePage } from './pages/SchedulePage';
 
@@ -42,6 +44,8 @@ export default function App() {
   const [reminderSettingsOpen, setReminderSettingsOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [hasApkUpdate, setHasApkUpdate] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [baseline, setBaseline] = useState({ todayExpense: 0, weekExpense: 0, monthExpense: 0 });
   const [sidebarLogoutOpen, setSidebarLogoutOpen] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
   const [draftPrefill, setDraftPrefill] = useState<string | null>(null);
@@ -349,8 +353,18 @@ export default function App() {
     setDueReminders([]);
     setReminderModalOpen(false);
     setReminderSettingsOpen(false);
+    setProfileOpen(false);
     setLoginNotice('');
     setActiveTab('chat');
+  };
+
+  const navigateTo = (dest: NavDestination) => {
+    if (dest === 'profile') {
+      setProfileOpen(true);
+    } else {
+      setProfileOpen(false);
+      setActiveTab(dest);
+    }
   };
 
   if (!booted) {
@@ -473,21 +487,8 @@ export default function App() {
               setDraftPrefill(null);
             }}
             onClearDraftContext={() => setDraftContext(null)}
-            onNavigateTab={setActiveTab}
-            onOpenReminders={() => {
-              if (dueReminders.length === 0) {
-                showToast('暂无到期提醒');
-              } else {
-                setReminderModalOpen(true);
-              }
-            }}
-            onCompleteReminder={async (id) => {
-              const res = await api.handleReminderAction(id, 'done');
-              handleReminderHandled(id, res.message);
-            }}
-            onOpenReminderSettings={() => setReminderSettingsOpen(true)}
-            onOpenAppUpdate={() => setUpdateModalOpen(true)}
-            onLogout={handleLogout}
+            onNavigate={navigateTo}
+            onBaselineChange={setBaseline}
             onUnauthorized={handleUnauthorized}
             onDataMutated={handleDataMutated}
             onDeleted={handleDeleted}
@@ -500,7 +501,9 @@ export default function App() {
             api={api}
             refreshKey={refreshKey}
             isActive={activeTab === 'schedule'}
-            onGoHome={() => setActiveTab('chat')}
+            hasReminderDot={dueReminders.length > 0}
+            hasUpdateDot={hasApkUpdate}
+            onNavigate={navigateTo}
             onDataMutated={handleDataMutated}
             onDeleted={handleDeleted}
             onPrefillAssistant={prefillAssistantInput}
@@ -513,7 +516,9 @@ export default function App() {
             api={api}
             refreshKey={refreshKey}
             isActive={activeTab === 'report'}
-            onGoHome={() => setActiveTab('chat')}
+            hasReminderDot={dueReminders.length > 0}
+            hasUpdateDot={hasApkUpdate}
+            onNavigate={navigateTo}
             onUnauthorized={handleUnauthorized}
             onDataMutated={handleDataMutated}
             onDeleted={handleDeleted}
@@ -522,6 +527,31 @@ export default function App() {
           />
         </div>
       </main>
+
+      {/* 独立全屏个人中心与提醒页（统一 4 图标左侧栏切换） */}
+      <ProfilePage
+        open={profileOpen}
+        username={username}
+        baseline={baseline}
+        dueReminders={dueReminders}
+        hasApkUpdate={hasApkUpdate}
+        onClose={() => setProfileOpen(false)}
+        onNavigate={navigateTo}
+        onOpenReminders={() => {
+          if (dueReminders.length === 0) {
+            showToast('暂无到期提醒');
+          } else {
+            setReminderModalOpen(true);
+          }
+        }}
+        onCompleteReminder={async (id) => {
+          const res = await api.handleReminderAction(id, 'done');
+          handleReminderHandled(id, res.message);
+        }}
+        onOpenAppUpdate={() => setUpdateModalOpen(true)}
+        onOpenReminderSettings={() => setReminderSettingsOpen(true)}
+        onRequestLogout={() => setSidebarLogoutOpen(true)}
+      />
 
       {/* Stitch v6：移动端取消底部栏，改用顶栏 3D 黏土快捷图标直达（释放更多纵向空间） */}
       {keyboardOpen ? null : null}

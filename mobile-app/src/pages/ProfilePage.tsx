@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ClayChevronLeft, ClayChevronRight } from '../components/ClayGlyph';
+import { ClayHeaderNav, NavDestination } from '../components/ClayNavBar';
 import { ClayIcon } from '../components/Pickers';
 import { DueReminder } from '../lib/api';
 import { getLocalAppInfo, LocalAppInfo } from '../lib/appUpdater';
@@ -12,6 +13,7 @@ interface Props {
   dueReminders: DueReminder[];
   hasApkUpdate?: boolean;
   onClose: () => void;
+  onNavigate?: (dest: NavDestination) => void;
   onOpenReminders: () => void;
   onCompleteReminder?: (id: number) => Promise<void>;
   onOpenAppUpdate: () => void;
@@ -27,6 +29,7 @@ export function ProfilePage({
   dueReminders,
   hasApkUpdate = false,
   onClose,
+  onNavigate,
   onOpenReminders,
   onCompleteReminder,
   onOpenAppUpdate,
@@ -54,17 +57,26 @@ export function ProfilePage({
         onClick={(e) => e.stopPropagation()}
         className="subpage-slide-in w-full h-full lg:h-auto lg:max-w-md lg:max-h-[86vh] bg-[#F8F9FB] lg:rounded-3xl flex flex-col lg:border lg:border-[#E8ECF2] lg:shadow-2xl overflow-hidden"
       >
-        <header className="shrink-0 bg-[#F8F9FB] px-4 py-3 safe-pt flex items-center justify-between gap-2">
+        <header className="shrink-0 bg-[#F8F9FB] px-4 py-2.5 safe-pt flex items-center justify-between gap-2">
+          {onNavigate ? (
+            <ClayHeaderNav
+              active="profile"
+              onSelect={onNavigate}
+              hasReminderDot={dueReminders.length > 0}
+              hasUpdateDot={hasApkUpdate}
+              className="lg:hidden"
+            />
+          ) : null}
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] flex items-center justify-center text-[#1E293B] shrink-0 active:scale-95 transition"
+            className={`${onNavigate ? 'hidden lg:flex' : 'flex'} w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] items-center justify-center text-[#1E293B] shrink-0 active:scale-95 transition`}
             aria-label="返回"
           >
             <ClayChevronLeft className="w-4 h-4" />
           </button>
-          <span className="flex-1 text-center text-[17px] font-bold text-[#1E293B] tracking-tight">我的</span>
-          <div className="w-9 shrink-0" />
+          <span className="hidden lg:block flex-1 text-center text-[17px] font-bold text-[#1E293B] tracking-tight">我的</span>
+          <div className="hidden lg:block w-9 shrink-0" />
         </header>
 
         <div className="flex-1 overflow-y-auto px-4 pb-8 pt-2 space-y-4">

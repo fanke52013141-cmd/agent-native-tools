@@ -11,6 +11,7 @@ import {
   ClayCircle,
   ClayX,
 } from '../components/ClayGlyph';
+import { ClayHeaderNav, NavDestination } from '../components/ClayNavBar';
 import {
   BillEditDrawer,
   EditableBill,
@@ -29,7 +30,9 @@ interface Props {
   api: ApiClient;
   refreshKey: number;
   isActive?: boolean;
-  onGoHome?: () => void;
+  hasReminderDot?: boolean;
+  hasUpdateDot?: boolean;
+  onNavigate?: (dest: NavDestination) => void;
   onUnauthorized: () => void;
   onDataMutated: () => void;
   onDeleted: (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
@@ -52,7 +55,9 @@ export function ReportPage({
   api,
   refreshKey,
   isActive = true,
-  onGoHome,
+  hasReminderDot = false,
+  hasUpdateDot = false,
+  onNavigate,
   onUnauthorized,
   onDataMutated,
   onDeleted,
@@ -393,19 +398,19 @@ export function ReportPage({
                   <ClayArrowLeft className="w-4 h-4" />
                 </button>
               ) : (
-                onGoHome && (
-                  <button
-                    type="button"
-                    onClick={onGoHome}
-                    aria-label="返回灵感"
-                    title="返回灵感"
-                    className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition shrink-0"
-                  >
-                    <ClayIcon name="home" size={32} />
-                  </button>
+                onNavigate && (
+                  <ClayHeaderNav
+                    active="report"
+                    onSelect={onNavigate}
+                    hasReminderDot={hasReminderDot}
+                    hasUpdateDot={hasUpdateDot}
+                    className="lg:hidden"
+                  />
                 )
               )}
-              <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">
+              <h1
+                className={`${drillMajor && tab === 'bill' ? 'block' : 'hidden lg:block'} text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0`}
+              >
                 {drillMajor && tab === 'bill' ? (
                   <>
                     {drillMajor}

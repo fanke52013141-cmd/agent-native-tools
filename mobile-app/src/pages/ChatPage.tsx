@@ -1,5 +1,6 @@
 import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ClayArrowUp, ClayCheck, ClayChevronUp, ClayPlus, ClaySpinner } from '../components/ClayGlyph';
+import { NavDestination, PeekingInputDock } from '../components/ClayNavBar';
 import { AgentCardView } from '../components/AgentCardView';
 import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
@@ -16,7 +17,6 @@ import { MarkdownText } from '../components/MarkdownText';
 import { ClayIcon, ClayIconName } from '../components/Pickers';
 import { AgentCard, ApiClient, buildClientTime, ChatContextHint, ChatMessageItem, DueReminder } from '../lib/api';
 import { cancelStrongReminder } from '../lib/strongReminders';
-import { ProfilePage } from './ProfilePage';
 
 const QUICK_PROMPT_CARDS: Array<{ tag: string; clay: ClayIconName; tagClass: string; label: string; prompt: string }> = [
   { tag: '记账', clay: 'ledger', tagClass: 'bg-[#FFFBEB] text-[#B45309]', label: '早饭 5 元', prompt: '早上吃了一个包子花了5块' },
@@ -142,12 +142,8 @@ interface Props {
   onConsumePendingCommand: () => void;
   onConsumeDraftPrefill: () => void;
   onClearDraftContext?: () => void;
-  onNavigateTab?: (tab: 'chat' | 'schedule' | 'report') => void;
-  onOpenReminders: () => void;
-  onCompleteReminder?: (id: number) => Promise<void>;
-  onOpenReminderSettings?: () => void;
-  onOpenAppUpdate?: () => void;
-  onLogout: () => void;
+  onNavigate?: (dest: NavDestination) => void;
+  onBaselineChange?: (b: { todayExpense: number; weekExpense: number; monthExpense: number }) => void;
   onUnauthorized: () => void;
   onDataMutated: () => void;
   onDeleted: (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
@@ -157,7 +153,6 @@ interface Props {
 
 export function ChatPage({
   api,
-  username,
   refreshKey,
   dueReminders,
   hasApkUpdate = false,
@@ -167,12 +162,8 @@ export function ChatPage({
   onConsumePendingCommand,
   onConsumeDraftPrefill,
   onClearDraftContext,
-  onNavigateTab,
-  onOpenReminders,
-  onCompleteReminder,
-  onOpenReminderSettings,
-  onOpenAppUpdate,
-  onLogout,
+  onNavigate,
+  onBaselineChange,
   onUnauthorized,
   onDataMutated,
   onDeleted,
@@ -186,8 +177,6 @@ export function ChatPage({
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [loadingInit, setLoadingInit] = useState(true);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<number | null>(null);
   const [inputMultiline, setInputMultiline] = useState(false);
   const [rollbackPreview, setRollbackPreview] = useState<Awaited<ReturnType<ApiClient['previewRollback']>> | null>(null);
@@ -210,8 +199,6 @@ export function ChatPage({
   const ct = buildClientTime();
 
   const overlayStateRef = useRef({
-    accountMenuOpen,
-    logoutConfirmOpen,
     rollbackPreview,
     editingBill,
     editingTodo,
@@ -219,8 +206,6 @@ export function ChatPage({
     editingTaskCard,
   });
   overlayStateRef.current = {
-    accountMenuOpen,
-    logoutConfirmOpen,
     rollbackPreview,
     editingBill,
     editingTodo,
@@ -233,14 +218,6 @@ export function ChatPage({
       const s = overlayStateRef.current;
       if (s.rollbackPreview) {
         setRollbackPreview(null);
-        return true;
-      }
-      if (s.accountMenuOpen) {
-        setAccountMenuOpen(false);
-        return true;
-      }
-      if (s.logoutConfirmOpen) {
-        setLogoutConfirmOpen(false);
         return true;
       }
       if (s.editingBill) {
@@ -269,6 +246,7 @@ export function ChatPage({
       setMessages(res.messages);
       setHasMore(res.hasMore);
       setBaseline(res.baseline);
+      onBaselineChange?.(res.baseline);
     } catch (err) {
       onToast(err instanceof Error ? err.message : '加载失败');
     } finally {
@@ -285,7 +263,10 @@ export function ChatPage({
     lastRefreshKeyRef.current = refreshKey;
     api
       .getBaseline()
-      .then((res) => setBaseline(res.baseline))
+      .then((res) => {
+        setBaseline(res.baseline);
+        onBaselineChange?.(res.baseline);
+      })
       .catch(() => undefined);
   }, [refreshKey, api]);
 
@@ -649,44 +630,6 @@ export function ChatPage({
           >
             <ClayPlus className="w-4 h-4" />
           </button>
-
-          <div className="flex items-center gap-1 relative lg:hidden">
-            <button
-              type="button"
-              onClick={() => onNavigateTab?.('schedule')}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition"
-              aria-label="日程"
-              title="日程"
-            >
-              <ClayIcon name="schedule" size={30} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab?.('report')}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition"
-              aria-label="看板"
-              title="看板"
-            >
-              <ClayIcon name="dashboard" size={30} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setAccountMenuOpen(true)}
-              className="relative inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition"
-              aria-label="个人中心"
-              title="个人中心"
-            >
-              <ClayIcon name="avatar" size={30} />
-              {dueReminders.length > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D83D3D] ring-2 ring-[#F8F9FB]" />
-              )}
-              {dueReminders.length === 0 && hasApkUpdate && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#0C875E] ring-2 ring-[#F8F9FB]" />
-              )}
-            </button>
-          </div>
         </div>
       </header>
 
@@ -905,11 +848,18 @@ export function ChatPage({
         </div>
       </div>
 
-      {/* 自适应圆角输入栏：取消底部导航后增加 safe-pb 避让系统手势条 */}
-      <form onSubmit={handleSubmit} className="shrink-0 bg-[#F8F9FB] pt-2 pb-2 safe-pb lg:pb-5">
+      {/* 自适应圆角输入栏：移动端将另外 3 只萌系角色趴在输入框上边缘，顶栏右上角保持留白 */}
+      <form onSubmit={handleSubmit} className="shrink-0 bg-[#F8F9FB] pt-0.5 pb-2 safe-pb lg:pt-2 lg:pb-5">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
+          {onNavigate && (
+            <PeekingInputDock
+              onSelect={onNavigate}
+              hasReminderDot={dueReminders.length > 0}
+              hasUpdateDot={hasApkUpdate}
+            />
+          )}
           <div
-            className={`bg-white border border-[#E8ECF2] focus-within:border-[#F5C431] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${
+            className={`relative z-0 bg-white border border-[#E8ECF2] focus-within:border-[#F5C431] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${
               inputMultiline ? 'rounded-2xl' : 'rounded-full'
             }`}
           >
@@ -944,21 +894,6 @@ export function ChatPage({
           </div>
         </div>
       </form>
-
-      {/* 独立全屏个人中心与提醒页（Stitch v2 09） */}
-      <ProfilePage
-        open={accountMenuOpen}
-        username={username}
-        baseline={baseline}
-        dueReminders={dueReminders}
-        hasApkUpdate={hasApkUpdate}
-        onClose={() => setAccountMenuOpen(false)}
-        onOpenReminders={onOpenReminders}
-        onCompleteReminder={onCompleteReminder}
-        onOpenAppUpdate={() => onOpenAppUpdate?.()}
-        onOpenReminderSettings={onOpenReminderSettings}
-        onRequestLogout={() => setLogoutConfirmOpen(true)}
-      />
 
       {/* 回溯二次确认弹窗（Stitch v2 21 · #02） */}
       {rollbackPreview && (
@@ -1021,46 +956,6 @@ export function ChatPage({
               >
                 {rollingBack && <ClaySpinner className="w-3.5 h-3.5" />}
                 {rollingBack ? '回溯中…' : '确认'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 退出登录二次确认弹窗（Stitch v2 21 · #03） */}
-      {logoutConfirmOpen && (
-        <div
-          onClick={() => setLogoutConfirmOpen(false)}
-          className="fixed inset-0 z-[90] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-center justify-center p-6"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xs rounded-3xl bg-white border border-[#E8ECF2] p-6 shadow-2xl text-center space-y-5"
-          >
-            <div className="w-12 h-12 rounded-full bg-[#FEF2F2] flex items-center justify-center mx-auto">
-              <ClayIcon name="ui_logout" size={28} />
-            </div>
-            <div>
-              <div className="text-[17px] font-bold text-[#1E293B]">退出登录？</div>
-              <p className="text-xs text-[#5B677B] mt-1.5">本地未同步数据将保留，云端数据不会丢失</p>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setLogoutConfirmOpen(false)}
-                className="flex-1 py-2.5 rounded-full bg-[#F1F4F9] text-[#1E293B] text-sm font-semibold hover:bg-[#E2E8F0] transition"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLogoutConfirmOpen(false);
-                  onLogout();
-                }}
-                className="flex-1 py-2.5 rounded-full bg-[#D83D3D] hover:bg-[#B91C1C] text-white text-sm font-bold transition"
-              >
-                退出
               </button>
             </div>
           </div>

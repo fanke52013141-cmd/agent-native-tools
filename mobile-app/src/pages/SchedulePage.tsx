@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ClayCheck,
   ClayChevronLeft,
   ClayChevronRight,
   ClayCircle,
   ClayPlus,
 } from '../components/ClayGlyph';
+import { ClayHeaderNav, NavDestination } from '../components/ClayNavBar';
 import {
   EditableNote,
   EditableTaskCard,
@@ -21,7 +21,9 @@ interface Props {
   api: ApiClient;
   refreshKey: number;
   isActive?: boolean;
-  onGoHome?: () => void;
+  hasReminderDot?: boolean;
+  hasUpdateDot?: boolean;
+  onNavigate?: (dest: NavDestination) => void;
   onDataMutated: () => void;
   onDeleted: (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
   onPrefillAssistant: (starterText: string, context?: ChatContextHint) => void;
@@ -149,7 +151,9 @@ export function SchedulePage({
   api,
   refreshKey,
   isActive = true,
-  onGoHome,
+  hasReminderDot = false,
+  hasUpdateDot = false,
+  onNavigate,
   onDataMutated,
   onDeleted,
   onPrefillAssistant,
@@ -532,18 +536,16 @@ export function SchedulePage({
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 w-full lg:gap-5">
             <div className="flex items-center gap-2 shrink-0">
-              {onGoHome && (
-                <button
-                  type="button"
-                  onClick={onGoHome}
-                  aria-label="返回灵感"
-                  title="返回灵感"
-                  className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition shrink-0"
-                >
-                  <ClayIcon name="home" size={32} />
-                </button>
+              {onNavigate && (
+                <ClayHeaderNav
+                  active="schedule"
+                  onSelect={onNavigate}
+                  hasReminderDot={hasReminderDot}
+                  hasUpdateDot={hasUpdateDot}
+                  className="lg:hidden"
+                />
               )}
-              <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
+              <h1 className="hidden lg:block text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
             </div>
 
             {/* 桌面端日/周/月切换胶囊与标题同行 */}
