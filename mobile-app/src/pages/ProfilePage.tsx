@@ -141,7 +141,7 @@ export function ProfilePage({
               className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F9FB] transition text-left"
             >
               <span className="inline-flex items-center gap-3 text-sm font-medium text-[#1E293B]">
-                <ClayIcon name="ui_download" size={20} />
+                <ClayIcon name="ui_refresh" size={20} />
                 <span>检查更新</span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs text-[#5B677B] tabular-nums">

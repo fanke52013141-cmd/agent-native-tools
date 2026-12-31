@@ -5,6 +5,7 @@ import {
   ClayCircle,
   ClayPlus,
   ClayTodoListIcon,
+  ClayViewToken,
 } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import { EmptyState } from '../components/EmptyState';
@@ -540,8 +541,8 @@ export function SchedulePage({
           <div className="flex items-center justify-between gap-3 w-full lg:w-auto lg:flex-1 lg:justify-start lg:gap-5">
             <h1 className="text-[22px] lg:text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
 
-            {/* 日 / 周 / 月 三个汉字柔彩胶囊切换器（移动端右上角 / 桌面端标题右侧） */}
-            <div className="inline-flex items-center gap-0.5 bg-[#F1F4F9] p-1 rounded-full ml-auto lg:ml-0 shrink-0">
+            {/* 可爱立体黏土按键：日 / 周 / 月（移动端右上角 / 桌面端标题右侧） */}
+            <div className="inline-flex items-center gap-1 ml-auto lg:ml-0 shrink-0">
               {(
                 [
                   ['day', '日'],
@@ -557,13 +558,9 @@ export function SchedulePage({
                     onClick={() => switchMode(id)}
                     aria-label={`${label}视图`}
                     aria-pressed={active}
-                    className={`w-10 h-8 rounded-full text-[13px] inline-flex items-center justify-center transition-all duration-150 active:scale-95 ${
-                      active
-                        ? 'bg-[#FEF7DC] text-[#713F12] font-bold shadow-xs ring-1 ring-[#F5C431]/35'
-                        : 'text-[#5B677B] font-medium hover:text-[#1E293B]'
-                    }`}
+                    className="inline-flex items-center justify-center rounded-xl active:scale-90 transition-transform"
                   >
-                    {label}
+                    <ClayViewToken mode={id} active={active} />
                   </button>
                 );
               })}

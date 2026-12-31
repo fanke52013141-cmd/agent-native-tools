@@ -77,6 +77,7 @@ export function ReportPage({
   const [flowType, setFlowType] = useState<'expense' | 'income'>('expense');
   const [billViewMode, setBillViewMode] = useState<BillViewMode>('ranking');
   const [showPendingList, setShowPendingList] = useState(false);
+  const [noteSearch, setNoteSearch] = useState('');
   const [drillMajor, setDrillMajor] = useState<string | null>(null);
   const [drillMinor, setDrillMinor] = useState<string | null>(null);
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
@@ -456,10 +457,9 @@ export function ReportPage({
                 <button
                   type="button"
                   onClick={() => setTimeMenuOpen((v) => !v)}
-                  className="text-xs font-bold text-[#1E293B] tabular-nums px-1.5 py-0.5 inline-flex items-center gap-0.5"
+                  className="text-xs font-bold text-[#1E293B] tabular-nums px-2 py-0.5 inline-flex items-center"
                 >
                   <span>{compactTimeLabel}</span>
-                  <ClayChevronDown className="w-3 h-3 text-[#94A3B8]" />
                 </button>
                 {timeMode !== 'custom' && (
                   <button
@@ -1236,65 +1236,73 @@ export function ReportPage({
               </div>
             </section>
 
-            {noteMeta.hotTags.length > 0 && (
-              <article className="bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ClayIcon name="insight" size={22} />
-                    <h2 className="text-[15px] font-bold text-[#1E293B]">热门标签</h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setExportMenuOpen(true)}
-                    aria-label="导出笔记报表"
-                    className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center active:scale-95 transition"
-                  >
-                    <ClayIcon name="ui_download" size={22} />
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {noteMeta.hotTags.map(([tag, cnt], idx) => {
-                    const styles = [
-                      'bg-[#FEF7DC] text-[#713F12]',
-                      'bg-[#EEF2FF] text-[#3730A3]',
-                      'bg-[#ECFDF5] text-[#047857]',
-                      'bg-[#F1F4F9] text-[#5B677B]',
-                    ];
-                    return (
-                      <span
-                        key={tag}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold tabular-nums ${styles[idx % styles.length]}`}
-                      >
-                        #{tag} · {cnt}
-                      </span>
-                    );
-                  })}
-                </div>
-              </article>
-            )}
+            {/* 笔记搜索栏（替换原「热门标签」） */}
+            <div className="bg-white border border-[#E8ECF2] focus-within:border-[#F5C431] rounded-full px-3.5 py-2 shadow-xs flex items-center gap-2 transition-colors">
+              <ClayIcon name="ui_search" size={18} />
+              <input
+                type="search"
+                value={noteSearch}
+                onChange={(e) => setNoteSearch(e.target.value)}
+                placeholder="搜索笔记内容、标签或日期…"
+                className="flex-1 min-w-0 bg-transparent text-sm text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none"
+              />
+              {noteSearch && (
+                <button
+                  type="button"
+                  onClick={() => setNoteSearch('')}
+                  aria-label="清空搜索"
+                  className="w-6 h-6 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#94A3B8] shrink-0"
+                >
+                  <ClayX className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
             <article className="space-y-3">
               <div className="flex items-center justify-between px-0.5">
-                <h2 className="text-[15px] font-bold text-[#1E293B]">最近笔记</h2>
-                {noteMeta.hotTags.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setExportMenuOpen(true)}
-                    aria-label="导出笔记报表"
-                    className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center active:scale-95 transition"
-                  >
-                    <ClayIcon name="ui_download" size={22} />
-                  </button>
-                )}
+                <h2 className="text-[15px] font-bold text-[#1E293B]">
+                  {noteSearch.trim() ? '搜索结果' : '最近笔记'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setExportMenuOpen(true)}
+                  aria-label="导出笔记报表"
+                  className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center active:scale-95 transition"
+                >
+                  <ClayIcon name="ui_download" size={22} />
+                </button>
               </div>
-              {noteStats.dailyBreakdown.length === 0 ? (
-                <div className="bg-white border border-[#E8ECF2] rounded-2xl">
-                  <EmptyState compact title="暂无笔记" subtitle="随时记下的灵感会汇聚在这里" />
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {noteStats.dailyBreakdown.flatMap((day) =>
-                    day.items.map((item) => (
+              {(() => {
+                const kw = noteSearch.trim().toLowerCase();
+                const list = noteStats.dailyBreakdown.flatMap((day) =>
+                  day.items
+                    .filter((item) => {
+                      if (!kw) return true;
+                      return (
+                        (item.content || '').toLowerCase().includes(kw) ||
+                        (item.tags || '').toLowerCase().includes(kw) ||
+                        day.date.toLowerCase().includes(kw)
+                      );
+                    })
+                    .map((item) => ({ day, item })),
+                );
+                if (noteStats.dailyBreakdown.length === 0) {
+                  return (
+                    <div className="bg-white border border-[#E8ECF2] rounded-2xl">
+                      <EmptyState compact title="暂无笔记" subtitle="随时记下的灵感会汇聚在这里" />
+                    </div>
+                  );
+                }
+                if (list.length === 0) {
+                  return (
+                    <div className="bg-white border border-[#E8ECF2] rounded-2xl">
+                      <EmptyState compact title="没找到相关笔记" subtitle="换个关键词试试吧" />
+                    </div>
+                  );
+                }
+                return (
+                  <div className="space-y-3">
+                    {list.map(({ day, item }) => (
                       <button
                         key={item.id}
                         type="button"
@@ -1318,10 +1326,10 @@ export function ReportPage({
                           <span className="text-[11px] text-[#94A3B8] tabular-nums">{day.date.slice(5)}</span>
                         </div>
                       </button>
-                    )),
-                  )}
-                </div>
-              )}
+                    ))}
+                  </div>
+                );
+              })()}
             </article>
           </div>
         ) : null}

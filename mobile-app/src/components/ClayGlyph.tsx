@@ -226,3 +226,51 @@ export function ClayTodoListIcon({ size = 24 }: { size?: number }) {
     </svg>
   );
 }
+
+/** 可爱立体黏土按键徽章（日 / 周 / 月）：拟物圆润果冻键帽 + 高光泡泡 + 底边厚唇 */
+export function ClayViewToken({ mode, active = false }: { mode: 'day' | 'week' | 'month'; active?: boolean }) {
+  const cfg = {
+    day: { label: '日', top: '#FFF0A8', mid: '#F5C431', rim: '#D99B08', ink: '#6B3E07', shadow: 'rgba(245,196,49,0.34)' },
+    week: { label: '周', top: '#D8DCFF', mid: '#929EFF', rim: '#6572DE', ink: '#FFFFFF', shadow: 'rgba(99,102,241,0.30)' },
+    month: { label: '月', top: '#C4F7DF', mid: '#5CD19C', rim: '#34A874', ink: '#FFFFFF', shadow: 'rgba(16,185,129,0.30)' },
+  }[mode];
+  const gid = `cvt-${mode}-${active ? 'a' : 'i'}`;
+  return (
+    <svg
+      viewBox="0 0 36 32"
+      width={36}
+      height={32}
+      fill="none"
+      className={`shrink-0 transition-transform duration-150 ${active ? 'scale-105' : 'scale-95 opacity-80'}`}
+      style={active ? { filter: `drop-shadow(0 2px 4px ${cfg.shadow})` } : undefined}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={active ? cfg.top : '#F8FAFC'} />
+          <stop offset="65%" stopColor={active ? cfg.mid : '#EEF2F6'} />
+          <stop offset="100%" stopColor={active ? cfg.mid : '#E2E8F0'} />
+        </linearGradient>
+      </defs>
+      {/* 厚实黏土底唇 */}
+      <rect x="2" y="4.5" width="32" height="25.5" rx="10.5" fill={active ? cfg.rim : '#CBD5E1'} />
+      {/* 饱满主体软糖面 */}
+      <rect x="2" y="2" width="32" height="25" rx="10.5" fill={`url(#${gid})`} />
+      {/* 左上柔光小泡泡 */}
+      <ellipse cx="10.5" cy="7.2" rx="4.6" ry="1.9" fill="#FFFFFF" opacity={active ? 0.55 : 0.7} transform="rotate(-14 10.5 7.2)" />
+      <circle cx="17.2" cy="5.6" r="1.15" fill="#FFFFFF" opacity={active ? 0.48 : 0.65} />
+      {/* 圆润居中汉字 */}
+      <text
+        x="18"
+        y="19.8"
+        textAnchor="middle"
+        fontSize="13.5"
+        fontWeight="800"
+        fill={active ? cfg.ink : '#64748B'}
+        fontFamily="ui-rounded, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif"
+      >
+        {cfg.label}
+      </text>
+    </svg>
+  );
+}
