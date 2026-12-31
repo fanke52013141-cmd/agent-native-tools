@@ -93,8 +93,8 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
       >
         <div className="px-5 py-4 bg-[#F8F9FB] border-b border-[#F1F4F9] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center">
-              <ClayIcon name="ui_bell" size={24} />
+            <span className="w-8 h-8 flex items-center justify-center shrink-0">
+              <ClayIcon name="ui_bell" size={28} />
             </span>
             <span className="text-base font-bold text-[#1E293B]">系统强提醒设置</span>
           </div>

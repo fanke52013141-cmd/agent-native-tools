@@ -161,11 +161,7 @@ export function AgentCardView({
           ) : card.type === 'note' || card.type === 'stats' ? (
             <ClayIcon name="insight" size={36} />
           ) : (
-            <span
-              className={`w-9.5 h-9.5 rounded-full flex items-center justify-center shrink-0 ${
-                card.type === 'feedback' ? 'bg-[#FFFBEB]' : 'bg-[#FEF7DC]'
-              }`}
-            >
+            <span className="w-9 h-9 flex items-center justify-center shrink-0">
               <CardIcon type={card.type} isIncome={card.data.flowType === 'income'} />
             </span>
           )}

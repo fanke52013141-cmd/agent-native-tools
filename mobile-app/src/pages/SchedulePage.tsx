@@ -827,8 +827,8 @@ export function SchedulePage({
                 <section className="space-y-3">
                   <div className="flex items-center justify-between px-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="w-6 h-6 rounded-lg bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
-                        <ClayIcon name="ui_checklist" size={20} />
+                      <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                        <ClayIcon name="ui_checklist" size={22} />
                       </span>
                       <h2 className="text-sm font-bold text-[#0f172a]">待办清单</h2>
                     </div>
@@ -1103,8 +1103,8 @@ export function SchedulePage({
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="w-6 h-6 rounded-lg bg-[#eff6ff] text-[#2563eb] flex items-center justify-center shrink-0">
-                        <ClayIcon name="ui_note" size={20} />
+                      <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                        <ClayIcon name="ui_note" size={22} />
                       </span>
                       <h2 className="text-sm font-bold text-[#0f172a]">笔记</h2>
                     </div>

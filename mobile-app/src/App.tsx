@@ -566,8 +566,8 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-xs rounded-3xl bg-white border border-[#E8ECF2] p-6 shadow-2xl text-center space-y-5"
           >
-            <div className="w-12 h-12 rounded-full bg-[#FEF2F2] flex items-center justify-center mx-auto">
-              <ClayIcon name="ui_logout" size={28} />
+            <div className="w-12 h-12 flex items-center justify-center mx-auto">
+              <ClayIcon name="ui_logout" size={38} />
             </div>
             <div>
               <div className="text-[17px] font-bold text-[#1E293B]">退出登录？</div>

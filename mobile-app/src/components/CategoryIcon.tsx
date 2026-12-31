@@ -126,13 +126,12 @@ export function resolveCategoryStyle(
   return override ? { ...base, ...override } : base;
 }
 
-/** 统一账单分类 3D 黏土徽章（柔光底托 + 3D 黏土实体模型） */
+/** 统一账单分类 3D 黏土图标（真透明无底托，直接呈现立体质感） */
 export function CategoryBadge({
   majorCategory,
   minorCategory,
   flowType,
   size = 38,
-  rounded = 'full',
 }: {
   majorCategory?: string;
   minorCategory?: string;
@@ -140,18 +139,15 @@ export function CategoryBadge({
   size?: number;
   rounded?: 'full' | 'lg';
 }) {
-  const { icon, bg } = resolveCategoryStyle(majorCategory, minorCategory, flowType);
-  const innerSize = Math.round(size * 0.78);
+  const { icon } = resolveCategoryStyle(majorCategory, minorCategory, flowType);
+  const innerSize = Math.round(size * 0.94);
 
   return (
     <span
-      className={`inline-flex items-center justify-center shrink-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_3px_rgba(30,41,59,0.06)] ${
-        rounded === 'lg' ? 'rounded-2xl' : 'rounded-full'
-      }`}
+      className="inline-flex items-center justify-center shrink-0"
       style={{
         width: size,
         height: size,
-        backgroundColor: bg,
       }}
       aria-hidden="true"
     >

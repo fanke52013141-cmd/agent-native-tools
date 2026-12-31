@@ -906,8 +906,8 @@ export function ChatPage({
             className="w-full max-w-sm rounded-3xl bg-white border border-[#E8ECF2] p-6 shadow-2xl space-y-4"
           >
             <div className="text-center space-y-2">
-              <div className="w-12 h-12 rounded-full bg-[#FEF7DC] flex items-center justify-center mx-auto">
-                <ClayIcon name="ui_undo" size={28} />
+              <div className="w-12 h-12 flex items-center justify-center mx-auto">
+                <ClayIcon name="ui_undo" size={38} />
               </div>
               <div className="text-[17px] font-bold text-[#1E293B]">回溯到此处？</div>
               <p className="text-xs text-[#5B677B] leading-relaxed">
