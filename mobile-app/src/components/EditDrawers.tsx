@@ -1,12 +1,58 @@
-import { useEffect, useState } from 'react';
-import { Archive, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { ReactNode, useEffect, useState } from 'react';
+import { Archive, ChevronLeft, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { ApiClient, ApiConflictError, CategoryMeta } from '../lib/api';
 import { DatePillInput, TimePillInput, ToggleSwitch } from './Pickers';
 
 type UndoableDelete = (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
 
-function SheetHandle() {
-  return <div className="lg:hidden w-10 h-1 rounded-full bg-[#e2e8f0] mx-auto -mt-1 mb-2.5" />;
+/** #22 原生线性子页面容器：移动端全屏右滑推入（顶栏 ← 返回 + 标题 + 操作），桌面端居中卡片弹窗 */
+function SubpageShell({
+  title,
+  onClose,
+  rightSlot,
+  footer,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  rightSlot?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-[#f8fafc] lg:bg-[#0f172a]/35 lg:backdrop-blur-[1px] flex lg:items-center lg:justify-center lg:p-6"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="subpage-slide-in w-full h-full lg:h-auto lg:max-w-lg lg:max-h-[86vh] bg-[#f8fafc] lg:bg-white lg:rounded-2xl flex flex-col lg:border lg:border-[#e2e8f0] lg:shadow-xl overflow-hidden"
+      >
+        <header className="shrink-0 bg-white border-b border-[#f1f5f9] px-3 py-2.5 safe-pt flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-9 h-9 rounded-full hover:bg-[#f1f5f9] flex items-center justify-center text-[#0f172a] shrink-0 active:scale-95 transition"
+            aria-label="返回"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <span className="flex-1 text-center text-[16px] font-bold text-[#0f172a] truncate">{title}</span>
+          <div className="min-w-[36px] flex items-center justify-end shrink-0">{rightSlot}</div>
+        </header>
+        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
+          <div className="bg-white lg:bg-transparent rounded-2xl lg:rounded-none border border-[#f1f5f9] lg:border-none p-4 lg:p-0 space-y-4">
+            {children}
+          </div>
+        </div>
+        {footer && (
+          <footer className="shrink-0 bg-white border-t border-[#f1f5f9] px-5 py-3 safe-pb flex items-center gap-2.5">
+            {footer}
+          </footer>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /* ==================== 1. 账单轻编辑抽屉（Stitch 极简 token + 触控分类芯片） ==================== */
@@ -158,40 +204,55 @@ export function BillEditDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6">
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 space-y-4 max-h-[86vh] overflow-y-auto safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
-      >
-        <SheetHandle />
-        <div className="flex items-center justify-between">
-          <span className="text-lg font-bold text-[#0f172a]">修改账单</span>
-          <div className="flex items-center gap-2">
-            <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
-              <button
-                type="button"
-                onClick={() => handleSwitchFlow('expense')}
-                className={`px-3 py-1 text-xs font-semibold rounded-full transition ${
-                  flowType === 'expense' ? 'bg-[#0f172a] text-white' : 'text-[#475569]'
-                }`}
-              >
-                支出
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchFlow('income')}
-                className={`px-3 py-1 text-xs font-semibold rounded-full transition ${
-                  flowType === 'income' ? 'bg-[#10b981] text-white' : 'text-[#475569]'
-                }`}
-              >
-                收入
-              </button>
-            </div>
-            <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-[#f8fafc] flex items-center justify-center text-[#475569]">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+    <SubpageShell
+      title="修改账单"
+      onClose={onClose}
+      rightSlot={
+        <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
+          <button
+            type="button"
+            onClick={() => handleSwitchFlow('expense')}
+            className={`px-2.5 py-1 text-[11px] font-semibold rounded-full transition ${
+              flowType === 'expense' ? 'bg-[#0f172a] text-white' : 'text-[#475569]'
+            }`}
+          >
+            支出
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchFlow('income')}
+            className={`px-2.5 py-1 text-[11px] font-semibold rounded-full transition ${
+              flowType === 'income' ? 'bg-[#10b981] text-white' : 'text-[#475569]'
+            }`}
+          >
+            收入
+          </button>
         </div>
+      }
+      footer={
+        <>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleDelete}
+            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            {confirmDel ? '确认删除？' : '删除'}
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
+          >
+            {saving ? '保存中…' : '保存修改'}
+          </button>
+        </>
+      }
+    >
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -289,30 +350,7 @@ export function BillEditDrawer({
             className="w-full px-4 py-2 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
           />
         </div>
-
-        <div className="flex items-center gap-2.5 pt-1">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleDelete}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
-            }`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            {confirmDel ? '确认删除？' : '删除'}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
-          >
-            {saving ? '保存中…' : '保存修改'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </SubpageShell>
   );
 }
 
@@ -398,18 +436,33 @@ export function TodoEditDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6">
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 space-y-4 safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
-      >
-        <SheetHandle />
-        <div className="flex items-center justify-between">
-          <span className="text-lg font-bold text-[#0f172a]">修改待办</span>
-          <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-[#f8fafc] flex items-center justify-center text-[#475569]">
-            <X className="w-4 h-4" />
+    <SubpageShell
+      title="修改待办"
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleDelete}
+            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            {confirmDel ? '确认删除？' : '删除'}
           </button>
-        </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
+          >
+            {saving ? '保存中…' : '保存修改'}
+          </button>
+        </>
+      }
+    >
 
         <div>
           <label className="text-xs font-medium text-[#475569] block mb-1.5">待办内容</label>
@@ -440,30 +493,7 @@ export function TodoEditDrawer({
             className="w-full px-4 py-2 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
           />
         </div>
-
-        <div className="flex items-center gap-2.5 pt-1">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleDelete}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
-            }`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            {confirmDel ? '确认删除？' : '删除'}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
-          >
-            {saving ? '保存中…' : '保存修改'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </SubpageShell>
   );
 }
 
@@ -574,18 +604,33 @@ export function NoteEditDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6">
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 space-y-4 safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
-      >
-        <SheetHandle />
-        <div className="flex items-center justify-between">
-          <span className="text-lg font-bold text-[#0f172a]">修改记录</span>
-          <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-[#f8fafc] flex items-center justify-center text-[#475569]">
-            <X className="w-4 h-4" />
+    <SubpageShell
+      title="修改记录"
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleDelete}
+            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            {confirmDel ? '确认删除？' : '删除'}
           </button>
-        </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
+          >
+            {saving ? '保存中…' : '保存修改'}
+          </button>
+        </>
+      }
+    >
 
         <div>
           <label className="text-xs font-medium text-[#475569] block mb-1.5">内容</label>
@@ -638,30 +683,7 @@ export function NoteEditDrawer({
             className="w-full px-4 py-2 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
           />
         </div>
-
-        <div className="flex items-center gap-2.5 pt-1">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleDelete}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
-            }`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            {confirmDel ? '确认删除？' : '删除'}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
-          >
-            {saving ? '保存中…' : '保存修改'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </SubpageShell>
   );
 }
 
@@ -809,18 +831,42 @@ export function TaskCardEditDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[1px] flex items-end lg:items-center justify-center lg:p-6">
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md lg:max-w-lg bg-white rounded-t-3xl lg:rounded-2xl px-6 pt-4 lg:pt-5 pb-6 space-y-4 safe-pb border-t lg:border border-[#e2e8f0] shadow-xl"
-      >
-        <SheetHandle />
-        <div className="flex items-center justify-between">
-          <span className="text-lg font-bold text-[#0f172a]">修改任务卡</span>
-          <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-[#f8fafc] flex items-center justify-center text-[#475569]">
-            <X className="w-4 h-4" />
+    <SubpageShell
+      title="修改任务卡"
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleDelete}
+            className={`px-3.5 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition ${
+              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            {confirmDel ? '确认删除？' : '删除'}
           </button>
-        </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleToggleArchive}
+            className="px-3.5 py-2.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold inline-flex items-center gap-1"
+          >
+            {card.status === 'active' ? <Archive className="w-3.5 h-3.5" /> : <RotateCcw className="w-3.5 h-3.5" />}
+            {card.status === 'active' ? '归档' : '恢复'}
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
+          >
+            {saving ? '保存中…' : '保存'}
+          </button>
+        </>
+      }
+    >
 
         <div>
           <label className="text-xs font-medium text-[#475569] block mb-1.5">任务名称</label>
@@ -938,38 +984,6 @@ export function TaskCardEditDrawer({
             </div>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleDelete}
-            className={`px-3.5 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition ${
-              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
-            }`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            {confirmDel ? '确认删除？' : '删除'}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleToggleArchive}
-            className="px-3.5 py-2.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold inline-flex items-center gap-1"
-          >
-            {card.status === 'active' ? <Archive className="w-3.5 h-3.5" /> : <RotateCcw className="w-3.5 h-3.5" />}
-            {card.status === 'active' ? '归档' : '恢复'}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
-          >
-            {saving ? '保存中…' : '保存'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </SubpageShell>
   );
 }

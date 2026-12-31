@@ -72,3 +72,38 @@ body,
 .wave-drift-back {
   animation: aiLifeWaveDrift 4.6s linear infinite reverse;
 }
+
+/* #14 高对比度文本选中高亮（彻底解决黄底气泡长按选词看不清的问题） */
+.bubble-user::selection,
+.bubble-user *::selection {
+  background-color: #0f172a;
+  color: #ffffff;
+}
+
+.bubble-assistant::selection,
+.bubble-assistant *::selection {
+  background-color: rgba(255, 216, 77, 0.72);
+  color: #0f172a;
+}
+
+/* #22 移动端原生线性页面推入动效 */
+@keyframes subpageSlideIn {
+  from {
+    transform: translateX(28px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.subpage-slide-in {
+  animation: subpageSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (min-width: 1024px) {
+  .subpage-slide-in {
+    animation: none;
+  }
+}

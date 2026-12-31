@@ -407,10 +407,19 @@ async function callSingleGeminiModel(params: {
   };
 }
 
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientLlmError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /(503|502|504|429|high demand|overloaded|timeout|abort|fetch failed|network)/i.test(msg);
+}
+
 /**
  * 统一 LLM 调度引擎：
  * - 若配置了 OPENAI_BASE_URL + OPENAI_API_KEY（如 glm-5.3-flash 等 OpenAI 兼容通道），优先走兼容通道；
- * - 否则默认走 Google AI Studio 免费 Gemini（gemini-2.5-flash-lite + gemini-2.5-flash 回退）。
+ * - 否则默认走 Google AI Studio 免费 Gemini（gemini-3.5-flash-lite + gemini-3.5-flash 回退，遇 503/429 自动退避重试）。
  */
 export async function callGeminiWithRetry(params: {
   env: Env;
@@ -427,11 +436,14 @@ export async function callGeminiWithRetry(params: {
     const primary = params.env.OPENAI_MODEL || 'qwen3.8-flash';
     const fallback = params.env.OPENAI_FALLBACK_MODEL || primary;
     const disableThinking = params.env.OPENAI_DISABLE_THINKING !== 'false';
-    // 同模型允许 1 次瞬时重试；若配了备用模型则先主后备
     const attempts =
       primary === fallback ? [primary, primary] : params.preferFallback ? [fallback, primary] : [primary, fallback];
     let lastError: unknown;
-    for (const model of attempts) {
+    for (let i = 0; i < attempts.length; i++) {
+      const model = attempts[i];
+      if (i > 0 && isTransientLlmError(lastError)) {
+        await sleepMs(700 * i);
+      }
       try {
         const res = await callSingleOpenAiCompatibleModel({
           baseUrl: params.env.OPENAI_BASE_URL,
@@ -465,10 +477,16 @@ export async function callGeminiWithRetry(params: {
     throw new Error('后端尚未配置模型 API Key，请配置 GEMINI_API_KEY 或 OPENAI_API_KEY。');
   }
 
-  const attempts = params.preferFallback ? [fallbackModel, primaryModel] : [primaryModel, fallbackModel];
+  const first = params.preferFallback ? fallbackModel : primaryModel;
+  const second = params.preferFallback ? primaryModel : fallbackModel;
+  const attempts = [first, second, first];
   let lastError: unknown;
 
-  for (const model of attempts) {
+  for (let i = 0; i < attempts.length; i++) {
+    const model = attempts[i];
+    if (i > 0 && isTransientLlmError(lastError)) {
+      await sleepMs(i === 1 ? 800 : 1500);
+    }
     try {
       const res = await callSingleGeminiModel({
         apiKey,
@@ -487,6 +505,7 @@ export async function callGeminiWithRetry(params: {
       return res;
     } catch (err) {
       lastError = err;
+      if (!isTransientLlmError(err) && i >= 1) break;
     }
   }
 

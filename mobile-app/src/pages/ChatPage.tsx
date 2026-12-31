@@ -301,7 +301,9 @@ export function ChatPage({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 100)}px`;
+    // 精确控制最多 3 行高度（22px * 3 + 12px 内边距 ≈ 78px），超出后内部滚动避免切边或撑爆
+    const nextH = Math.min(el.scrollHeight, 78);
+    el.style.height = `${Math.max(36, nextH)}px`;
   }, [input]);
 
   // 来自日程页 `+` 快捷预填（仅填入输入框并聚焦，用户说完回车即由 Agent 执行）
@@ -609,19 +611,19 @@ export function ChatPage({
 
   return (
     <div className="flex flex-col h-full bg-[#f8fafc]">
-      {/* 顶栏：压缩至约 3/5 高度，释放更多对话可视区 */}
-      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-transparent lg:border-[#f1f5f9] safe-pt z-10">
-        <div className="w-full max-w-4xl mx-auto px-5 lg:px-8 py-1.5 lg:py-2.5 flex items-center justify-between gap-3">
+      {/* 顶栏：统一三页紧凑精致高度与字号 */}
+      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-[#f1f5f9] safe-pt z-10">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <div className="lg:hidden shrink-0">
               <BrandMark size={26} />
             </div>
             <div className="min-w-0">
-              <h1 className="text-[16px] lg:text-[19px] font-bold text-[#0f172a] tracking-tight truncate leading-tight">
-                <span className="lg:hidden">AI 随手记</span>
+              <h1 className="text-[19px] font-bold text-[#0f172a] tracking-tight truncate leading-none">
+                <span className="lg:hidden">助手</span>
                 <span className="hidden lg:inline">助手</span>
               </h1>
-              <p className="hidden lg:block text-[11px] text-[#475569] leading-tight mt-0.5 tabular-nums">
+              <p className="hidden lg:block text-[11px] text-[#475569] leading-tight mt-1 tabular-nums">
                 今日支出 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
               </p>
             </div>
@@ -717,9 +719,9 @@ export function ChatPage({
         </div>
       </header>
 
-      {/* 对话与记录流（px-6 宽裕边距 + 桌面端 max-w-4xl 居中） */}
-      <div ref={scrollBoxRef} className="flex-1 overflow-y-auto py-2">
-        <div className="w-full max-w-4xl mx-auto px-6 lg:px-8 space-y-5">
+      {/* 对话与记录流（与日程/看板统一左右边距与阅读宽度） */}
+      <div ref={scrollBoxRef} className="flex-1 overflow-y-auto py-3">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4">
         {loadingInit ? (
           <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
         ) : messages.length === 0 ? (
@@ -795,10 +797,10 @@ export function ChatPage({
                               style={{ WebkitTouchCallout: 'default', WebkitUserSelect: 'text', userSelect: 'text' }}
                               className={
                                 m.role === 'user'
-                                  ? 'max-w-[85%] lg:max-w-[70%] bg-[#ffd84d] text-black rounded-2xl px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap shadow-xs select-text'
+                                  ? 'bubble-user max-w-[85%] lg:max-w-[70%] bg-[#ffd84d] text-black rounded-2xl px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap break-words shadow-xs select-text'
                                   : m.failed
-                                    ? 'bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-2xl px-4 py-3 text-sm leading-relaxed select-text'
-                                    : 'bg-white text-[#0f172a] border border-[#f1f5f9] rounded-2xl p-4 shadow-xs select-text'
+                                    ? 'bubble-assistant bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-2xl px-4 py-3 text-sm leading-relaxed select-text break-words'
+                                    : 'bubble-assistant bg-white text-[#0f172a] border border-[#f1f5f9] rounded-2xl p-4 shadow-xs select-text break-words'
                               }
                             >
                               {m.role === 'assistant' && !m.failed ? <MarkdownText content={m.content} /> : m.content}
@@ -932,40 +934,49 @@ export function ChatPage({
         </div>
       </div>
 
-      {/* Stitch 优化版悬浮胶囊输入栏 */}
-      <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc]/90 backdrop-blur pt-2 lg:pt-3 pb-3 lg:pb-6">
-        <div className="w-full max-w-4xl mx-auto px-6 lg:px-8">
-          <div className="bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] rounded-full pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 lg:py-2 shadow-sm flex items-center gap-2 lg:gap-3 transition-colors">
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onCompositionStart={() => {
-                composingRef.current = true;
-              }}
-              onCompositionEnd={() => {
-                composingRef.current = false;
-              }}
-              onKeyDown={(e) => {
-                // 手机触控端回车默认换行、点击发送提交；桌面端回车提交、Shift+Enter 换行
-                if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
-                  e.preventDefault();
-                  sendText(input);
-                }
-              }}
-              placeholder=""
-              className="flex-1 bg-transparent resize-none text-[15px] text-[#0f172a] focus:outline-none max-h-[120px] py-1.5 leading-snug"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || sending}
-              className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
-              aria-label="发送"
-            >
-              <ArrowUp className="w-4 h-4 lg:w-5 lg:h-5 stroke-[2.5]" />
-            </button>
-          </div>
+      {/* #10 自适应圆角输入栏：单行胶囊、多行切 rounded-2xl，超 3 行内部滚动，长 URL 强制换行不撑宽 */}
+      <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc]/95 backdrop-blur pt-2 pb-3 lg:pb-5 border-t border-[#f1f5f9]/70">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
+          {(() => {
+            const isMultiline = input.includes('\n') || input.length > 26;
+            return (
+              <div
+                className={`bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-all overflow-hidden ${
+                  isMultiline ? 'rounded-2xl' : 'rounded-full'
+                }`}
+              >
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onCompositionStart={() => {
+                    composingRef.current = true;
+                  }}
+                  onCompositionEnd={() => {
+                    composingRef.current = false;
+                  }}
+                  onKeyDown={(e) => {
+                    // 手机触控端回车默认换行、点击发送提交；桌面端回车提交、Shift+Enter 换行
+                    if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
+                      e.preventDefault();
+                      sendText(input);
+                    }
+                  }}
+                  placeholder=""
+                  className="flex-1 min-w-0 w-full bg-transparent resize-none text-[15px] text-[#0f172a] focus:outline-none max-h-[78px] overflow-y-auto overflow-x-hidden break-all py-1.5 leading-[22px]"
+                />
+                <button
+                  type="submit"
+                  disabled={!input.trim() || sending}
+                  className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 mb-[1px] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
+                  aria-label="发送"
+                >
+                  <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              </div>
+            );
+          })()}
           <p className="hidden lg:block text-center text-[11px] text-[#475569] mt-2">
             Enter 发送 · Shift + Enter 换行
           </p>

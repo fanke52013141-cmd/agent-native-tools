@@ -519,6 +519,7 @@ export default function App() {
           <ReportPage
             api={api}
             refreshKey={refreshKey}
+            isActive={activeTab === 'report'}
             onRequestAiAnalysis={dispatchCommandToAgent}
             onUnauthorized={handleUnauthorized}
             onDataMutated={handleDataMutated}

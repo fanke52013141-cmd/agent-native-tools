@@ -40,6 +40,7 @@ import { downloadDirectReportExcel } from '../lib/download';
 interface Props {
   api: ApiClient;
   refreshKey: number;
+  isActive?: boolean;
   onRequestAiAnalysis: (promptText: string) => void;
   onUnauthorized: () => void;
   onDataMutated: () => void;
@@ -62,6 +63,7 @@ function shiftMonth(ym: string, delta: number): string {
 export function ReportPage({
   api,
   refreshKey,
+  isActive = true,
   onRequestAiAnalysis,
   onUnauthorized,
   onDataMutated,
@@ -210,7 +212,10 @@ export function ReportPage({
     }
   };
 
+  const hasLoadedOnceRef = useRef(false);
+
   useEffect(() => {
+    if (!isActive && !hasLoadedOnceRef.current) return;
     const filterKey = `${timeQuery.period}|${timeQuery.start || ''}|${timeQuery.end || ''}|${flowType}`;
     if (prevFilterKeyRef.current !== filterKey) {
       prevFilterKeyRef.current = filterKey;
@@ -218,8 +223,11 @@ export function ReportPage({
       setDrillMinor(null);
       setExpandedDate(null);
     }
-    loadBoard();
-  }, [timeQuery.period, timeQuery.start, timeQuery.end, flowType, refreshKey]);
+    if (isActive) {
+      hasLoadedOnceRef.current = true;
+      loadBoard();
+    }
+  }, [isActive, timeQuery.period, timeQuery.start, timeQuery.end, flowType, refreshKey]);
 
   const handleExportChoice = async (mode: 'current' | 'all' | 'backup') => {
     setExportMenuOpen(false);
@@ -301,9 +309,9 @@ export function ReportPage({
 
   return (
     <div className="flex flex-col h-full relative bg-[#f8fafc]">
-      {/* Stitch 优化版毛玻璃单行顶栏 */}
-      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-transparent lg:border-[#f1f5f9] safe-pt z-10">
-        <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 py-4 lg:py-5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+      {/* 顶栏：统一三页紧凑精致高度与字号 */}
+      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-[#f1f5f9] safe-pt z-10">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 relative w-full lg:gap-5">
             <div className="flex items-center gap-3 shrink-0">
               {drillMajor && tab === 'bill' && (
@@ -314,13 +322,13 @@ export function ReportPage({
                     setDrillMinor(null);
                   }}
                   aria-label="返回看板"
-                  className="hidden lg:inline-flex w-9 h-9 rounded-full bg-white border border-[#f1f5f9] items-center justify-center text-[#475569] hover:text-[#0f172a] shadow-sm transition-colors"
+                  className="hidden lg:inline-flex w-8 h-8 rounded-full bg-white border border-[#f1f5f9] items-center justify-center text-[#475569] hover:text-[#0f172a] shadow-sm transition-colors"
                 >
-                  <ArrowLeft className="w-[18px] h-[18px]" />
+                  <ArrowLeft className="w-4 h-4" />
                 </button>
               )}
-              <div className="flex items-baseline gap-3">
-                <h1 className="text-[24px] font-bold text-[#0f172a] tracking-tight leading-none shrink-0">
+              <div className="flex items-baseline gap-2.5">
+                <h1 className="text-[19px] font-bold text-[#0f172a] tracking-tight leading-none shrink-0">
                   {drillMajor && tab === 'bill' ? (
                     <>
                       <span className="lg:hidden">看板</span>
@@ -564,10 +572,10 @@ export function ReportPage({
       </header>
 
       {/* 主看板内容区（按 Stitch 优化版控制各视图舒适阅读宽度） */}
-      <div className={`flex-1 overflow-y-auto py-2 lg:py-8 pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}>
+      <div className={`flex-1 overflow-y-auto py-3 lg:py-6 pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}>
         <div
-          className={`w-full mx-auto px-6 lg:px-8 space-y-5 lg:space-y-6 ${
-            tab === 'todo' || tab === 'note' ? 'max-w-4xl' : tab === 'task' ? 'max-w-6xl' : 'max-w-5xl'
+          className={`w-full mx-auto px-4 lg:px-8 space-y-4 lg:space-y-6 ${
+            tab === 'todo' || tab === 'note' ? 'max-w-4xl' : 'max-w-5xl'
           }`}
         >
         {loading && !billStats ? (
@@ -683,21 +691,22 @@ export function ReportPage({
                         />
                         <div className="min-w-0">
                           <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
-                          <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-2 flex-wrap">
-                            <span>
-                              {b.bill_date} · {b.minor_category}
-                            </span>
-                            {b.tags &&
-                              b.tags
+                          <div className="text-xs text-[#475569] mt-0.5 tabular-nums">
+                            {b.bill_date} · {b.minor_category}
+                          </div>
+                          {b.tags && b.tags.split(',').filter(Boolean).length > 0 && (
+                            <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                              {b.tags
                                 .split(',')
                                 .filter(Boolean)
-                                .slice(0, 3)
+                                .slice(0, 4)
                                 .map((t) => (
-                                  <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
+                                  <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5 leading-tight">
                                     #{t}
                                   </span>
                                 ))}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -891,21 +900,22 @@ export function ReportPage({
                           />
                           <div className="min-w-0">
                             <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
-                            <div className="text-xs text-[#475569] mt-0.5 tabular-nums flex items-center gap-2 flex-wrap">
-                              <span>
-                                {b.bill_date} · {b.major_category}/{b.minor_category}
-                              </span>
-                              {b.tags &&
-                                b.tags
+                            <div className="text-xs text-[#475569] mt-0.5 tabular-nums">
+                              {b.bill_date} · {b.major_category}/{b.minor_category}
+                            </div>
+                            {b.tags && b.tags.split(',').filter(Boolean).length > 0 && (
+                              <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                                {b.tags
                                   .split(',')
                                   .filter(Boolean)
-                                  .slice(0, 3)
+                                  .slice(0, 4)
                                   .map((t) => (
-                                    <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
+                                    <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5 leading-tight">
                                       #{t}
                                     </span>
                                   ))}
-                            </div>
+                              </div>
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -1195,34 +1205,35 @@ export function ReportPage({
                           ) : (
                             <StickyNote className="w-[18px] h-[18px] text-[#475569] mt-0.5 shrink-0" />
                           )}
-                          <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex-1 min-w-0 space-y-1">
                             <div className="text-sm text-[#0f172a] leading-relaxed">{item.content}</div>
-                            <div className="flex items-center gap-2 flex-wrap text-xs text-[#475569] tabular-nums">
-                              {item.note_type === 'reminder' && (
-                                <>
-                                  <span>{item.remind_at || item.target_date}</span>
-                                  <span
-                                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                      item.reminder_status === 'done'
-                                        ? 'bg-[#f1f5f9] text-[#475569]'
-                                        : 'bg-[#f1f5f9] text-[#0f172a]'
-                                    }`}
-                                  >
-                                    {item.reminder_status === 'done' ? '已提醒' : '待提醒'}
-                                  </span>
-                                </>
-                              )}
-                              {item.tags &&
-                                item.tags
+                            {item.note_type === 'reminder' && (
+                              <div className="flex items-center gap-2 text-xs text-[#475569] tabular-nums">
+                                <span>{item.remind_at || item.target_date}</span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                    item.reminder_status === 'done'
+                                      ? 'bg-[#f1f5f9] text-[#475569]'
+                                      : 'bg-[#fff3bf] text-[#92400e]'
+                                  }`}
+                                >
+                                  {item.reminder_status === 'done' ? '已提醒' : '待提醒'}
+                                </span>
+                              </div>
+                            )}
+                            {item.tags && item.tags.split(',').filter(Boolean).length > 0 && (
+                              <div className="pt-0.5 flex items-center gap-1.5 flex-wrap">
+                                {item.tags
                                   .split(',')
                                   .filter(Boolean)
-                                  .slice(0, 3)
+                                  .slice(0, 4)
                                   .map((t) => (
-                                    <span key={t} className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[11px] text-[#475569]">
+                                    <span key={t} className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[11px] text-[#475569] leading-tight">
                                       #{t}
                                     </span>
                                   ))}
-                            </div>
+                              </div>
+                            )}
                           </div>
                         </button>
                       ))}

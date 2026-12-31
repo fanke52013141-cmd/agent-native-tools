@@ -713,8 +713,19 @@ export async function runAgentTurn(params: {
   }
 
   if (!finalReply) {
-    if (calledTools.length > 0) {
-      finalReply = '已完成处理。';
+    const succeededCount = receipts.filter((r) => r.status === 'succeeded').length;
+    const failedCount = receipts.filter((r) => r.status === 'failed').length;
+    if (succeededCount > 0 && failedCount === 0) {
+      finalReply = `已完成 ${succeededCount} 项操作。`;
+    } else if (succeededCount > 0 && failedCount > 0) {
+      finalStatus = 'partial';
+      finalReply = `已完成 ${succeededCount} 项，另有 ${failedCount} 项执行失败，请重试失败项。`;
+    } else if (failedCount > 0) {
+      finalStatus = 'failed';
+      await env.DB.prepare(`UPDATE agent_requests SET status = 'failed', updated_at = datetime('now') WHERE request_id = ?`)
+        .bind(requestId)
+        .run();
+      throw new Error('操作执行失败，本次未写入数据，请检查网络后重试。');
     } else if (finalStatus === 'incomplete') {
       finalReply = '内容较多导致输出被截断，本批暂未写入，请分批再试。';
     } else {
@@ -722,7 +733,7 @@ export async function runAgentTurn(params: {
       await env.DB.prepare(`UPDATE agent_requests SET status = 'failed', updated_at = datetime('now') WHERE request_id = ?`)
         .bind(requestId)
         .run();
-      throw new Error('刚刚走神没听清，麻烦再说一次～');
+      throw new Error('本次请求未实际执行，请重新发送重试。');
     }
   }
 
