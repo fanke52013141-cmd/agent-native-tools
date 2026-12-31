@@ -585,63 +585,90 @@ export async function runAgentTurn(params: {
       }
     }
 
-    // 5. 逐项执行工具并落盘结果凭证
-    const results: Array<{ actionId: string; ordinal: number; callId?: string; res: ToolExecutionResult }> = [];
+    // 5. 同优先级独立工具分批并行执行（chunk=10），保持 0(建卡) -> 1(写) -> 2(打卡) -> 3(读) 依赖顺序
+    const results: Array<{ actionId: string; ordinal: number; callId?: string; res: ToolExecutionResult }> = new Array(
+      orderedCalls.length,
+    );
     const updateStmts: D1PreparedStatement[] = [];
-
+    const priorityGroups: number[][] = [];
+    let curGroup: number[] = [];
+    let curPri = -1;
     for (let idx = 0; idx < orderedCalls.length; idx++) {
-      const fc = orderedCalls[idx];
-      const actionId = actionIds[idx];
-      const ordinal = baseOrdinal + idx + 1;
-      calledTools.push(fc.name);
-      const beforeSnapshot = await captureBeforeSnapshot(env.DB, fc.name, fc.args || {});
+      const pri = getToolPriority(orderedCalls[idx].name);
+      if (curGroup.length > 0 && pri !== curPri) {
+        priorityGroups.push(curGroup);
+        curGroup = [];
+      }
+      curPri = pri;
+      curGroup.push(idx);
+    }
+    if (curGroup.length > 0) priorityGroups.push(curGroup);
 
-      const res = await executeAgentTool(
-        fc.name,
-        { ...fc.args, _actionId: actionId, _requestId: requestId },
-        env,
-        clientTime,
-        userMessage,
-      );
-      results.push({ actionId, ordinal, callId: fc.id, res });
-      if (res.cards) collectedCards.push(...res.cards);
-      compactTokens.push(res.compactSummary);
+    const PARALLEL_CHUNK = 10;
+    for (const group of priorityGroups) {
+      for (let offset = 0; offset < group.length; offset += PARALLEL_CHUNK) {
+        const slice = group.slice(offset, offset + PARALLEL_CHUNK);
+        const batchOut = await Promise.all(
+          slice.map(async (idx) => {
+            const fc = orderedCalls[idx];
+            const actionId = actionIds[idx];
+            const ordinal = baseOrdinal + idx + 1;
+            const beforeSnapshot = await captureBeforeSnapshot(env.DB, fc.name, fc.args || {});
+            const res = await executeAgentTool(
+              fc.name,
+              { ...fc.args, _actionId: actionId, _requestId: requestId },
+              env,
+              clientTime,
+              userMessage,
+            );
+            return { idx, fc, actionId, ordinal, beforeSnapshot, res };
+          }),
+        );
 
-      const entity = inferEntityFromCard(res.cards?.[0]);
-      const actStatus = res.success
-        ? 'succeeded'
-        : res.needConfirmation
-          ? 'awaiting_confirmation'
-          : 'failed';
+        for (const item of batchOut) {
+          const { idx, fc, actionId, ordinal, beforeSnapshot, res } = item;
+          calledTools.push(fc.name);
+          results[idx] = { actionId, ordinal, callId: fc.id, res };
+          if (res.cards) collectedCards.push(...res.cards);
+          compactTokens.push(res.compactSummary);
 
-      receipts.push({
-        actionId,
-        ordinal,
-        tool: fc.name,
-        status: actStatus,
-        entity: entity || undefined,
-        retryable: !res.success && !res.needConfirmation,
-        error: res.success ? undefined : res.directReply,
-      });
+          const entity = inferEntityFromCard(res.cards?.[0]);
+          const actStatus = res.success
+            ? 'succeeded'
+            : res.needConfirmation
+              ? 'awaiting_confirmation'
+              : 'failed';
 
-      updateStmts.push(
-        env.DB.prepare(
-          `UPDATE agent_actions
-           SET status = ?, entity_type = ?, entity_id = ?, after_version = ?, before_snapshot_json = ?, result_json = ?, error_code = ?, error_message = ?, retryable = ?, updated_at = datetime('now')
-           WHERE action_id = ?`,
-        ).bind(
-          actStatus,
-          entity?.type || null,
-          entity?.id || null,
-          entity?.version || null,
-          beforeSnapshot,
-          JSON.stringify({ cards: res.cards || [], directReply: res.directReply }),
-          res.success ? null : res.needConfirmation ? 'needs_confirmation' : 'tool_failed',
-          res.success ? null : res.directReply,
-          !res.success && !res.needConfirmation ? 1 : 0,
-          actionId,
-        ),
-      );
+          receipts.push({
+            actionId,
+            ordinal,
+            tool: fc.name,
+            status: actStatus,
+            entity: entity || undefined,
+            retryable: !res.success && !res.needConfirmation,
+            error: res.success ? undefined : res.directReply,
+          });
+
+          updateStmts.push(
+            env.DB.prepare(
+              `UPDATE agent_actions
+               SET status = ?, entity_type = ?, entity_id = ?, after_version = ?, before_snapshot_json = ?, result_json = ?, error_code = ?, error_message = ?, retryable = ?, updated_at = datetime('now')
+               WHERE action_id = ?`,
+            ).bind(
+              actStatus,
+              entity?.type || null,
+              entity?.id || null,
+              entity?.version || null,
+              beforeSnapshot,
+              JSON.stringify({ cards: res.cards || [], directReply: res.directReply }),
+              res.success ? null : res.needConfirmation ? 'needs_confirmation' : 'tool_failed',
+              res.success ? null : res.directReply,
+              !res.success && !res.needConfirmation ? 1 : 0,
+              actionId,
+            ),
+          );
+        }
+      }
     }
 
     for (let i = 0; i < updateStmts.length; i += 80) {

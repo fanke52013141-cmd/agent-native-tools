@@ -188,7 +188,10 @@ export default function App() {
   useEffect(() => {
     if (!token) return;
     unauthorizedGuardRef.current = false;
-    syncStrongReminderAuth(apiBase, token).catch(() => undefined);
+    const effectiveNativeBase = apiBase || (typeof window !== 'undefined' && /^https?:\/\//.test(window.location.origin) ? window.location.origin : '');
+    if (effectiveNativeBase) {
+      syncStrongReminderAuth(effectiveNativeBase, token).catch(() => undefined);
+    }
     fetchDueReminders(true);
 
     const interval = setInterval(() => {
@@ -225,7 +228,7 @@ export default function App() {
   }, [token, apiBase, fetchDueReminders, checkMidnightAndPoll]);
 
   useEffect(() => {
-    if (!token || !apiBase || !isUpdaterSupported()) return;
+    if (!token || !isUpdaterSupported()) return;
     Promise.all([getLocalAppInfo(), fetchLatestAppVersion(apiBase)])
       .then(([local, latest]) => {
         if (latest.available && local && latest.versionCode > local.versionCode) {

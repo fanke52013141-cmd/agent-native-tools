@@ -76,6 +76,7 @@ const DEFAULT_CATEGORIES: Array<[string, string, string, string, number]> = [
   ['income', '其他收入', '未细分', '退款、二手出闲置、其他杂项收入', 230],
 ];
 
+const SCHEMA_VERSION = 'v4.2';
 let seededChecked = false;
 
 /** 幂等增量建表/加列迁移：保证老库升级后无需手动删库也能无缝兼容 V4.0 新字段与数仓表 */
@@ -337,6 +338,19 @@ export function resetSeedCheckForTest(): void {
 export async function ensureCategoriesSeeded(db: D1Database): Promise<void> {
   if (seededChecked) return;
   try {
+    // 快路径哨兵：仅查 1 行 bi_meta（~0.3ms），版本一致时直接跳过 ~50 条串行迁移 SQL，冷启动直降 1.2~2s！
+    try {
+      const ver = await db
+        .prepare(`SELECT value FROM bi_meta WHERE key = 'schema_version' LIMIT 1`)
+        .first<{ value: string }>();
+      if (ver?.value === SCHEMA_VERSION) {
+        seededChecked = true;
+        return;
+      }
+    } catch {
+      // bi_meta 尚未创建（新库），继续走完整迁移
+    }
+
     await ensureSchemaMigrated(db);
     const row = await db.prepare(`SELECT COUNT(*) AS cnt FROM categories`).first<{ cnt: number }>();
     if ((row?.cnt || 0) === 0) {
@@ -349,6 +363,17 @@ export async function ensureCategoriesSeeded(db: D1Database): Promise<void> {
           .bind(flow, major, minor, desc, sort),
       );
       await db.batch(stmts);
+    }
+    try {
+      await db
+        .prepare(
+          `INSERT INTO bi_meta (key, value, updated_at) VALUES ('schema_version', ?, datetime('now'))
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
+        )
+        .bind(SCHEMA_VERSION)
+        .run();
+    } catch {
+      // 忽略旧环境缺失 bi_meta 的极罕见情况
     }
     seededChecked = true;
   } catch {

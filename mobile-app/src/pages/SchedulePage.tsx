@@ -313,13 +313,41 @@ export function SchedulePage({
 
   const handleToggleTodo = async (id: number) => {
     if (togglingIds.has(id)) return;
+    const prevData = data;
+    const prevItem =
+      prevData?.todos.find((t) => t.id === id) || prevData?.overdueTodos.find((t) => t.id === id);
+    const optimisticStatus: 'pending' | 'completed' = prevItem?.status === 'completed' ? 'pending' : 'completed';
+
+    // 乐观更新：点下去 <16ms 立即完成状态切换，后台静默同步
+    if (prevData && prevItem) {
+      const patch = (t: (typeof prevData.todos)[number]) =>
+        t.id === id ? { ...t, status: optimisticStatus, completed_at: optimisticStatus === 'completed' ? buildClientTime().date : null } : t;
+      const next = {
+        ...prevData,
+        todos: prevData.todos.map(patch),
+        overdueTodos:
+          optimisticStatus === 'completed'
+            ? prevData.overdueTodos.filter((t) => t.id !== id)
+            : prevData.overdueTodos,
+      };
+      setData(next);
+      writeCache(username, `schedule:${selectedDate}|${viewMode}`, next);
+      onToast(optimisticStatus === 'completed' ? '已完成' : '已取消完成');
+    }
+
     setTogglingIds((prev) => new Set(prev).add(id));
     try {
       const res = await api.toggleTodo(id);
-      onToast(res.status === 'completed' ? '已完成' : '已取消完成');
+      if (!prevData) {
+        onToast(res.status === 'completed' ? '已完成' : '已取消完成');
+      }
       onDataMutated();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '操作失败');
+      if (prevData) {
+        setData(prevData);
+        writeCache(username, `schedule:${selectedDate}|${viewMode}`, prevData);
+      }
+      onToast(err instanceof Error ? err.message : '操作失败，已恢复');
     } finally {
       setTogglingIds((prev) => {
         const next = new Set(prev);
@@ -331,13 +359,44 @@ export function SchedulePage({
 
   const handlePostponeTodo = async (todoId?: number) => {
     if (postponingId !== null) return;
+    const prevData = data;
+
+    // 乐观更新：逾期待办立即移至今日列表
+    if (prevData) {
+      const moved = todoId
+        ? prevData.overdueTodos.filter((t) => t.id === todoId)
+        : prevData.overdueTodos;
+      if (moved.length > 0) {
+        const movedIds = new Set(moved.map((t) => t.id));
+        const movedUpdated = moved.map((t) => ({ ...t, todo_date: today, completed_at: null }));
+        const nextTodos =
+          viewMode === 'day' && selectedDate === today
+            ? [...movedUpdated.filter((t) => !prevData.todos.some((x) => x.id === t.id)), ...prevData.todos]
+            : prevData.todos.map((t) => (movedIds.has(t.id) ? { ...t, todo_date: today } : t));
+        const next = {
+          ...prevData,
+          overdueTodos: prevData.overdueTodos.filter((t) => !movedIds.has(t.id)),
+          todos: nextTodos,
+        };
+        setData(next);
+        writeCache(username, `schedule:${selectedDate}|${viewMode}`, next);
+        onToast(todoId ? '已顺延至今日' : `已将 ${moved.length} 项顺延至今日`);
+      }
+    }
+
     setPostponingId(todoId || -1);
     try {
       const res = await api.postponeOverdueTodos(todoId);
-      onToast(todoId ? '已顺延至今日' : `已将 ${res.postponedCount} 项顺延至今日`);
+      if (!prevData) {
+        onToast(todoId ? '已顺延至今日' : `已将 ${res.postponedCount} 项顺延至今日`);
+      }
       onDataMutated();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '顺延失败');
+      if (prevData) {
+        setData(prevData);
+        writeCache(username, `schedule:${selectedDate}|${viewMode}`, prevData);
+      }
+      onToast(err instanceof Error ? err.message : '顺延失败，已恢复');
     } finally {
       setPostponingId(null);
     }
@@ -349,18 +408,71 @@ export function SchedulePage({
   const handleQuickCheckin = async (cardId: number, cardName: string) => {
     const targetDate = actionTargetDate < today ? actionTargetDate : undefined;
     const actionId = `ck_${cardId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const prevData = data;
+    const prevCard = prevData?.taskCards.find((c) => c.id === cardId);
+
+    // 乐观更新：打卡球水位与计数 0ms 立即上涨，后台静默落库校验
+    if (prevData && prevCard) {
+      const nextDone = prevCard.currentCycleDone + 1;
+      const nextAchieved = nextDone >= prevCard.targetCount;
+      const next = {
+        ...prevData,
+        taskCards: prevData.taskCards.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                currentCycleDone: nextDone,
+                currentCycleAchieved: nextAchieved,
+                totalCheckins: c.totalCheckins + 1,
+                recentDates: c.recentDates.includes(actionTargetDate)
+                  ? c.recentDates
+                  : [actionTargetDate, ...c.recentDates].slice(0, 31),
+              }
+            : c,
+        ),
+      };
+      setData(next);
+      writeCache(username, `schedule:${selectedDate}|${viewMode}`, next);
+      const label = targetDate
+        ? `${cardName} 已补打卡（${nextDone}/${prevCard.targetCount}）`
+        : nextAchieved
+          ? `${cardName} 已达标（${nextDone}/${prevCard.targetCount}）`
+          : `${cardName} +1（${nextDone}/${prevCard.targetCount}）`;
+      onToast(label);
+    }
+
     setCheckingIds((prev) => new Set(prev).add(cardId));
     try {
       const res = await api.checkinTaskCard(cardId, targetDate, '', actionId);
-      const label = targetDate
-        ? `${cardName} 已补打卡（${res.done}/${res.target}）`
-        : res.achieved
-          ? `${cardName} 已达标（${res.done}/${res.target}）`
-          : `${cardName} +1（${res.done}/${res.target}）`;
-      onToast(label);
+      // 用服务端权威结果校正计数（防并发）
+      setData((cur) => {
+        if (!cur) return cur;
+        const reconciled = {
+          ...cur,
+          taskCards: cur.taskCards.map((c) =>
+            c.id === cardId
+              ? { ...c, currentCycleDone: res.done, currentCycleAchieved: res.achieved }
+              : c,
+          ),
+        };
+        writeCache(username, `schedule:${selectedDate}|${viewMode}`, reconciled);
+        return reconciled;
+      });
+      if (!prevData) {
+        const label = targetDate
+          ? `${cardName} 已补打卡（${res.done}/${res.target}）`
+          : res.achieved
+            ? `${cardName} 已达标（${res.done}/${res.target}）`
+            : `${cardName} +1（${res.done}/${res.target}）`;
+        onToast(label);
+      }
       onDataMutated();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '打卡失败');
+      if (prevData) {
+        setData(prevData);
+        writeCache(username, `schedule:${selectedDate}|${viewMode}`, prevData);
+      }
+      onToast(err instanceof Error ? err.message : '打卡失败，已恢复');
     } finally {
       setCheckingIds((prev) => {
         const next = new Set(prev);

@@ -6,6 +6,13 @@ const API_BASE_KEY = 'ai_life_api_base';
 const USER_KEY = 'ai_life_username';
 
 const DEFAULT_API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+const SAME_ORIGIN_WEB_HOSTS = new Set(['ai-life-agent-web.ai-life-agent-backend.workers.dev']);
+const LEGACY_BACKEND_ORIGIN = 'https://ai-life-agent-backend.ai-life-agent-backend.workers.dev';
+
+export function isSameOriginProxyHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  return SAME_ORIGIN_WEB_HOSTS.has(window.location.hostname);
+}
 
 async function setItem(key: string, value: string): Promise<void> {
   if (Capacitor.isNativePlatform()) {
@@ -41,10 +48,13 @@ export async function loadAuthSession(): Promise<{ token: string; username: stri
     getItem(USER_KEY),
     getItem(API_BASE_KEY),
   ]);
+  const cleanSaved = (savedBase || DEFAULT_API_BASE).replace(/\/+$/, '');
+  // 命中已绑定 Service Binding 的同源宿主（含 APK server.url）时，自动切为相对路径 /api/*：零双 TLS、零 CORS 预检！
+  const useSameOrigin = isSameOriginProxyHost() && (!cleanSaved || cleanSaved === LEGACY_BACKEND_ORIGIN);
   return {
     token,
     username,
-    apiBase: (savedBase || DEFAULT_API_BASE).replace(/\/+$/, ''),
+    apiBase: useSameOrigin ? '' : cleanSaved,
   };
 }
 

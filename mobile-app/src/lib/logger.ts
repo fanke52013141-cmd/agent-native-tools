@@ -21,10 +21,18 @@ let installed = false;
 let authApiBase = '';
 let authToken = '';
 
+function resolveLoggerOrigin(): string {
+  if (authApiBase) return authApiBase.replace(/\/+$/, '');
+  if (typeof window !== 'undefined' && /^https?:\/\//.test(window.location.origin)) {
+    return window.location.origin;
+  }
+  return '';
+}
+
 export function setLoggerAuth(apiBase: string, token: string): void {
   authApiBase = apiBase || '';
   authToken = token || '';
-  if (authToken && authApiBase && queue.length > 0) {
+  if (authToken && resolveLoggerOrigin() && queue.length > 0) {
     flushLogs().catch(() => undefined);
   }
 }
@@ -53,12 +61,12 @@ function baseContext(): Record<string, unknown> {
 }
 
 export async function flushLogs(): Promise<void> {
-  if (flushing || queue.length === 0 || !authApiBase || !authToken) return;
+  const origin = resolveLoggerOrigin();
+  if (flushing || queue.length === 0 || !origin || !authToken) return;
   flushing = true;
   const batch = queue.splice(0, 20);
   try {
-    const cleanBase = authApiBase.replace(/\/+$/, '');
-    const resp = await fetch(`${cleanBase}/api/logs/client`, {
+    const resp = await fetch(`${origin}/api/logs/client`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

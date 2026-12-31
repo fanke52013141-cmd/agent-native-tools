@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { ClayChevronDown, ClayChevronUp } from '../components/ClayGlyph';
 import { ClayIcon, MascotHero } from '../components/Pickers';
 import { ApiClient } from '../lib/api';
-import { saveApiBase, saveAuthSession } from '../lib/storage';
+import { isSameOriginProxyHost, saveApiBase, saveAuthSession } from '../lib/storage';
 
 interface Props {
   initialApiBase: string;
@@ -17,7 +17,7 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [apiBase, setApiBase] = useState(initialApiBase);
-  const [showServer, setShowServer] = useState(!initialApiBase && Capacitor.isNativePlatform());
+  const [showServer, setShowServer] = useState(!initialApiBase && Capacitor.isNativePlatform() && !isSameOriginProxyHost());
   const [loading, setLoading] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testOk, setTestOk] = useState('');
@@ -25,7 +25,7 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
 
   const validateApiBase = (val: string): string | null => {
     const clean = val.trim().replace(/\/+$/, '');
-    if (Capacitor.isNativePlatform() && !clean) {
+    if (Capacitor.isNativePlatform() && !isSameOriginProxyHost() && !clean) {
       return '请先展开下方「服务地址」并填入你的云端网址（以 https:// 开头）';
     }
     if (clean && !/^https?:\/\/.+/.test(clean)) {

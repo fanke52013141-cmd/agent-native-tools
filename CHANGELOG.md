@@ -2,6 +2,14 @@
 
 ## 2026-12-31
 
+### 0. P0 全链路提速（冷启动 / 同源代理 / 并行工具 / 乐观更新）
+- **干掉冷启动 ~50 次串行迁移**（`backend/src/db/bootstrap.ts`）：新增 `bi_meta['schema_version'] = 'v4.2'` 快路径哨兵，版本匹配时仅查 1 行（`0.5ms`）跳过全部 `ALTER/CREATE TABLE`，`POST /api/auth/login` 实测从 **`2,580ms` → `637ms`（4.0×）**。
+- **前后端同源 Service Binding 代理**（`mobile-app/worker.js`、`wrangler.jsonc`、`storage.ts`、`logger.ts`、`LoginPage.tsx`、`App.tsx`）：`/api/*` 在 Cloudflare 边缘内网直连 `ai-life-agent-backend`，Web 与 APK（`server.url`）自动走同源相对路径，消除二次 TLS 握手（省 `~1.2s`）与所有写请求的 CORS `OPTIONS` 预检（每次省 `~250~500ms`），同时保留原生强提醒绝对地址回退与旧 APK 直连兼容。
+- **工具分批并行执行**（`backend/src/agent/runtime.ts`）：按 `0(建卡) → 1(写) → 2(打卡) → 3(读)` 依赖组内并行执行（`chunk = 10`），`M05`（100 笔账单压力测试）从 **`807ms` → `139ms`（5.8×）**。
+- **高频交互 0ms 乐观更新**（`mobile-app/src/pages/SchedulePage.tsx`）：待办勾选、逾期待办顺延、习惯打卡 `+1` 立即更新界面与本地缓存（`< 16ms`），后台静默同步并在异常时自动回滚提示。
+- **账单看板精简查询**（`backend/src/index.ts`）：`GET /api/views/stats/bills` 对侧收支改用 `COALESCE(SUM(amount), 0)` 聚合替代二次全量扫表，实测从 **`833ms` → `230ms`（3.6×）**。
+- **线上部署版本**：后端 Worker `42a5cfb3-f43c-45b5-8fa2-7a6ee3f0bf4f`；前端 Worker `8149d5b8-84bb-404b-8de5-5a6f2cb42d93`。
+
 ### 1. 统计数仓止血与五域二阶分析指标（`b25afc3`）
 - **根治快照膨胀**：
   - `bi_snapshot` 从 `23,838` 行（`44.0 MB`）压缩至 `105` 行（`0.88 MB`），体积下降 **97.9%**，与 `bi_manifest` 严格 1:1 对齐。

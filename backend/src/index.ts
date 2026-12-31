@@ -1322,15 +1322,20 @@ app.get('/api/views/stats/bills', async (c) => {
   const endParam = c.req.query('end') || undefined;
 
   const range = resolvePeriodRange(period, today, startParam, endParam);
-  const [stats, otherStats] = await Promise.all([
+  const otherFlow: 'expense' | 'income' = flowType === 'expense' ? 'income' : 'expense';
+  const [stats, otherSumRow] = await Promise.all([
     getBillStats(c.env.DB, range.start, range.end, flowType, today, major, minor),
-    getBillStats(c.env.DB, range.start, range.end, flowType === 'expense' ? 'income' : 'expense', today),
+    c.env.DB.prepare(
+      `SELECT COALESCE(SUM(amount), 0) AS total FROM bills WHERE status = 'confirmed' AND flow_type = ? AND bill_date >= ? AND bill_date <= ?`,
+    )
+      .bind(otherFlow, range.start, range.end)
+      .first<{ total: number }>(),
   ]);
 
   return c.json({
     ok: true,
     periodLabel: range.label,
-    otherFlowTotal: otherStats.totalAmount,
+    otherFlowTotal: Math.round(Number(otherSumRow?.total || 0) * 100) / 100,
     ...stats,
   });
 });
