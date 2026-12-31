@@ -107,9 +107,9 @@ export async function loadCompressedHistory(db: D1Database, sessionDate: string)
     } else {
       // 过滤历史中偶发的超短截断脏消息，防止上下文少样本污染后续轮次
       if (!row.compact_context && row.content.trim().length <= 2) continue;
-      // 第一层压缩核心：凭证放最前绝不被截断，其后附加精简正文（分析类保留最多 360 字）
+      // 保留凭证编号防截断，同时加明确隔离说明，防止模型模仿方括号伪造 tool 执行结果
       const text = row.compact_context
-        ? `${dayPrefix}${row.compact_context}\n${row.content.slice(0, 320)}`.slice(0, 600)
+        ? `${dayPrefix}（系统已完成工具记录，勿模仿输出方括号格式）${row.compact_context}\n${row.content.slice(0, 320)}`.slice(0, 600)
         : `${dayPrefix}${row.content.slice(0, 420)}`;
       rawContents.push({ role: 'model', parts: [{ text }] });
     }

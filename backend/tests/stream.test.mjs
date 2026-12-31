@@ -176,3 +176,58 @@ it('SSE02 工具查询场景先推 cards 再逐字吐出分析文字', async () 
   expect(doneEv?.data?.reply).toBe('本月共支出 ¥32.00。');
   expect(doneEv?.data?.status).toBe('succeeded');
 });
+
+it('SSE03 模型伪造 [加记事 N2:...] 且未调工具时自动拦截、发送 reset 并强制真实入库', async () => {
+  streamSpy
+    .mockImplementationOnce(async ({ onDelta }) => {
+      const fake = '[加记事 N2: Concat – 开源视频剪辑器]\n已将这条信息记录到笔记中。';
+      onDelta?.(fake);
+      return {
+        text: fake,
+        functionCalls: [],
+        rawModelParts: [{ text: fake }],
+        finishReason: 'STOP',
+        modelUsed: 'mock-stream',
+      };
+    })
+    .mockImplementationOnce(async () => ({
+      text: '',
+      functionCalls: [
+        {
+          id: 'c_note',
+          name: 'add_note',
+          args: { content: 'Concat – 免费的跨平台 AI 视频剪辑器，https://github.com/jub0t/Concat', tags: ['Concat', 'CapCut', '开源'] },
+        },
+      ],
+      rawModelParts: [
+        {
+          functionCall: {
+            id: 'c_note',
+            name: 'add_note',
+            args: { content: 'Concat – 免费的跨平台 AI 视频剪辑器，https://github.com/jub0t/Concat', tags: ['Concat', 'CapCut', '开源'] },
+          },
+        },
+      ],
+      finishReason: 'STOP',
+      modelUsed: 'mock-stream',
+    }));
+
+  const req = new Request('https://test.invalid/api/chat/stream', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: 'Concat – 免费的跨平台 AI 视频剪辑器，CapCut 开源平替，https://github.com/jub0t/Concat',
+      requestId: 'sse-test-3',
+      clientTime: ct,
+    }),
+  });
+  const res = await api.fetch(req, env, { waitUntil: (p) => pending.push(p) });
+  const events = parseSseEvents(await res.text());
+  await flush();
+
+  expect(events.some((e) => e.type === 'reset')).toBe(true);
+  expect(row('SELECT COUNT(*) n FROM notes WHERE is_deleted = 0').n).toBe(1);
+  const doneEv = events.find((e) => e.type === 'done');
+  expect(doneEv?.data?.cards?.[0]?.type).toBe('note');
+  expect(doneEv?.data?.reply).not.toContain('[加记事');
+});
