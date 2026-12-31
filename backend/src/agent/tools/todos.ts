@@ -14,6 +14,10 @@ export async function toolAddTodos(
   const titles = rawTitles.map((t) => String(t).trim()).filter(Boolean);
   const todoDate =
     typeof args.todo_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.todo_date) ? args.todo_date : ct.date;
+  const remindTime =
+    typeof args.remind_time === 'string' && /^\d{2}:\d{2}$/.test(args.remind_time) ? args.remind_time : '';
+  const remindAt = remindTime ? `${todoDate} ${remindTime}` : null;
+  const reminderStatus: 'none' | 'pending' = remindAt ? 'pending' : 'none';
 
   if (titles.length === 0) {
     return {
@@ -25,13 +29,23 @@ export async function toolAddTodos(
     };
   }
 
-  const created: Array<{ id: number; title: string; todoDate: string; status: 'pending'; tags: string[] }> = [];
+  const created: Array<{ id: number; title: string; todoDate: string; status: 'pending'; remindAt: string | null; reminderStatus: 'none' | 'pending'; tags: string[] }> = [];
   for (const title of titles) {
-    const tags = normalizeTags(args.tags, ['待办', title.slice(0, 6)]);
-    const ins = await env.DB.prepare(`INSERT INTO todos (title, todo_date, status, tags, raw_input) VALUES (?, ?, 'pending', ?, ?)`)
-      .bind(title.slice(0, 120), todoDate, tags, (rawInput || title).slice(0, 200))
+    const tags = normalizeTags(args.tags, remindAt ? ['待办', '提醒', title.slice(0, 6)] : ['待办', title.slice(0, 6)]);
+    const ins = await env.DB.prepare(
+      `INSERT INTO todos (title, todo_date, status, remind_at, reminder_status, tags, raw_input) VALUES (?, ?, 'pending', ?, ?, ?, ?)`,
+    )
+      .bind(title.slice(0, 120), todoDate, remindAt, reminderStatus, tags, (rawInput || title).slice(0, 200))
       .run();
-    created.push({ id: Number(ins.meta.last_row_id), title, todoDate, status: 'pending', tags: parseTags(tags) });
+    created.push({
+      id: Number(ins.meta.last_row_id),
+      title,
+      todoDate,
+      status: 'pending',
+      remindAt,
+      reminderStatus,
+      tags: parseTags(tags),
+    });
   }
 
   const summaryNames = created.map((c) => `#D${c.id} ${c.title}`).join('、');
@@ -44,15 +58,17 @@ export async function toolAddTodos(
       {
         type: 'todo',
         title: created.length === 1 ? created[0].title : `新增 ${created.length} 项待办`,
-        subtitle: todoDate,
-        statusTag: '待完成',
+        subtitle: remindAt ? `${todoDate} · 提醒 ${remindTime}` : todoDate,
+        statusTag: remindAt ? `提醒 ${remindTime}` : '待完成',
         badgeColor: 'amber',
-        data: { todoDate, tags: created[0]?.tags || [], items: created.map((c) => ({ ...c, shortId: `D${c.id}` })) },
+        data: { todoDate, remindAt, reminderStatus, tags: created[0]?.tags || [], items: created.map((c) => ({ ...c, shortId: `D${c.id}` })) },
       },
     ],
-    compactSummary: `[新增待办(${todoDate}): ${summaryNames}]`,
-    directReply: `已添加到 ${todoDate} 待办：${created.map((c) => c.title).join('、')}${tagText ? `（${tagText}）` : ''}。`,
-    llmPayload: { todoDate, created },
+    compactSummary: `[新增待办(${remindAt || todoDate}): ${summaryNames}]`,
+    directReply: remindAt
+      ? `已添加到 ${todoDate} 待办并设提醒 ${remindTime}：${created.map((c) => c.title).join('、')}${tagText ? `（${tagText}）` : ''}。`
+      : `已添加到 ${todoDate} 待办：${created.map((c) => c.title).join('、')}${tagText ? `（${tagText}）` : ''}。`,
+    llmPayload: { todoDate, remindAt, created },
   };
 }
 
@@ -194,9 +210,19 @@ export async function toolUpdateOrDeleteTodo(
     };
   }
 
-  const existing = await env.DB.prepare(`SELECT id, title, todo_date, raw_input, created_at FROM todos WHERE id = ? AND is_deleted = 0`)
+  const existing = await env.DB.prepare(
+    `SELECT id, title, todo_date, remind_at, reminder_status, raw_input, created_at FROM todos WHERE id = ? AND is_deleted = 0`,
+  )
     .bind(todoId)
-    .first<{ id: number; title: string; todo_date: string; raw_input: string; created_at: string }>();
+    .first<{
+      id: number;
+      title: string;
+      todo_date: string;
+      remind_at: string | null;
+      reminder_status: 'none' | 'pending' | 'done';
+      raw_input: string;
+      created_at: string;
+    }>();
   if (!existing) {
     return {
       toolName: 'update_or_delete_todo',
@@ -210,9 +236,24 @@ export async function toolUpdateOrDeleteTodo(
   const nextTitle = args.title ? String(args.title).trim() : existing.title;
   const nextDate =
     typeof args.todo_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.todo_date) ? args.todo_date : existing.todo_date;
+  let nextRemindAt = existing.remind_at;
+  let nextRemStatus = existing.reminder_status || 'none';
+  if (args.clear_reminder === true) {
+    nextRemindAt = null;
+    nextRemStatus = 'none';
+  } else if (typeof args.remind_time === 'string' && /^\d{2}:\d{2}$/.test(args.remind_time)) {
+    nextRemindAt = `${nextDate} ${args.remind_time}`;
+    nextRemStatus = 'pending';
+  } else if (existing.remind_at && nextDate !== existing.todo_date) {
+    const oldTime = existing.remind_at.split(' ')[1] || '09:00';
+    nextRemindAt = `${nextDate} ${oldTime}`;
+    if (nextDate >= ct.date) nextRemStatus = 'pending';
+  }
 
-  await env.DB.prepare(`UPDATE todos SET title = ?, todo_date = ?, updated_at = datetime('now') WHERE id = ?`)
-    .bind(nextTitle, nextDate, todoId)
+  await env.DB.prepare(
+    `UPDATE todos SET title = ?, todo_date = ?, remind_at = ?, reminder_status = ?, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(nextTitle, nextDate, nextRemindAt, nextRemStatus, todoId)
     .run();
 
   // 排除逾期待办正常顺延到今日，避免污染反面示例
@@ -233,9 +274,9 @@ export async function toolUpdateOrDeleteTodo(
   return {
     toolName: 'update_or_delete_todo',
     success: true,
-    compactSummary: `[改待办 D${todoId}: ${nextDate} ${nextTitle}]`,
-    directReply: `已更新待办：${nextDate}「${nextTitle}」。`,
-    llmPayload: { id: todoId, nextTitle, nextDate },
+    compactSummary: `[改待办 D${todoId}: ${nextRemindAt || nextDate} ${nextTitle}]`,
+    directReply: `已更新待办：${nextRemindAt || nextDate}「${nextTitle}」。`,
+    llmPayload: { id: todoId, nextTitle, nextDate, nextRemindAt, nextRemStatus },
   };
 }
 

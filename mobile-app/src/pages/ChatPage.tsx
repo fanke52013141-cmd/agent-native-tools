@@ -184,6 +184,7 @@ export function ChatPage({
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<number | null>(null);
+  const [inputMultiline, setInputMultiline] = useState(false);
   const [rollbackPreview, setRollbackPreview] = useState<Awaited<ReturnType<ApiClient['previewRollback']>> | null>(null);
   const [rollingBack, setRollingBack] = useState(false);
   const [previewLoadingId, setPreviewLoadingId] = useState<number | null>(null);
@@ -301,9 +302,11 @@ export function ChatPage({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    // 精确控制最多 3 行高度（22px * 3 + 12px 内边距 ≈ 78px），超出后内部滚动避免切边或撑爆
-    const nextH = Math.min(el.scrollHeight, 78);
-    el.style.height = `${Math.max(36, nextH)}px`;
+    const rawH = el.scrollHeight;
+    // 严格按真实排版高度判断是否超过 1 行 & 封顶在 3 行（22px * 3 + 8px ≈ 74px），超出后内部滚动不切字
+    setInputMultiline(rawH > 44);
+    const nextH = Math.min(rawH, 74);
+    el.style.height = `${Math.max(34, nextH)}px`;
   }, [input]);
 
   // 来自日程页 `+` 快捷预填（仅填入输入框并聚焦，用户说完回车即由 Agent 执行）
@@ -934,49 +937,44 @@ export function ChatPage({
         </div>
       </div>
 
-      {/* #10 自适应圆角输入栏：单行胶囊、多行切 rounded-2xl，超 3 行内部滚动，长 URL 强制换行不撑宽 */}
+      {/* #10 自适应圆角输入栏：按真实渲染高度切换圆角（单行胶囊 / 多行 rounded-2xl），最多 3 行内部滚动不切字 */}
       <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc]/95 backdrop-blur pt-2 pb-3 lg:pb-5 border-t border-[#f1f5f9]/70">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
-          {(() => {
-            const isMultiline = input.includes('\n') || input.length > 26;
-            return (
-              <div
-                className={`bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-all overflow-hidden ${
-                  isMultiline ? 'rounded-2xl' : 'rounded-full'
-                }`}
-              >
-                <textarea
-                  ref={textareaRef}
-                  rows={1}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onCompositionStart={() => {
-                    composingRef.current = true;
-                  }}
-                  onCompositionEnd={() => {
-                    composingRef.current = false;
-                  }}
-                  onKeyDown={(e) => {
-                    // 手机触控端回车默认换行、点击发送提交；桌面端回车提交、Shift+Enter 换行
-                    if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
-                      e.preventDefault();
-                      sendText(input);
-                    }
-                  }}
-                  placeholder=""
-                  className="flex-1 min-w-0 w-full bg-transparent resize-none text-[15px] text-[#0f172a] focus:outline-none max-h-[78px] overflow-y-auto overflow-x-hidden break-all py-1.5 leading-[22px]"
-                />
-                <button
-                  type="submit"
-                  disabled={!input.trim() || sending}
-                  className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 mb-[1px] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
-                  aria-label="发送"
-                >
-                  <ArrowUp className="w-4 h-4 stroke-[2.5]" />
-                </button>
-              </div>
-            );
-          })()}
+          <div
+            className={`bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${
+              inputMultiline ? 'rounded-2xl' : 'rounded-full'
+            }`}
+          >
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onCompositionStart={() => {
+                composingRef.current = true;
+              }}
+              onCompositionEnd={() => {
+                composingRef.current = false;
+              }}
+              onKeyDown={(e) => {
+                // 手机触控端回车默认换行、点击发送提交；桌面端回车提交、Shift+Enter 换行
+                if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
+                  e.preventDefault();
+                  sendText(input);
+                }
+              }}
+              placeholder=""
+              className="flex-1 min-w-0 w-full bg-transparent resize-none text-[15px] text-[#0f172a] focus:outline-none max-h-[74px] overflow-y-auto overflow-x-hidden break-all py-1 leading-[22px]"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || sending}
+              className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 mb-[1px] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
+              aria-label="发送"
+            >
+              <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+            </button>
+          </div>
           <p className="hidden lg:block text-center text-[11px] text-[#475569] mt-2">
             Enter 发送 · Shift + Enter 换行
           </p>

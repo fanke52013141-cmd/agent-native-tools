@@ -81,11 +81,11 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
   },
   {
     name: 'add_reminder',
-    description: '创建定时提醒，到达目标日期/时刻时弹出提醒弹窗。',
+    description: '创建一个带定时提醒的待办（提醒功能归属待办，笔记不含提醒）。',
     parameters: {
       type: 'OBJECT',
       properties: {
-        content: { type: 'STRING', description: '提醒事项' },
+        content: { type: 'STRING', description: '待办提醒内容' },
         target_date: { type: 'STRING', description: '提醒日期 YYYY-MM-DD' },
         remind_time: { type: 'STRING', description: '具体时刻 HH:mm，默认 09:00' },
         tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1~3个便于搜索的简短中文标签（不带#）' },
@@ -95,54 +95,53 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
   },
   {
     name: 'update_note_or_reminder',
-    description: '修改记事/提醒、标记已提醒、推迟明天或转为今日待办。修改内容/日期自动记录反面示例。',
+    description: '修改笔记内容/日期，或将笔记转为待办。笔记为纯记录，无提醒功能；修改待办提醒请调 update_or_delete_todo。',
     parameters: {
       type: 'OBJECT',
       properties: {
-        note_id: { type: 'INTEGER', description: '记录ID数字；不传默认最近一条' },
+        note_id: { type: 'INTEGER', description: '笔记ID数字；不传默认最近一条' },
         content: { type: 'STRING', description: '新内容' },
         target_date: { type: 'STRING', description: '新日期 YYYY-MM-DD' },
-        remind_time: { type: 'STRING', description: '新时刻 HH:mm' },
-        note_type: { type: 'STRING', description: '可选：切换为 note(纯记事) 或 reminder(提醒)' },
-        action: { type: 'STRING', description: 'update(默认) / mark_done / snooze_tomorrow / convert_to_todo' },
+        remind_time: { type: 'STRING', description: '可选：转待办时附带的提醒时刻 HH:mm' },
+        action: { type: 'STRING', description: 'update(默认) / convert_to_todo' },
       },
     },
   },
   {
     name: 'delete_note_or_reminder',
-    description: '删除一条记事或提醒。',
+    description: '删除一条笔记。',
     parameters: {
       type: 'OBJECT',
       properties: {
-        note_id: { type: 'INTEGER', description: '记录ID数字' },
+        note_id: { type: 'INTEGER', description: '笔记ID数字' },
       },
       required: ['note_id'],
     },
   },
   {
     name: 'query_notes',
-    description: '查询指定月、年或自定义时间范围的记事与提醒统计及清单，用于查询或生成记事板块 AI 分析。',
+    description: '查询指定月、年或自定义时间范围的笔记清单与统计（不含提醒，查提醒请查待办）。',
     parameters: {
       type: 'OBJECT',
       properties: {
         period: { type: 'STRING', description: 'today / week / month / year / upcoming / YYYY-MM / YYYY' },
         start_date: { type: 'STRING', description: '自定义开始日期 YYYY-MM-DD' },
         end_date: { type: 'STRING', description: '自定义结束日期 YYYY-MM-DD' },
-        note_type: { type: 'STRING', description: 'all(默认) / note / reminder' },
         keyword: { type: 'STRING', description: '可选搜索关键词' },
       },
     },
   },
 
-  // ================ 3. 每日待办域（4个） ================
+  // ================ 3. 每日待办域（含定时提醒，4个） ================
   {
     name: 'add_todos',
-    description: '构建一条或多条每日待办事项。',
+    description: '构建一条或多条每日待办事项，支持可选定时提醒时刻 remind_time（HH:mm）。',
     parameters: {
       type: 'OBJECT',
       properties: {
         titles: { type: 'ARRAY', items: { type: 'STRING' }, description: '待办标题数组' },
         todo_date: { type: 'STRING', description: '日期 YYYY-MM-DD，默认当天' },
+        remind_time: { type: 'STRING', description: '可选定时提醒时刻 HH:mm（如 14:30）' },
         tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1~3个便于搜索的简短中文标签（不带#）' },
       },
       required: ['titles'],
@@ -162,7 +161,7 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
   },
   {
     name: 'update_or_delete_todo',
-    description: '修改待办标题/日期、顺延逾期待办至今日或删除待办。',
+    description: '修改待办标题/日期/提醒时间、关闭提醒、顺延逾期待办至今日或删除待办。',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -170,6 +169,8 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
         todo_id: { type: 'INTEGER', description: '待办ID数字' },
         title: { type: 'STRING', description: '新标题' },
         todo_date: { type: 'STRING', description: '新日期 YYYY-MM-DD' },
+        remind_time: { type: 'STRING', description: '可选设置或修改定时提醒时刻 HH:mm' },
+        clear_reminder: { type: 'BOOLEAN', description: '设为 true 关闭该待办提醒' },
       },
       required: ['action'],
     },

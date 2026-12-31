@@ -354,11 +354,13 @@ export function BillEditDrawer({
   );
 }
 
-/* ==================== 2. 待办轻编辑抽屉 ==================== */
+/* ==================== 2. 待办编辑页（含可选定时提醒） ==================== */
 export interface EditableTodo {
   id: number;
   title: string;
   todo_date: string;
+  remind_at?: string | null;
+  reminder_status?: 'none' | 'pending' | 'done';
   tags?: string;
 }
 
@@ -379,6 +381,9 @@ export function TodoEditDrawer({
 }) {
   const [title, setTitle] = useState('');
   const [todoDate, setTodoDate] = useState('');
+  const [hasReminder, setHasReminder] = useState(false);
+  const [remindTime, setRemindTime] = useState('09:00');
+  const [remDone, setRemDone] = useState(false);
   const [tags, setTags] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -387,6 +392,9 @@ export function TodoEditDrawer({
     if (!todo) return;
     setTitle(todo.title);
     setTodoDate(todo.todo_date);
+    setHasReminder(Boolean(todo.remind_at));
+    setRemindTime(todo.remind_at?.split(' ')[1] || '09:00');
+    setRemDone(todo.reminder_status === 'done');
     setTags(todo.tags || '');
     setConfirmDel(false);
   }, [todo?.id]);
@@ -406,9 +414,23 @@ export function TodoEditDrawer({
     }
     setSaving(true);
     try {
-      const res = await api.updateTodo(todo.id, { title: title.trim(), todoDate, tags: tags.trim() });
+      const nextRemStatus: 'none' | 'pending' | 'done' = hasReminder ? (remDone ? 'done' : 'pending') : 'none';
+      const res = await api.updateTodo(todo.id, {
+        title: title.trim(),
+        todoDate,
+        remindTime: hasReminder ? remindTime : null,
+        reminderStatus: nextRemStatus,
+        tags: tags.trim(),
+      });
       onToast('已保存');
-      onSaved({ id: todo.id, title: title.trim(), todo_date: todoDate, tags: res.tags ?? tags.trim() });
+      onSaved({
+        id: todo.id,
+        title: title.trim(),
+        todo_date: todoDate,
+        remind_at: res.remindAt ?? (hasReminder ? `${todoDate} ${remindTime}` : null),
+        reminder_status: res.reminderStatus ?? nextRemStatus,
+        tags: res.tags ?? tags.trim(),
+      });
       onClose();
     } catch (err) {
       onToast(err instanceof Error ? err.message : '保存失败');
@@ -474,13 +496,35 @@ export function TodoEditDrawer({
           />
         </div>
 
-        <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">日期</label>
-          <DatePillInput
-            value={todoDate}
-            onChange={setTodoDate}
-            className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-medium text-[#475569] block mb-1.5">日期</label>
+            <DatePillInput
+              value={todoDate}
+              onChange={(v) => {
+                setTodoDate(v);
+                setRemDone(false);
+              }}
+              className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-medium text-[#475569] block mb-1.5">提醒时刻</label>
+            <TimePillInput
+              value={remindTime}
+              disabled={!hasReminder}
+              onChange={(v) => {
+                setRemindTime(v);
+                setRemDone(false);
+              }}
+              className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <ToggleSwitch checked={hasReminder} onChange={setHasReminder} label="开启定时提醒" />
+          {hasReminder && <ToggleSwitch checked={remDone} onChange={setRemDone} label="已提醒" activeColor="bg-[#10b981]" />}
         </div>
 
         <div>
@@ -525,9 +569,6 @@ export function NoteEditDrawer({
 }) {
   const [content, setContent] = useState('');
   const [targetDate, setTargetDate] = useState('');
-  const [isReminder, setIsReminder] = useState(false);
-  const [remindTime, setRemindTime] = useState('09:00');
-  const [isDone, setIsDone] = useState(false);
   const [tags, setTags] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -536,9 +577,6 @@ export function NoteEditDrawer({
     if (!note) return;
     setContent(note.content);
     setTargetDate(note.target_date);
-    setIsReminder(note.note_type === 'reminder');
-    setRemindTime(note.remind_at?.split(' ')[1] || '09:00');
-    setIsDone(note.reminder_status === 'done');
     setTags(note.tags || '');
     setConfirmDel(false);
   }, [note?.id]);
@@ -553,29 +591,27 @@ export function NoteEditDrawer({
 
   const handleSave = async () => {
     if (!content.trim()) {
-      onToast('记录内容不能为空');
+      onToast('笔记内容不能为空');
       return;
     }
     setSaving(true);
     try {
-      const nextStatus: 'none' | 'pending' | 'done' = isReminder ? (isDone ? 'done' : 'pending') : 'none';
       const res = await api.updateNote(note.id, {
         content: content.trim(),
         targetDate,
-        noteType: isReminder ? 'reminder' : 'note',
-        remindTime: isReminder ? remindTime : undefined,
-        reminderStatus: nextStatus,
+        noteType: 'note',
+        reminderStatus: 'none',
         tags: tags.trim(),
       });
       onToast('已保存');
       onSaved({
         id: note.id,
-        note_type: isReminder ? 'reminder' : 'note',
+        note_type: 'note',
         target_date: targetDate,
-        remind_at: isReminder ? `${targetDate} ${remindTime}` : null,
+        remind_at: null,
         content: content.trim(),
         tags: res.tags ?? tags.trim(),
-        reminder_status: nextStatus,
+        reminder_status: 'none',
       });
       onClose();
     } catch (err) {
@@ -605,7 +641,7 @@ export function NoteEditDrawer({
 
   return (
     <SubpageShell
-      title="修改记录"
+      title="修改笔记"
       onClose={onClose}
       footer={
         <>
@@ -633,44 +669,22 @@ export function NoteEditDrawer({
     >
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">内容</label>
+          <label className="text-xs font-medium text-[#475569] block mb-1.5">笔记内容</label>
           <textarea
-            rows={3}
+            rows={5}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] leading-relaxed focus:outline-none focus:border-[#0f172a]"
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="text-xs font-medium text-[#475569] block mb-1.5">日期</label>
-            <DatePillInput
-              value={targetDate}
-              onChange={(v) => {
-                setTargetDate(v);
-                setIsDone(false);
-              }}
-              className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium text-[#475569] block mb-1.5">提醒时刻</label>
-            <TimePillInput
-              value={remindTime}
-              disabled={!isReminder}
-              onChange={(v) => {
-                setRemindTime(v);
-                setIsDone(false);
-              }}
-              className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <ToggleSwitch checked={isReminder} onChange={setIsReminder} label="开启到期提醒" />
-          {isReminder && <ToggleSwitch checked={isDone} onChange={setIsDone} label="已提醒" activeColor="bg-[#10b981]" />}
+        <div>
+          <label className="text-xs font-medium text-[#475569] block mb-1.5">记录日期</label>
+          <DatePillInput
+            value={targetDate}
+            onChange={setTargetDate}
+            className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
+          />
         </div>
 
         <div>

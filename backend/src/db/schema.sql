@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS todos (
   todo_date TEXT NOT NULL,
   original_date TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed')),
+  remind_at TEXT,
+  reminder_status TEXT NOT NULL DEFAULT 'none' CHECK (reminder_status IN ('none', 'pending', 'done')),
   completed_at TEXT,
   postpone_count INTEGER NOT NULL DEFAULT 0,
   reopen_count INTEGER NOT NULL DEFAULT 0,
@@ -94,6 +96,7 @@ CREATE TABLE IF NOT EXISTS todos (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_todos_date_status ON todos(todo_date, status, is_deleted);
+CREATE INDEX IF NOT EXISTS idx_todos_reminder ON todos(reminder_status, todo_date, remind_at);
 
 CREATE TABLE IF NOT EXISTS task_cards (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

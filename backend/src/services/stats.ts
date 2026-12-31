@@ -524,6 +524,8 @@ export interface TodoRow {
   title: string;
   todo_date: string;
   status: 'pending' | 'completed';
+  remind_at?: string | null;
+  reminder_status?: 'none' | 'pending' | 'done';
   tags?: string;
   completed_at: string | null;
   created_at: string;
@@ -553,7 +555,7 @@ export interface TodoStatsSummary {
 export async function getTodoStats(db: D1Database, start: string, end: string): Promise<TodoStatsSummary> {
   const res = await db
     .prepare(
-      `SELECT id, title, todo_date, status, tags, completed_at, created_at
+      `SELECT id, title, todo_date, status, remind_at, reminder_status, tags, completed_at, created_at
        FROM todos
        WHERE is_deleted = 0 AND todo_date >= ? AND todo_date <= ?
        ORDER BY todo_date DESC, status DESC, id DESC`,
@@ -636,7 +638,7 @@ export async function getNoteStats(db: D1Database, start: string, end: string): 
     .prepare(
       `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
        FROM notes
-       WHERE is_deleted = 0 AND target_date >= ? AND target_date <= ?
+       WHERE is_deleted = 0 AND note_type = 'note' AND target_date >= ? AND target_date <= ?
        ORDER BY target_date DESC, id DESC`,
     )
     .bind(start, end)

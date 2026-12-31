@@ -60,7 +60,6 @@ function formatTaskSpan(startDate?: string | null, endDate?: string | null): str
 
 type ScheduleViewMode = 'day' | 'week' | 'month';
 type ScheduleSectionTab = 'todo' | 'task' | 'note';
-type NoteFilter = 'all' | 'reminder' | 'note';
 type TaskStatusTab = 'active' | 'archived';
 
 const WEEKDAYS_SHORT = ['一', '二', '三', '四', '五', '六', '日'];
@@ -164,7 +163,6 @@ export function SchedulePage({
   const [sectionTab, setSectionTab] = useState<ScheduleSectionTab>('todo');
   const [selectedDate, setSelectedDate] = useState(today);
   const [focusedDate, setFocusedDate] = useState<string | null>(null);
-  const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
   const [taskStatusTab, setTaskStatusTab] = useState<TaskStatusTab>('active');
   const [showCompletedTodos, setShowCompletedTodos] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -417,11 +415,11 @@ export function SchedulePage({
   const archivedTaskCards = useMemo(() => taskCards.filter((c) => c.status === 'archived'), [taskCards]);
   const visibleTaskCards = taskStatusTab === 'active' ? activeTaskCards : archivedTaskCards;
 
-  // 全局即将到期提醒（切换上下月也不丢失紧急提醒）
+  // 全局即将到期提醒（已迁移至待办 todos 表）
   const upcomingReminders = useMemo(() => {
     if (data?.upcomingReminders) return data.upcomingReminders;
-    return allRangeNotes.filter((n) => n.note_type === 'reminder' && n.reminder_status === 'pending');
-  }, [data, allRangeNotes]);
+    return allRangeTodos.filter((t) => t.remind_at && t.reminder_status === 'pending');
+  }, [data, allRangeTodos]);
 
   // 周/月网格每日状态小圆点索引
   const dayMarkers = useMemo(() => {
@@ -436,14 +434,14 @@ export function SchedulePage({
     };
     for (const t of allRangeTodos) {
       const m = ensure(t.todo_date);
+      if (t.remind_at && t.reminder_status === 'pending') m.reminder = true;
       if (t.status === 'completed') m.doneTodo = true;
       else if (t.todo_date < today) m.overdueTodo = true;
       else m.pendingTodo = true;
     }
     for (const n of allRangeNotes) {
       const m = ensure(n.target_date);
-      if (n.note_type === 'reminder' && n.reminder_status === 'pending') m.reminder = true;
-      else m.note = true;
+      m.note = true;
     }
     return map;
   }, [allRangeTodos, allRangeNotes, today]);
@@ -468,14 +466,10 @@ export function SchedulePage({
   }, [pendingTodos]);
 
   const filteredNotes = useMemo(() => {
-    const scoped =
-      viewMode === 'day' || !focusedDate
-        ? allRangeNotes
-        : allRangeNotes.filter((n) => n.target_date === focusedDate);
-    return noteFilter === 'reminder'
-      ? scoped.filter((n) => n.note_type === 'reminder')
-      : scoped.filter((n) => n.note_type === 'note');
-  }, [allRangeNotes, viewMode, focusedDate, noteFilter]);
+    return viewMode === 'day' || !focusedDate
+      ? allRangeNotes
+      : allRangeNotes.filter((n) => n.target_date === focusedDate);
+  }, [allRangeNotes, viewMode, focusedDate]);
 
   const quickBackLabel = viewMode === 'day' ? '今天' : viewMode === 'week' ? '本周' : '本月';
 
@@ -516,8 +510,17 @@ export function SchedulePage({
         </button>
         <button type="button" onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 text-left py-1">
           <div className="text-[15px] text-[#0f172a] truncate">{t.title}</div>
-          {showDateTag && isOver && (
-            <div className="text-[11px] text-[#ef4444] tabular-nums">{t.todo_date.slice(5)} 逾期</div>
+          {(t.remind_at || (showDateTag && isOver)) && (
+            <div className="flex items-center gap-2 mt-0.5 text-[11px] tabular-nums">
+              {t.remind_at && (
+                <span className={`inline-flex items-center gap-1 ${t.reminder_status === 'done' ? 'text-[#94a3b8]' : 'text-[#d97706] font-medium'}`}>
+                  <Bell className="w-3 h-3" />
+                  {t.remind_at.slice(5)}
+                  {t.reminder_status === 'done' ? ' · 已提醒' : ''}
+                </span>
+              )}
+              {showDateTag && isOver && <span className="text-[#ef4444]">{t.todo_date.slice(5)} 逾期</span>}
+            </div>
           )}
         </button>
       </div>
@@ -771,16 +774,16 @@ export function SchedulePage({
                     <span className="text-xs font-semibold text-[#f59e0b] tabular-nums">{upcomingReminders.length}</span>
                   </div>
                   <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
-                    {upcomingReminders.slice(0, 4).map((n) => (
+                    {upcomingReminders.slice(0, 4).map((t) => (
                       <button
-                        key={n.id}
+                        key={t.id}
                         type="button"
-                        onClick={() => setEditingNote(n)}
+                        onClick={() => setEditingTodo(t)}
                         className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#f8fafc] active:scale-[0.99] transition min-h-[44px]"
                       >
-                        <span className="text-sm font-medium text-[#0f172a] truncate">{n.content}</span>
-                        <span className="text-xs font-semibold text-[#475569] tabular-nums shrink-0">
-                          {(n.remind_at || n.target_date).replace(/^20\d{2}-/, '')}
+                        <span className="text-sm font-medium text-[#0f172a] truncate">{t.title}</span>
+                        <span className="text-xs font-semibold text-[#d97706] tabular-nums shrink-0">
+                          {(t.remind_at || t.todo_date).replace(/^20\d{2}-/, '')}
                         </span>
                       </button>
                     ))}
@@ -788,13 +791,13 @@ export function SchedulePage({
                 </section>
               )}
 
-              {/* #18 待办 / 任务 / 记事 三项胶囊 Tab 切换，避免页面过长杂乱 */}
+              {/* #18 待办 / 任务 / 笔记 三项胶囊 Tab 切换 */}
               <div className="grid grid-cols-3 gap-1 bg-[#f1f5f9] p-1 rounded-full">
                 {(
                   [
                     ['todo', '待办', pendingTodos.length + overdueTodos.filter((od) => viewMode === 'day' || !pendingTodos.some((p) => p.id === od.id)).length],
                     ['task', '任务', activeTaskCards.length],
-                    ['note', '记事', allRangeNotes.filter((n) => viewMode === 'day' || !focusedDate || n.target_date === focusedDate).length],
+                    ['note', '笔记', allRangeNotes.filter((n) => viewMode === 'day' || !focusedDate || n.target_date === focusedDate).length],
                   ] as const
                 ).map(([id, label, count]) => {
                   const active = sectionTab === id;
@@ -1101,7 +1104,7 @@ export function SchedulePage({
                 </section>
               )}
 
-              {/* 4. 记事 Tab 内容 */}
+              {/* 4. 笔记 Tab 内容（纯粹记录，无提醒功能） */}
               {sectionTab === 'note' && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2 px-0.5">
@@ -1109,84 +1112,54 @@ export function SchedulePage({
                       <span className="w-6 h-6 rounded-lg bg-[#eff6ff] text-[#2563eb] flex items-center justify-center shrink-0">
                         <NotebookPen className="w-3.5 h-3.5 stroke-[2.2]" />
                       </span>
-                      <h2 className="text-sm font-bold text-[#0f172a]">记事</h2>
+                      <h2 className="text-sm font-bold text-[#0f172a]">笔记</h2>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
-                        {(
-                          [
-                            ['all', '记事'],
-                            ['reminder', '全部提醒'],
-                          ] as const
-                        ).map(([k, label]) => (
-                          <button
-                            key={k}
-                            type="button"
-                            onClick={() => setNoteFilter(k)}
-                            className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full transition ${
-                              noteFilter === k ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onPrefillAssistant(
-                            actionTargetDate === today ? '记一下：' : `${actionTargetDate} 记一下：`,
-                          )
-                        }
-                        className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
-                        aria-label="新增记事"
-                        title="新增记事"
-                      >
-                        <Plus className="w-[18px] h-[18px]" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPrefillAssistant(
+                          actionTargetDate === today ? '记笔记：' : `${actionTargetDate} 记笔记：`,
+                        )
+                      }
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
+                      aria-label="新增笔记"
+                      title="新增笔记"
+                    >
+                      <Plus className="w-[18px] h-[18px]" />
+                    </button>
                   </div>
 
                   {filteredNotes.length === 0 ? (
                     <div className="bg-white border border-[#f1f5f9] rounded-xl py-7 text-center text-xs text-[#94a3b8]">
-                      {viewMode === 'day' || focusedDate ? '暂无记事' : viewMode === 'week' ? '本周暂无记事' : '本月暂无记事'}
+                      {viewMode === 'day' || focusedDate ? '暂无笔记' : viewMode === 'week' ? '本周暂无笔记' : '本月暂无笔记'}
                     </div>
                   ) : (
                     <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
-                      {filteredNotes.map((n) => {
-                        const isRem = n.note_type === 'reminder';
-                        return (
-                          <article
-                            key={n.id}
-                            onClick={() => setEditingNote(n)}
-                            className="p-5 flex items-start gap-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
-                          >
-                            <div className="flex-1 min-w-0 space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs text-[#475569] tabular-nums inline-flex items-center gap-1.5">
-                                  {isRem && <Bell className="w-3.5 h-3.5 text-[#f59e0b]" />}
-                                  {(n.remind_at || n.target_date).replace(/^20\d{2}-/, '')}
-                                  {isRem && n.reminder_status === 'done' ? ' · 已提醒' : ''}
-                                </span>
+                      {filteredNotes.map((n) => (
+                        <article
+                          key={n.id}
+                          onClick={() => setEditingNote(n)}
+                          className="p-4 flex items-start gap-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
+                        >
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <p className="text-sm text-[#0f172a] leading-relaxed text-pretty break-words">{n.content}</p>
+                            <div className="text-[11px] text-[#94a3b8] tabular-nums">{n.target_date}</div>
+                            {n.tags && n.tags.split(',').filter(Boolean).length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {n.tags
+                                  .split(',')
+                                  .filter(Boolean)
+                                  .slice(0, 4)
+                                  .map((t) => (
+                                    <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
+                                      #{t}
+                                    </span>
+                                  ))}
                               </div>
-                              <p className="text-sm text-[#0f172a] leading-relaxed text-pretty">{n.content}</p>
-                              {n.tags && (
-                                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                  {n.tags
-                                    .split(',')
-                                    .filter(Boolean)
-                                    .slice(0, 3)
-                                    .map((t) => (
-                                      <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
-                                        #{t}
-                                      </span>
-                                    ))}
-                                </div>
-                              )}
-                            </div>
-                          </article>
-                        );
-                      })}
+                            )}
+                          </div>
+                        </article>
+                      ))}
                     </div>
                   )}
                 </section>

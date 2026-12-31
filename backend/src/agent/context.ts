@@ -70,12 +70,12 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
       .all<{ task_card_id: number; cycle_key: string; cnt: number }>(),
     db
       .prepare(
-        `SELECT id, title, todo_date FROM todos
+        `SELECT id, title, todo_date, remind_at, reminder_status FROM todos
          WHERE is_deleted = 0 AND status = 'pending' AND todo_date <= ?
          ORDER BY todo_date ASC, id DESC LIMIT 24`,
       )
       .bind(plus7)
-      .all<{ id: number; title: string; todo_date: string }>(),
+      .all<{ id: number; title: string; todo_date: string; remind_at: string | null; reminder_status: string }>(),
     db
       .prepare(
         `SELECT id, flow_type, major_category, minor_category, amount, bill_date, note
@@ -98,37 +98,30 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
       .all<{ id: number; major_category: string; minor_category: string; bill_date: string; note: string }>(),
     db
       .prepare(
-        `SELECT id, note_type, target_date, remind_at, content, reminder_status
-         FROM notes WHERE is_deleted = 0 ORDER BY id DESC LIMIT 5`,
+        `SELECT id, target_date, content
+         FROM notes WHERE is_deleted = 0 AND note_type = 'note' ORDER BY id DESC LIMIT 5`,
       )
-      .all<{
-        id: number;
-        note_type: string;
-        target_date: string;
-        remind_at: string | null;
-        content: string;
-        reminder_status: string;
-      }>(),
+      .all<{ id: number; target_date: string; content: string }>(),
     db
       .prepare(
-        `SELECT id, target_date, remind_at, content
-         FROM notes
-         WHERE is_deleted = 0 AND note_type = 'reminder' AND reminder_status = 'pending'
-           AND (target_date < ? OR (target_date = ? AND (remind_at IS NULL OR remind_at <= ?)))
-         ORDER BY target_date ASC, id ASC LIMIT 5`,
+        `SELECT id, todo_date AS target_date, remind_at, title AS content
+         FROM todos
+         WHERE is_deleted = 0 AND remind_at IS NOT NULL AND reminder_status = 'pending'
+           AND (todo_date < ? OR (todo_date = ? AND remind_at <= ?))
+         ORDER BY todo_date ASC, remind_at ASC, id ASC LIMIT 5`,
       )
       .bind(today, today, currentKey)
       .all<{ id: number; target_date: string; remind_at: string | null; content: string }>(),
     db
       .prepare(
-        `SELECT id, target_date, remind_at, content
-         FROM notes
-         WHERE is_deleted = 0 AND note_type = 'reminder' AND reminder_status = 'pending'
+        `SELECT id, todo_date AS target_date, remind_at, title AS content
+         FROM todos
+         WHERE is_deleted = 0 AND remind_at IS NOT NULL AND reminder_status = 'pending'
            AND (
-             (target_date = ? AND remind_at IS NOT NULL AND remind_at > ?)
-             OR (target_date > ? AND target_date <= ?)
+             (todo_date = ? AND remind_at > ?)
+             OR (todo_date > ? AND todo_date <= ?)
            )
-         ORDER BY target_date ASC, remind_at ASC, id ASC LIMIT 15`,
+         ORDER BY todo_date ASC, remind_at ASC, id ASC LIMIT 15`,
       )
       .bind(today, currentKey, today, plus7)
       .all<{ id: number; target_date: string; remind_at: string | null; content: string }>(),
@@ -191,7 +184,8 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
                   : t.todo_date < today
                     ? `逾期${t.todo_date}`
                     : t.todo_date;
-            return `[D${t.id}]${t.title}(${tag})`;
+            const rem = t.remind_at ? ` 提醒${t.remind_at.slice(11)}` : '';
+            return `[D${t.id}]${t.title}(${tag}${rem})`;
           })
           .join(' ')
       : '无';
@@ -206,7 +200,7 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
       .join(' ; ') || '无';
   const recentNoteLines =
     (recentNotesRes.results || [])
-      .map((n) => `[N${n.id}]${n.remind_at || n.target_date}${n.note_type === 'reminder' ? '(提醒)' : '(记事)'}:${n.content.slice(0, 24)}`)
+      .map((n) => `[N${n.id}]${n.target_date}:${n.content.slice(0, 24)}`)
       .join(' ; ') || '无';
 
   const weeklyPatchText = weeklyPatchRow?.prompt_patch?.trim() || '暂无';

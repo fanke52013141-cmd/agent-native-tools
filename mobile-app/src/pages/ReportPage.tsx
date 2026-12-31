@@ -305,7 +305,7 @@ export function ReportPage({
       ? billStats.items.filter((i) => i.major_category === drillMajor && (!drillMinor || i.minor_category === drillMinor))
       : [];
 
-  const tabNameMap: Record<BoardTab, string> = { bill: '账单', task: '任务', todo: '待办', note: '记事' };
+  const tabNameMap: Record<BoardTab, string> = { bill: '账单', task: '任务', todo: '待办', note: '笔记' };
 
   return (
     <div className="flex flex-col h-full relative bg-[#f8fafc]">
@@ -343,7 +343,7 @@ export function ReportPage({
                 </h1>
                 {!(drillMajor && tab === 'bill') && (
                   <span className="hidden lg:inline text-sm text-[#475569] font-medium">
-                    {tab === 'bill' ? '账单总览' : tab === 'task' ? '任务' : tab === 'todo' ? '待办统计' : '记事与提醒'}
+                    {tab === 'bill' ? '账单总览' : tab === 'task' ? '任务' : tab === 'todo' ? '待办统计' : '笔记统计'}
                   </span>
                 )}
               </div>
@@ -356,7 +356,7 @@ export function ReportPage({
                   { id: 'bill', label: '账单' },
                   { id: 'task', label: '任务' },
                   { id: 'todo', label: '待办' },
-                  { id: 'note', label: '记事' },
+                  { id: 'note', label: '笔记' },
                 ].map((item) => (
                   <button
                     key={item.id}
@@ -550,7 +550,7 @@ export function ReportPage({
             { id: 'bill', label: '账单' },
             { id: 'task', label: '任务' },
             { id: 'todo', label: '待办' },
-            { id: 'note', label: '记事' },
+            { id: 'note', label: '笔记' },
           ].map((item) => (
             <button
               key={item.id}
@@ -1134,6 +1134,12 @@ export function ReportPage({
                                     <span className={`truncate ${item.status === 'completed' ? 'line-through text-[#475569]' : 'text-[#0f172a]'}`}>
                                       {item.title}
                                     </span>
+                                    {item.remind_at && (
+                                      <span className="text-[11px] text-[#d97706] tabular-nums inline-flex items-center gap-1 shrink-0">
+                                        <Bell className="w-3 h-3" />
+                                        {item.remind_at.slice(11)}
+                                      </span>
+                                    )}
                                   </button>
                                 </div>
                               );
@@ -1148,46 +1154,33 @@ export function ReportPage({
             </article>
           </div>
         ) : tab === 'note' && noteStats ? (
-          /* ========== 记事板块看板（Stitch 优化版：3 列 KPI 条 + 平铺 divide-y 日期分布） ========== */
+          /* ========== 笔记板块看板（纯粹记录，无提醒指标） ========== */
           <div className="space-y-5 lg:space-y-6">
-            <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-5">
-              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center gap-4">
-                <ProgressRing
-                  percent={noteStats.reminderCount > 0 ? noteStats.reminderDoneRate : 0}
-                  label=""
-                  color="#f59e0b"
-                  size={64}
-                  strokeWidth={7}
-                />
-                <div>
-                  <div className="text-xs text-[#475569]">提醒已办</div>
-                  <div className="text-sm font-semibold text-[#0f172a] mt-0.5">{timeDisplayLabel}完成</div>
-                </div>
-              </div>
+            <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-5">
               <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#475569]">定时提醒</div>
-                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{noteStats.reminderCount}</div>
+                  <div className="text-xs text-[#475569]">笔记总数</div>
+                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{noteStats.pureNoteCount}</div>
                 </div>
-                <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
-                  <Bell className="w-5 h-5" />
+                <span className="w-10 h-10 rounded-full bg-[#eff6ff] flex items-center justify-center text-[#2563eb]">
+                  <StickyNote className="w-5 h-5" />
                 </span>
               </div>
               <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-[#475569]">纯记事</div>
-                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{noteStats.pureNoteCount}</div>
+                  <div className="text-xs text-[#475569]">记录天数</div>
+                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{noteStats.dailyBreakdown.length}</div>
                 </div>
                 <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
-                  <StickyNote className="w-5 h-5" />
+                  <Calendar className="w-5 h-5" />
                 </span>
               </div>
             </section>
 
             <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-5">
-              <h2 className="text-base font-bold text-[#0f172a]">记录分布（{noteStats.totalCount}）</h2>
+              <h2 className="text-base font-bold text-[#0f172a]">笔记分布（{noteStats.pureNoteCount}）</h2>
               {noteStats.dailyBreakdown.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#94a3b8]">暂无记录</div>
+                <div className="py-8 text-center text-xs text-[#94a3b8]">暂无笔记</div>
               ) : (
                 noteStats.dailyBreakdown.map((day) => (
                   <div key={day.date} className="space-y-2 pb-4 border-b border-[#f1f5f9] last:border-none last:pb-0">
@@ -1200,27 +1193,9 @@ export function ReportPage({
                           onClick={() => setEditingNote(item)}
                           className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-start gap-3.5 transition-colors"
                         >
-                          {item.note_type === 'reminder' ? (
-                            <Bell className="w-[18px] h-[18px] text-[#0f172a] mt-0.5 shrink-0" />
-                          ) : (
-                            <StickyNote className="w-[18px] h-[18px] text-[#475569] mt-0.5 shrink-0" />
-                          )}
+                          <StickyNote className="w-[18px] h-[18px] text-[#475569] mt-0.5 shrink-0" />
                           <div className="flex-1 min-w-0 space-y-1">
-                            <div className="text-sm text-[#0f172a] leading-relaxed">{item.content}</div>
-                            {item.note_type === 'reminder' && (
-                              <div className="flex items-center gap-2 text-xs text-[#475569] tabular-nums">
-                                <span>{item.remind_at || item.target_date}</span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                    item.reminder_status === 'done'
-                                      ? 'bg-[#f1f5f9] text-[#475569]'
-                                      : 'bg-[#fff3bf] text-[#92400e]'
-                                  }`}
-                                >
-                                  {item.reminder_status === 'done' ? '已提醒' : '待提醒'}
-                                </span>
-                              </div>
-                            )}
+                            <div className="text-sm text-[#0f172a] leading-relaxed break-words">{item.content}</div>
                             {item.tags && item.tags.split(',').filter(Boolean).length > 0 && (
                               <div className="pt-0.5 flex items-center gap-1.5 flex-wrap">
                                 {item.tags

@@ -406,8 +406,20 @@ export class ApiClient {
     });
   }
 
-  async updateTodo(id: number, payload: { title?: string; todoDate?: string; tags?: string }) {
-    return this.request<{ ok: boolean; id: number; tags?: string }>(`/api/todos/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  async updateTodo(
+    id: number,
+    payload: {
+      title?: string;
+      todoDate?: string;
+      remindTime?: string | null;
+      reminderStatus?: 'none' | 'pending' | 'done';
+      tags?: string;
+    },
+  ) {
+    return this.request<{ ok: boolean; id: number; tags?: string; remindAt?: string | null; reminderStatus?: 'none' | 'pending' | 'done' }>(
+      `/api/todos/${id}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    );
   }
 
   async deleteTodo(id: number) {
@@ -478,8 +490,25 @@ export class ApiClient {
       range?: 'day' | 'week' | 'month';
       rangeStart?: string;
       rangeEnd?: string;
-      todos: Array<{ id: number; title: string; todo_date: string; status: 'pending' | 'completed'; tags?: string; completed_at: string | null }>;
-      overdueTodos: Array<{ id: number; title: string; todo_date: string; status: 'pending' | 'completed'; tags?: string }>;
+      todos: Array<{
+        id: number;
+        title: string;
+        todo_date: string;
+        status: 'pending' | 'completed';
+        remind_at?: string | null;
+        reminder_status?: 'none' | 'pending' | 'done';
+        tags?: string;
+        completed_at: string | null;
+      }>;
+      overdueTodos: Array<{
+        id: number;
+        title: string;
+        todo_date: string;
+        status: 'pending' | 'completed';
+        remind_at?: string | null;
+        reminder_status?: 'none' | 'pending' | 'done';
+        tags?: string;
+      }>;
       taskCards: Array<{
         id: number;
         name: string;
@@ -509,12 +538,12 @@ export class ApiClient {
       }>;
       upcomingReminders?: Array<{
         id: number;
-        note_type: 'note' | 'reminder';
-        target_date: string;
+        title: string;
+        todo_date: string;
+        status: 'pending' | 'completed';
         remind_at: string | null;
-        content: string;
-        tags?: string;
         reminder_status: 'none' | 'pending' | 'done';
+        tags?: string;
       }>;
     }>(`/api/views/schedule?today=${encodeURIComponent(ct.date)}&date=${encodeURIComponent(d)}&range=${range}`);
   }
@@ -652,7 +681,15 @@ export class ApiClient {
         pending: number;
         completionRate: number;
         allDone: boolean;
-        items: Array<{ id: number; title: string; todo_date: string; status: 'pending' | 'completed'; tags?: string }>;
+        items: Array<{
+          id: number;
+          title: string;
+          todo_date: string;
+          status: 'pending' | 'completed';
+          remind_at?: string | null;
+          reminder_status?: 'none' | 'pending' | 'done';
+          tags?: string;
+        }>;
       }>;
     }>(`/api/views/stats/todos?${qs.toString()}`);
   }

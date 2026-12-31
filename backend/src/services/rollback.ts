@@ -407,14 +407,28 @@ export async function executeRollback(db: D1Database, targetMessageId: number) {
           ]);
           revertedActions += 1;
         }
-      } else if (act.tool_name === 'add_note' || act.tool_name === 'add_reminder') {
+      } else if (act.tool_name === 'add_note') {
         const id = Number(act.entity_id || cards[0]?.data?.id || 0);
         if (id > 0) {
           await db.batch([
             db.prepare(`UPDATE notes SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(id),
             buildChangeLogStmt(db, { actionId: act.action_id, domain: 'note', entityType: 'note', entityId: id, op: 'rollback_delete', affectedDates: [String(cards[0]?.data?.targetDate || '')] }),
           ]);
-          if (act.tool_name === 'add_reminder') remindersToCancel.push(id);
+          revertedActions += 1;
+        }
+      } else if (act.tool_name === 'add_reminder') {
+        const cardType = cards[0]?.type;
+        const id = Number(act.entity_id || cards[0]?.data?.id || 0);
+        if (id > 0) {
+          if (cardType === 'todo') {
+            await db.prepare(`UPDATE todos SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(id).run();
+          } else {
+            await db.batch([
+              db.prepare(`UPDATE notes SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(id),
+              buildChangeLogStmt(db, { actionId: act.action_id, domain: 'note', entityType: 'note', entityId: id, op: 'rollback_delete', affectedDates: [String(cards[0]?.data?.targetDate || '')] }),
+            ]);
+          }
+          remindersToCancel.push(id);
           revertedActions += 1;
         }
       } else if (act.tool_name === 'add_todos') {
@@ -497,8 +511,18 @@ export async function executeRollback(db: D1Database, targetMessageId: number) {
         if (snap && snap.table === 'todos' && snap.rows.length > 0) {
           const stmts = snap.rows.map((r) =>
             db.prepare(
-              `UPDATE todos SET title = ?, todo_date = ?, status = ?, completed_at = ?, tags = ?, is_deleted = ?, version = version + 1, updated_at = datetime('now') WHERE id = ?`,
-            ).bind(r.title, r.todo_date, r.status, r.completed_at ?? null, r.tags || '', Number(r.is_deleted || 0), Number(r.id)),
+              `UPDATE todos SET title = ?, todo_date = ?, status = ?, completed_at = ?, remind_at = ?, reminder_status = ?, tags = ?, is_deleted = ?, version = version + 1, updated_at = datetime('now') WHERE id = ?`,
+            ).bind(
+              r.title,
+              r.todo_date,
+              r.status,
+              r.completed_at ?? null,
+              r.remind_at ?? null,
+              r.reminder_status || 'none',
+              r.tags || '',
+              Number(r.is_deleted || 0),
+              Number(r.id),
+            ),
           );
           await db.batch(stmts);
           revertedActions += 1;

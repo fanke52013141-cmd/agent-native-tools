@@ -588,21 +588,59 @@ app.post('/api/todos/postpone-overdue', async (c) => {
 
 app.patch('/api/todos/:id', async (c) => {
   const id = Number(c.req.param('id'));
-  const body = (await c.req.json().catch(() => ({}))) as { title?: string; todoDate?: string; tags?: string | string[] };
+  const body = (await c.req.json().catch(() => ({}))) as {
+    title?: string;
+    todoDate?: string;
+    remindTime?: string | null;
+    reminderStatus?: 'none' | 'pending' | 'done';
+    tags?: string | string[];
+  };
   if (body.title !== undefined && !String(body.title).trim()) {
     return c.json({ ok: false, message: '待办内容不能为空' }, 400);
   }
-  const existing = await c.env.DB.prepare(`SELECT id, title, todo_date, tags, raw_input, created_at FROM todos WHERE id = ? AND is_deleted = 0`)
+  const existing = await c.env.DB.prepare(
+    `SELECT id, title, todo_date, remind_at, reminder_status, tags, raw_input, created_at FROM todos WHERE id = ? AND is_deleted = 0`,
+  )
     .bind(id)
-    .first<{ id: number; title: string; todo_date: string; tags: string; raw_input: string; created_at: string }>();
+    .first<{
+      id: number;
+      title: string;
+      todo_date: string;
+      remind_at: string | null;
+      reminder_status: 'none' | 'pending' | 'done';
+      tags: string;
+      raw_input: string;
+      created_at: string;
+    }>();
   if (!existing) return c.json({ ok: false, message: '待办不存在' }, 404);
 
   const nextTitle = body.title !== undefined ? String(body.title).trim() : existing.title;
   const nextDate = body.todoDate && /^\d{4}-\d{2}-\d{2}$/.test(body.todoDate) ? body.todoDate : existing.todo_date;
   const nextTags = body.tags !== undefined ? normalizeTags(body.tags) : existing.tags || '';
 
-  await c.env.DB.prepare(`UPDATE todos SET title = ?, todo_date = ?, tags = ?, updated_at = datetime('now') WHERE id = ?`)
-    .bind(nextTitle, nextDate, nextTags, id)
+  let nextRemindAt: string | null = existing.remind_at;
+  let nextReminderStatus: 'none' | 'pending' | 'done' = existing.reminder_status || 'none';
+  if (body.remindTime === null || body.remindTime === '') {
+    nextRemindAt = null;
+    nextReminderStatus = 'none';
+  } else if (typeof body.remindTime === 'string' && /^\d{2}:\d{2}$/.test(body.remindTime)) {
+    nextRemindAt = `${nextDate} ${body.remindTime}`;
+    const nowKey = `${getShanghaiYMD()} ${getShanghaiHM()}`;
+    nextReminderStatus =
+      body.reminderStatus ||
+      (nextRemindAt !== existing.remind_at && nextRemindAt > nowKey ? 'pending' : existing.reminder_status === 'done' ? 'done' : 'pending');
+  } else if (existing.remind_at && nextDate !== existing.todo_date) {
+    const tPart = existing.remind_at.split(' ')[1] || '09:00';
+    nextRemindAt = `${nextDate} ${tPart}`;
+    nextReminderStatus = body.reminderStatus || 'pending';
+  } else if (body.reminderStatus) {
+    nextReminderStatus = nextRemindAt ? body.reminderStatus : 'none';
+  }
+
+  await c.env.DB.prepare(
+    `UPDATE todos SET title = ?, todo_date = ?, remind_at = ?, reminder_status = ?, tags = ?, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(nextTitle, nextDate, nextRemindAt, nextReminderStatus, nextTags, id)
     .run();
 
   const today = getShanghaiYMD();
@@ -619,7 +657,7 @@ app.patch('/api/todos/:id', async (c) => {
     });
   }
 
-  return c.json({ ok: true, id, tags: nextTags });
+  return c.json({ ok: true, id, tags: nextTags, remindAt: nextRemindAt, reminderStatus: nextReminderStatus });
 });
 
 app.delete('/api/todos/:id', async (c) => {
@@ -662,32 +700,17 @@ app.patch('/api/notes/:id', async (c) => {
 
   const nextContent = body.content !== undefined ? String(body.content).trim() : existing.content;
   const nextDate = body.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(body.targetDate) ? body.targetDate : existing.target_date;
-  const nextType = body.noteType === 'reminder' || body.noteType === 'note' ? body.noteType : existing.note_type;
   const nextTags = body.tags !== undefined ? normalizeTags(body.tags) : existing.tags || '';
-  const timePart =
-    body.remindTime && /^\d{2}:\d{2}$/.test(body.remindTime)
-      ? body.remindTime
-      : existing.remind_at?.split(' ')[1] || '09:00';
-  const nextRemindAt = nextType === 'reminder' ? `${nextDate} ${timePart}` : null;
-
-  // 改期到未来时间时，若前端未显式指定 done，自动恢复为 pending 让新日期能准点弹窗
-  const nowKey = `${getShanghaiYMD()} ${getShanghaiHM()}`;
-  const dateOrTimeChanged = nextDate !== existing.target_date || nextRemindAt !== existing.remind_at;
-  const nextStatus =
-    body.reminderStatus ||
-    (nextType === 'reminder'
-      ? dateOrTimeChanged && nextRemindAt && nextRemindAt > nowKey
-        ? 'pending'
-        : existing.reminder_status === 'done'
-          ? 'done'
-          : 'pending'
-      : 'none');
 
   await c.env.DB.prepare(
-    `UPDATE notes SET note_type = ?, target_date = ?, remind_at = ?, content = ?, tags = ?, reminder_status = ?, updated_at = datetime('now') WHERE id = ?`,
+    `UPDATE notes SET note_type = 'note', target_date = ?, remind_at = NULL, content = ?, tags = ?, reminder_status = 'none', updated_at = datetime('now') WHERE id = ?`,
   )
-    .bind(nextType, nextDate, nextRemindAt, nextContent, nextTags, nextStatus, id)
+    .bind(nextDate, nextContent, nextTags, id)
     .run();
+
+  const nextType = 'note';
+  const nextRemindAt = null;
+  const nextStatus = 'none';
 
   if (nextType !== existing.note_type || nextDate !== existing.target_date || nextRemindAt !== existing.remind_at || nextContent !== existing.content) {
     await recordNegativeFeedback({
@@ -839,7 +862,7 @@ app.post('/api/restore/:entity/:id', async (c) => {
   return c.json({ ok: false, message: '不支持的恢复类型' }, 400);
 });
 
-// ==================== 3. 到期提醒拉取 & 确定性快捷操作（不走 LLM，秒级响应不污染聊天！） ====================
+// ==================== 3. 到期提醒拉取 & 确定性快捷操作（已迁移至待办 todos 表！） ====================
 app.get('/api/reminders/due', async (c) => {
   const today = c.req.query('date') || getShanghaiYMD();
   const nowHm = c.req.query('time') || getShanghaiHM();
@@ -847,24 +870,24 @@ app.get('/api/reminders/due', async (c) => {
 
   const [dueRes, upcomingRes] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT id, target_date, remind_at, content, reminder_status
-       FROM notes
+      `SELECT id, todo_date AS target_date, remind_at, title AS content, reminder_status
+       FROM todos
        WHERE is_deleted = 0
-         AND note_type = 'reminder'
+         AND remind_at IS NOT NULL
          AND reminder_status = 'pending'
-         AND (target_date < ? OR (target_date = ? AND (remind_at IS NULL OR remind_at <= ?)))
-       ORDER BY target_date ASC, remind_at ASC`,
+         AND (todo_date < ? OR (todo_date = ? AND remind_at <= ?))
+       ORDER BY todo_date ASC, remind_at ASC`,
     )
       .bind(today, today, currentKey)
       .all(),
     c.env.DB.prepare(
-      `SELECT id, target_date, remind_at, content, reminder_status
-       FROM notes
+      `SELECT id, todo_date AS target_date, remind_at, title AS content, reminder_status
+       FROM todos
        WHERE is_deleted = 0
-         AND note_type = 'reminder'
+         AND remind_at IS NOT NULL
          AND reminder_status = 'pending'
-         AND target_date >= ?
-       ORDER BY target_date ASC, remind_at ASC LIMIT 20`,
+         AND todo_date >= ?
+       ORDER BY todo_date ASC, remind_at ASC LIMIT 20`,
     )
       .bind(today)
       .all(),
@@ -888,35 +911,36 @@ app.post('/api/reminders/:id/action', async (c) => {
   const today = body.today && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : getShanghaiYMD();
 
   const existing = await c.env.DB.prepare(
-    `SELECT id, target_date, remind_at, content FROM notes WHERE id = ? AND is_deleted = 0`,
+    `SELECT id, todo_date, remind_at, title FROM todos WHERE id = ? AND is_deleted = 0`,
   )
     .bind(id)
-    .first<{ id: number; target_date: string; remind_at: string | null; content: string }>();
+    .first<{ id: number; todo_date: string; remind_at: string | null; title: string }>();
 
-  if (!existing) return c.json({ ok: false, message: '提醒不存在' }, 404);
+  if (!existing) return c.json({ ok: false, message: '提醒待办不存在' }, 404);
 
   if (action === 'done') {
-    await c.env.DB.prepare(`UPDATE notes SET reminder_status = 'done', updated_at = datetime('now') WHERE id = ?`).bind(id).run();
-    return c.json({ ok: true, message: '已确认提醒' });
+    await c.env.DB.prepare(
+      `UPDATE todos SET reminder_status = 'done', status = 'completed', completed_at = ?, updated_at = datetime('now') WHERE id = ?`,
+    )
+      .bind(getShanghaiDateTime(), id)
+      .run();
+    return c.json({ ok: true, message: '已确认并完成该待办' });
   }
 
   if (action === 'convert_to_todo') {
-    await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE notes SET reminder_status = 'done', updated_at = datetime('now') WHERE id = ?`).bind(id),
-      c.env.DB.prepare(`INSERT INTO todos (title, todo_date, status, raw_input) VALUES (?, ?, 'pending', ?)`).bind(
-        existing.content,
-        today,
-        existing.content,
-      ),
-    ]);
-    return c.json({ ok: true, message: '已加入今日待办' });
+    await c.env.DB.prepare(
+      `UPDATE todos SET reminder_status = 'done', todo_date = ?, status = 'pending', updated_at = datetime('now') WHERE id = ?`,
+    )
+      .bind(today, id)
+      .run();
+    return c.json({ ok: true, message: '已留在今日待办清单' });
   }
 
   if (action === 'snooze_1h') {
     const plus1h = getShanghaiDateTime(Date.now() + 3600_000);
     const nextDate = plus1h.slice(0, 10);
     await c.env.DB.prepare(
-      `UPDATE notes SET target_date = ?, remind_at = ?, reminder_status = 'pending', updated_at = datetime('now') WHERE id = ?`,
+      `UPDATE todos SET todo_date = ?, remind_at = ?, reminder_status = 'pending', updated_at = datetime('now') WHERE id = ?`,
     )
       .bind(nextDate, plus1h, id)
       .run();
@@ -928,7 +952,7 @@ app.post('/api/reminders/:id/action', async (c) => {
   const timePart = existing.remind_at?.split(' ')[1] || '09:00';
   const nextRemindAt = `${nextDate} ${timePart}`;
   await c.env.DB.prepare(
-    `UPDATE notes SET target_date = ?, remind_at = ?, reminder_status = 'pending', updated_at = datetime('now') WHERE id = ?`,
+    `UPDATE todos SET todo_date = ?, remind_at = ?, reminder_status = 'pending', updated_at = datetime('now') WHERE id = ?`,
   )
     .bind(nextDate, nextRemindAt, id)
     .run();
@@ -952,14 +976,14 @@ app.get('/api/views/schedule', async (c) => {
 
   const [rangeTodosRes, overdueTodosRes, taskStats, notesRes, upcomingRes] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT id, title, todo_date, status, tags, completed_at, created_at
+      `SELECT id, title, todo_date, status, remind_at, reminder_status, tags, completed_at, created_at
        FROM todos WHERE is_deleted = 0 AND todo_date BETWEEN ? AND ?
        ORDER BY todo_date ASC, status DESC, id DESC`,
     )
       .bind(bounds.start, bounds.end)
       .all(),
     c.env.DB.prepare(
-      `SELECT id, title, todo_date, status, tags, completed_at, created_at
+      `SELECT id, title, todo_date, status, remind_at, reminder_status, tags, completed_at, created_at
        FROM todos WHERE is_deleted = 0 AND status = 'pending' AND todo_date < ?
        ORDER BY todo_date ASC, id DESC`,
     )
@@ -969,20 +993,20 @@ app.get('/api/views/schedule', async (c) => {
     range === 'day'
       ? c.env.DB.prepare(
           `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
-           FROM notes WHERE is_deleted = 0
+           FROM notes WHERE is_deleted = 0 AND note_type = 'note'
            ORDER BY target_date DESC, id DESC LIMIT 100`,
         ).all()
       : c.env.DB.prepare(
           `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
-           FROM notes WHERE is_deleted = 0 AND target_date BETWEEN ? AND ?
+           FROM notes WHERE is_deleted = 0 AND note_type = 'note' AND target_date BETWEEN ? AND ?
            ORDER BY target_date ASC, id DESC LIMIT 300`,
         )
           .bind(bounds.start, bounds.end)
           .all(),
     c.env.DB.prepare(
-      `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
-       FROM notes WHERE is_deleted = 0 AND note_type = 'reminder' AND reminder_status = 'pending'
-       ORDER BY target_date ASC, remind_at ASC LIMIT 20`,
+      `SELECT id, title, todo_date, status, remind_at, reminder_status, tags, completed_at, created_at
+       FROM todos WHERE is_deleted = 0 AND remind_at IS NOT NULL AND reminder_status = 'pending'
+       ORDER BY todo_date ASC, remind_at ASC LIMIT 20`,
     ).all(),
   ]);
 
