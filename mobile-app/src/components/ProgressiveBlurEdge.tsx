@@ -3,6 +3,8 @@ import type { CSSProperties } from 'react';
 interface ProgressiveBlurEdgeProps {
   edge: 'top' | 'bottom';
   className?: string;
+  /** 可选直接指定总高度（px），用于动态贴合对话框上边缘等场景 */
+  exactHeight?: number;
   /** 可选覆盖渐变底色强度（默认偏通透，让下方内容模糊轮廓清晰可见） */
   tintStrength?: 'soft' | 'medium';
 }
@@ -29,6 +31,7 @@ const LAYERS_BOTTOM: Array<{ blur: string; mask: string }> = [
 export function ProgressiveBlurEdge({
   edge,
   className = '',
+  exactHeight,
   tintStrength = 'soft',
 }: ProgressiveBlurEdgeProps) {
   const isTop = edge === 'top';
@@ -40,9 +43,12 @@ export function ProgressiveBlurEdge({
       ? `linear-gradient(${dir}, rgba(248, 249, 251, 0.88) 0%, rgba(248, 249, 251, 0.62) 38%, rgba(248, 249, 251, 0.24) 72%, rgba(248, 249, 251, 0) 100%)`
       : `linear-gradient(${dir}, rgba(248, 249, 251, 0.78) 0%, rgba(248, 249, 251, 0.50) 40%, rgba(248, 249, 251, 0.16) 74%, rgba(248, 249, 251, 0) 100%)`;
 
-  const containerStyle: CSSProperties = isTop
-    ? { height: 'calc(var(--safe-top) + var(--pbe-h, 88px))' }
-    : { height: 'calc(var(--safe-bottom) + var(--pbe-h, 112px))' };
+  const containerStyle: CSSProperties =
+    typeof exactHeight === 'number'
+      ? { height: `${exactHeight}px` }
+      : isTop
+        ? { height: 'calc(var(--safe-top) + var(--pbe-h, 88px))' }
+        : { height: 'calc(var(--safe-bottom) + var(--pbe-h, 112px))' };
 
   return (
     <div

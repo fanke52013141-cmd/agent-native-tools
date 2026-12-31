@@ -192,6 +192,7 @@ export function ChatPage({
   const [loadingInit, setLoadingInit] = useState(!cachedChat);
   const [copiedMsgId, setCopiedMsgId] = useState<number | null>(null);
   const [inputMultiline, setInputMultiline] = useState(false);
+  const [bottomBlurHeight, setBottomBlurHeight] = useState<number | undefined>(62);
   const [rollbackPreview, setRollbackPreview] = useState<Awaited<ReturnType<ApiClient['previewRollback']>> | null>(null);
   const [rollingBack, setRollingBack] = useState(false);
   const [previewLoadingId, setPreviewLoadingId] = useState<number | null>(null);
@@ -204,6 +205,8 @@ export function ChatPage({
   const scrollBoxRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const inputPillRef = useRef<HTMLDivElement | null>(null);
   const initialScrolledRef = useRef(false);
   const skipNextAutoScrollRef = useRef(false);
   const composingRef = useRef(false);
@@ -330,6 +333,25 @@ export function ChatPage({
     const nextH = Math.min(rawH, 74);
     el.style.height = `${Math.max(34, nextH)}px`;
   }, [input]);
+
+  // 底部渐进模糊上边界严格对齐白色对话框上沿（不含上方趴边萌宠区域），并随 1~3 行自适应增高
+  useEffect(() => {
+    const formEl = formRef.current;
+    const pillEl = inputPillRef.current;
+    if (!formEl || !pillEl) return;
+    const measure = () => {
+      const formRect = formEl.getBoundingClientRect();
+      const pillRect = pillEl.getBoundingClientRect();
+      const dist = Math.max(48, Math.round(formRect.bottom - pillRect.top));
+      setBottomBlurHeight(dist);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(formEl);
+    ro.observe(pillEl);
+    return () => ro.disconnect();
+  }, [inputMultiline, input]);
 
   // 来自日程页 `+` 快捷预填（仅填入输入框并聚焦，用户说完回车即由 Agent 执行）
   useEffect(() => {
@@ -887,11 +909,11 @@ export function ChatPage({
         </div>
       </div>
 
-      {/* 底部渐进式高斯模糊：穿过输入框及 3 只趴边角色后方的卡片平滑模糊 */}
-      <ProgressiveBlurEdge edge="bottom" className="[--pbe-h:122px] lg:[--pbe-h:88px]" />
+      {/* 底部渐进式高斯模糊：严格从白色对话框上沿开始向下渐进虚化，上方 3 只趴边角色背景保持清晰 */}
+      <ProgressiveBlurEdge edge="bottom" exactHeight={bottomBlurHeight} />
 
       {/* 自适应圆角输入栏：透明悬浮，移动端另外 3 只萌系角色保持清晰锐利趴在上边缘 */}
-      <form onSubmit={handleSubmit} className="absolute bottom-0 inset-x-0 z-20 pointer-events-none bg-transparent pt-0.5 pb-2 safe-pb lg:pt-2 lg:pb-5">
+      <form ref={formRef} onSubmit={handleSubmit} className="absolute bottom-0 inset-x-0 z-20 pointer-events-none bg-transparent pt-0.5 pb-2 safe-pb lg:pt-2 lg:pb-5">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
           {onNavigate && (
             <PeekingInputDock
@@ -901,6 +923,7 @@ export function ChatPage({
             />
           )}
           <div
+            ref={inputPillRef}
             className={`pointer-events-auto relative z-0 bg-white border border-[#E8ECF2] focus-within:border-[#F5C431] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${
               inputMultiline ? 'rounded-2xl' : 'rounded-full'
             }`}
