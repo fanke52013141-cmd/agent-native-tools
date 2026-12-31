@@ -165,7 +165,9 @@ app.get('/api/app/version', async (c) => {
       available: Boolean(apkAsset?.browser_download_url && versionCode > 0),
       versionCode,
       versionName: tag.replace(/^v/i, '') || rel.name || '',
-      downloadUrl: apkAsset?.browser_download_url || '',
+      downloadUrl: apkAsset?.name === 'ai-life-agent.apk' && /^v3\.3\.\d+$/.test(tag)
+        ? new URL('/api/app/download/' + tag + '/ai-life-agent.apk', c.req.url).href
+        : apkAsset?.browser_download_url || '',
       sizeBytes: apkAsset?.size || 0,
       notes: (rel.body || '').replace(/versionCode\s*[:=]\s*\d+/gi, '').trim(),
       publishedAt: rel.published_at || '',
@@ -180,6 +182,39 @@ app.get('/api/app/version', async (c) => {
       notes: '暂时无法连接 GitHub Releases，请稍后再试',
       publishedAt: '',
     });
+  }
+});
+
+// Immutable release URLs only. Never forward client cookies or authorization to GitHub.
+app.get('/api/app/download/:tag/ai-life-agent.apk', async c => {
+  const tag = c.req.param('tag');
+  if (!/^v3\.3\.[1-9]\d{0,8}$/.test(tag)) return c.notFound();
+  const source = 'https://github.com/fanke52013141-cmd/agent-native-tools/releases/download/' + tag + '/ai-life-agent.apk';
+  const key = new Request(new URL(c.req.path, c.req.url).href);
+  try {
+    const cached = await caches.default.match(key);
+    if (cached) return cached;
+    const upstream = await fetch(source, {
+      headers: { 'User-Agent': 'ai-life-agent-updater' },
+      redirect: 'follow',
+    });
+    if (upstream.status === 404) return c.notFound();
+    if (upstream.status !== 200 || !upstream.body || upstream.headers.get('content-type')?.includes('text/html')) {
+      return c.redirect(source, 302);
+    }
+    const headers = new Headers({
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Disposition': 'attachment; filename="ai-life-agent.apk"',
+      'Cache-Control': 'public, max-age=86400, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    const length = upstream.headers.get('content-length');
+    if (length && !upstream.headers.has('content-encoding')) headers.set('Content-Length', length);
+    const result = new Response(upstream.body, { headers });
+    c.executionCtx.waitUntil(caches.default.put(key, result.clone()).catch(() => undefined));
+    return result;
+  } catch {
+    return c.redirect(source, 302);
   }
 });
 
