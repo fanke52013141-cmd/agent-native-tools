@@ -281,7 +281,7 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
       type: 'OBJECT',
       properties: {
         domain: { type: 'STRING', description: 'bill / task / todo / note / overview' },
-        period: { type: 'STRING', description: 'today / yesterday / wtd / last_week / mtd / last_month / ytd / last_year / rolling_7 / rolling_30 / YYYY-MM / YYYY / custom' },
+        period: { type: 'STRING', description: '统计周期：today / yesterday / wtd / last_week / mtd / last_month / ytd / last_year / rolling_7 / rolling_30 / custom，或填具体月份如 2026-12、具体年份如 2026（禁止原样填 YYYY-MM 或 YYYY）' },
         start_date: { type: 'STRING', description: '自定义开始日期 YYYY-MM-DD' },
         end_date: { type: 'STRING', description: '自定义结束日期 YYYY-MM-DD' },
         flow_type: { type: 'STRING', description: 'expense / income / all' },

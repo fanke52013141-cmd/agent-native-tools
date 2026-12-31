@@ -15,7 +15,6 @@ import {
   FolderArchive,
   Layers,
   RotateCcw,
-  Sparkles,
   StickyNote,
   Wallet,
   X,
@@ -41,7 +40,6 @@ interface Props {
   api: ApiClient;
   refreshKey: number;
   isActive?: boolean;
-  onRequestAiAnalysis: (promptText: string) => void;
   onUnauthorized: () => void;
   onDataMutated: () => void;
   onDeleted: (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
@@ -64,7 +62,6 @@ export function ReportPage({
   api,
   refreshKey,
   isActive = true,
-  onRequestAiAnalysis,
   onUnauthorized,
   onDataMutated,
   onDeleted,
@@ -244,41 +241,6 @@ export function ReportPage({
     } finally {
       setExporting(false);
     }
-  };
-
-  const hasCurrentData = useMemo(() => {
-    if (tab === 'bill') return Boolean(billStats && (billStats.totalCount > 0 || billStats.pendingAmountCount > 0 || billStats.otherFlowTotal > 0));
-    if (tab === 'task') return Boolean(taskStats && taskStats.cards.length > 0);
-    if (tab === 'todo') return Boolean(todoStats && todoStats.totalCount > 0);
-    return Boolean(noteStats && noteStats.totalCount > 0);
-  }, [tab, billStats, taskStats, todoStats, noteStats]);
-
-  const handleAiAnalyze = () => {
-    if (!hasCurrentData) {
-      onToast('当前时间段暂无数据可分析');
-      return;
-    }
-    const rangePrompt =
-      timeMode === 'custom'
-        ? `${customStart} 到 ${customEnd}`
-        : timeMode === 'year'
-          ? `${selectedYear}年`
-          : `${selectedMonth}`;
-
-    if (tab === 'bill') {
-      const flowLabel = flowType === 'income' ? '收入' : '支出';
-      // U06: 小类筛选在跳转到助手分析时严格透传，不丢失小类条件！
-      const scope = drillMajor
-        ? drillMinor
-          ? `「${drillMajor} · ${drillMinor}」小类的${flowLabel}`
-          : `「${drillMajor}」大类的${flowLabel}`
-        : `账单${flowLabel}`;
-      onRequestAiAnalysis(`请基于 ${rangePrompt} 的${scope}数据，结合上期同期环比和去年同期同比给我一份简明深入的分析报告和改进建议`);
-      return;
-    }
-
-    const domainName = tab === 'task' ? '习惯执行' : tab === 'todo' ? '每日待办' : '笔记';
-    onRequestAiAnalysis(`请基于 ${rangePrompt} 的「${domainName}」数据，给我一份简明深入的分析报告和改进建议`);
   };
 
   const handleToggleTodoInline = async (id: number) => {
@@ -523,17 +485,6 @@ export function ReportPage({
                   </button>
                 )}
               </div>
-
-              {/* AI 洞察快捷圆按钮 */}
-              <button
-                type="button"
-                onClick={handleAiAnalyze}
-                aria-label="AI 智能分析"
-                title="AI 智能洞察"
-                className="w-9 h-9 rounded-full bg-[#FEF7DC] hover:bg-[#F5C431] text-[#713F12] flex items-center justify-center border border-[#FDE8A2] shadow-xs active:scale-95 transition"
-              >
-                <Sparkles className="w-4 h-4" />
-              </button>
 
               {/* 时间维度弹出菜单（Stitch v2 21 · #06） */}
               {timeMenuOpen && (

@@ -75,12 +75,35 @@ export async function executeAgentTool(
         return await toolSearchRecords(env, args, ct, rawUserInput);
 
       case 'get_analytics_snapshot': {
+        const rawPeriod = String(args.period || '').trim();
+        const rawStart = args.start_date ? String(args.start_date).trim() : '';
+        const rawEnd = args.end_date ? String(args.end_date).trim() : '';
+        const isPlaceholder = !rawPeriod || /^(YYYY-MM|YYYY|MM|custom)$/i.test(rawPeriod);
+        let safePeriod = rawPeriod || 'mtd';
+        let safeStart = rawStart || undefined;
+        let safeEnd = rawEnd || undefined;
+
+        if (isPlaceholder) {
+          if (rawPeriod.toLowerCase() === 'custom' && rawStart && rawEnd) {
+            safePeriod = 'custom';
+          } else if (/^\d{4}-\d{2}-\d{2}$/.test(rawStart) && !rawEnd) {
+            safePeriod = rawStart.slice(0, 7);
+            safeStart = undefined;
+          } else if (/^\d{4}-\d{2}-\d{2}$/.test(rawStart) && /^\d{4}-\d{2}-\d{2}$/.test(rawEnd)) {
+            safePeriod = 'custom';
+          } else {
+            safePeriod = 'mtd';
+            safeStart = undefined;
+            safeEnd = undefined;
+          }
+        }
+
         const res = await readAnalyticsSnapshot(env.DB, {
           domain: String(args.domain || 'bill') as 'bill' | 'task' | 'todo' | 'note' | 'overview',
-          period: String(args.period || 'mtd'),
+          period: safePeriod,
           asOf: ct.date,
-          startDate: args.start_date ? String(args.start_date) : undefined,
-          endDate: args.end_date ? String(args.end_date) : undefined,
+          startDate: safeStart,
+          endDate: safeEnd,
           flowType: args.flow_type === 'income' || args.flow_type === 'all' ? args.flow_type : 'expense',
           majorCategory: args.major_category ? String(args.major_category) : null,
           minorCategory: args.minor_category ? String(args.minor_category) : null,

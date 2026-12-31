@@ -290,11 +290,6 @@ export default function App() {
   const registerScheduleBack = useMemo(() => makeBackRegistrar('schedule'), [makeBackRegistrar]);
   const registerReportBack = useMemo(() => makeBackRegistrar('report'), [makeBackRegistrar]);
 
-  const dispatchCommandToAgent = useCallback((commandText: string) => {
-    setActiveTab('chat');
-    setPendingCommand(commandText);
-  }, []);
-
   const prefillAssistantInput = useCallback((starterText: string, context?: ChatContextHint) => {
     setActiveTab('chat');
     setDraftPrefill(starterText);
@@ -514,7 +509,6 @@ export default function App() {
             api={api}
             refreshKey={refreshKey}
             isActive={activeTab === 'report'}
-            onRequestAiAnalysis={dispatchCommandToAgent}
             onUnauthorized={handleUnauthorized}
             onDataMutated={handleDataMutated}
             onDeleted={handleDeleted}
