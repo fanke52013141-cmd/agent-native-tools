@@ -5,7 +5,7 @@ import {
   ClayCircle,
   ClayPlus,
 } from '../components/ClayGlyph';
-import { ClayHeaderNav, NavDestination } from '../components/ClayNavBar';
+import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import {
   EditableNote,
   EditableTaskCard,
@@ -536,16 +536,7 @@ export function SchedulePage({
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 w-full lg:gap-5">
             <div className="flex items-center gap-2 shrink-0">
-              {onNavigate && (
-                <ClayHeaderNav
-                  active="schedule"
-                  onSelect={onNavigate}
-                  hasReminderDot={hasReminderDot}
-                  hasUpdateDot={hasUpdateDot}
-                  className="lg:hidden"
-                />
-              )}
-              <h1 className="hidden lg:block text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
+              <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
             </div>
 
             {/* 桌面端日/周/月切换胶囊与标题同行 */}
@@ -1175,6 +1166,15 @@ export function SchedulePage({
           )}
         </div>
       </div>
+
+      {onNavigate && (
+        <ClayBottomNav
+          active="schedule"
+          onSelect={onNavigate}
+          hasReminderDot={hasReminderDot}
+          hasUpdateDot={hasUpdateDot}
+        />
+      )}
 
       {/* 习惯详情页（Stitch v2 06：排在编辑抽屉之前，彻底修复点击编辑被遮挡的 Bug！） */}
       {detailTaskId !== null && (

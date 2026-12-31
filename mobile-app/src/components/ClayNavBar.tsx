@@ -1,21 +1,25 @@
-import { ClayIcon, ClayIconName } from './Pickers';
-
 export type NavDestination = 'chat' | 'schedule' | 'report' | 'profile';
 
-const HEADER_ITEMS: Array<{ id: NavDestination; label: string; clay: ClayIconName }> = [
-  { id: 'chat', label: '灵感', clay: 'mascot' },
-  { id: 'schedule', label: '日程', clay: 'schedule' },
-  { id: 'report', label: '看板', clay: 'dashboard' },
-  { id: 'profile', label: '我的', clay: 'avatar' },
+const BOTTOM_ITEMS: Array<{
+  id: NavDestination;
+  label: string;
+  src: string;
+  activeH: number;
+  inactiveH: number;
+}> = [
+  { id: 'chat', label: '灵感', src: './clay/nav_mascot.webp', activeH: 48, inactiveH: 34 },
+  { id: 'schedule', label: '日程', src: './clay/nav_schedule.webp', activeH: 56, inactiveH: 38 },
+  { id: 'report', label: '看板', src: './clay/nav_dashboard.webp', activeH: 56, inactiveH: 38 },
+  { id: 'profile', label: '我的', src: './clay/nav_avatar.webp', activeH: 52, inactiveH: 36 },
 ];
 
 /**
- * 统一放在顶栏左侧的 4 角色萌系导航（日程 / 看板 / 我的 共用，移动端专属）：
- * - 全部 4 个角色使用真透明背景 WebP，并严格在同一条水平中轴线（items-center + 等高容器）上居中对齐
- * - 当前页面图标：放大 + 全亮
- * - 其他 3 个图标：缩小 + 柔暗淡化，点击直接切换过去
+ * 日程 / 看板 / 我的 底部大号 4 角色导航栏（移动端专属）：
+ * - 使用 0px 底部留白的紧致裁切真透明 WebP（nav_*.webp），配合 items-end 严格底部对齐在一条水平线上
+ * - 当前页面角色：大号全亮 + 轻微柔和投影
+ * - 其余 3 个角色：小一号柔暗淡化，单手拇指直接切换
  */
-export function ClayHeaderNav({
+export function ClayBottomNav({
   active,
   onSelect,
   hasReminderDot = false,
@@ -31,50 +35,55 @@ export function ClayHeaderNav({
   return (
     <nav
       aria-label="页面切换"
-      className={`flex items-center gap-1.5 h-10 shrink-0 select-none ${className}`}
+      className={`lg:hidden shrink-0 bg-white/95 backdrop-blur border-t border-[#E8ECF2]/80 px-4 pt-2 pb-2 safe-pb select-none ${className}`}
     >
-      {HEADER_ITEMS.map((item) => {
-        const isActive = item.id === active;
-        const showRedDot = item.id === 'profile' && hasReminderDot;
-        const showGreenDot = item.id === 'profile' && !hasReminderDot && hasUpdateDot;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              if (!isActive) onSelect(item.id);
-            }}
-            aria-label={item.label}
-            aria-current={isActive ? 'page' : undefined}
-            title={item.label}
-            className={`relative h-10 inline-flex items-center justify-center transition-all duration-200 active:scale-95 ${
-              isActive
-                ? 'w-10 opacity-100 cursor-default drop-shadow-[0_2px_4px_rgba(30,41,59,0.14)]'
-                : 'w-7 opacity-48 grayscale-[25%] saturate-[0.72] hover:opacity-85 hover:grayscale-0 hover:saturate-100'
-            }`}
-          >
-            <ClayIcon
-              name={item.clay}
-              size={isActive ? 38 : 24}
-              className="transition-all duration-200"
-            />
-            {showRedDot && (
-              <span
-                className={`absolute rounded-full bg-[#D83D3D] ring-2 ring-[#F8F9FB] ${
-                  isActive ? 'top-0.5 right-0.5 w-2.5 h-2.5' : 'top-1.5 right-0 w-2 h-2'
-                }`}
+      <div className="max-w-md mx-auto flex items-end justify-around h-[60px]">
+        {BOTTOM_ITEMS.map((item) => {
+          const isActive = item.id === active;
+          const h = isActive ? item.activeH : item.inactiveH;
+          const showRedDot = item.id === 'profile' && hasReminderDot;
+          const showGreenDot = item.id === 'profile' && !hasReminderDot && hasUpdateDot;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                if (!isActive) onSelect(item.id);
+              }}
+              aria-label={item.label}
+              aria-current={isActive ? 'page' : undefined}
+              title={item.label}
+              className={`relative min-w-[60px] flex items-end justify-center px-2 transition-all duration-200 active:scale-95 ${
+                isActive
+                  ? 'opacity-100 cursor-default drop-shadow-[0_3px_6px_rgba(30,41,59,0.16)]'
+                  : 'opacity-48 grayscale-[25%] saturate-[0.72] hover:opacity-85 hover:grayscale-0 hover:saturate-100'
+              }`}
+            >
+              <img
+                src={item.src}
+                alt={item.label}
+                style={{ height: h, width: 'auto' }}
+                className="block object-contain transition-all duration-200"
+                draggable={false}
               />
-            )}
-            {showGreenDot && (
-              <span
-                className={`absolute rounded-full bg-[#0C875E] ring-2 ring-[#F8F9FB] ${
-                  isActive ? 'top-0.5 right-0.5 w-2.5 h-2.5' : 'top-1.5 right-0 w-2 h-2'
-                }`}
-              />
-            )}
-          </button>
-        );
-      })}
+              {showRedDot && (
+                <span
+                  className={`absolute rounded-full bg-[#D83D3D] ring-2 ring-white ${
+                    isActive ? 'top-0 right-1.5 w-2.5 h-2.5' : 'top-0 right-2 w-2 h-2'
+                  }`}
+                />
+              )}
+              {showGreenDot && (
+                <span
+                  className={`absolute rounded-full bg-[#0C875E] ring-2 ring-white ${
+                    isActive ? 'top-0 right-1.5 w-2.5 h-2.5' : 'top-0 right-2 w-2 h-2'
+                  }`}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
     </nav>
   );
 }

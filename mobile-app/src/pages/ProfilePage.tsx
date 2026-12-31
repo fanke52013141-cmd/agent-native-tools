@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ClayChevronLeft, ClayChevronRight } from '../components/ClayGlyph';
-import { ClayHeaderNav, NavDestination } from '../components/ClayNavBar';
+import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import { ClayIcon } from '../components/Pickers';
 import { DueReminder } from '../lib/api';
 import { getLocalAppInfo, LocalAppInfo } from '../lib/appUpdater';
@@ -57,25 +57,16 @@ export function ProfilePage({
         onClick={(e) => e.stopPropagation()}
         className="subpage-slide-in w-full h-full lg:h-auto lg:max-w-md lg:max-h-[86vh] bg-[#F8F9FB] lg:rounded-3xl flex flex-col lg:border lg:border-[#E8ECF2] lg:shadow-2xl overflow-hidden"
       >
-        <header className="shrink-0 bg-[#F8F9FB] px-4 py-2.5 safe-pt flex items-center justify-between gap-2">
-          {onNavigate ? (
-            <ClayHeaderNav
-              active="profile"
-              onSelect={onNavigate}
-              hasReminderDot={dueReminders.length > 0}
-              hasUpdateDot={hasApkUpdate}
-              className="lg:hidden"
-            />
-          ) : null}
+        <header className="shrink-0 bg-[#F8F9FB] px-4 py-3 safe-pt flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}
-            className={`${onNavigate ? 'hidden lg:flex' : 'flex'} w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] items-center justify-center text-[#1E293B] shrink-0 active:scale-95 transition`}
+            className="hidden lg:flex w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] items-center justify-center text-[#1E293B] shrink-0 active:scale-95 transition"
             aria-label="返回"
           >
             <ClayChevronLeft className="w-4 h-4" />
           </button>
-          <span className="hidden lg:block flex-1 text-center text-[17px] font-bold text-[#1E293B] tracking-tight">我的</span>
+          <span className="flex-1 lg:text-center text-[20px] lg:text-[17px] font-bold text-[#1E293B] tracking-tight">我的</span>
           <div className="hidden lg:block w-9 shrink-0" />
         </header>
 
@@ -193,6 +184,15 @@ export function ProfilePage({
             </button>
           </div>
         </div>
+
+        {onNavigate && (
+          <ClayBottomNav
+            active="profile"
+            onSelect={onNavigate}
+            hasReminderDot={dueReminders.length > 0}
+            hasUpdateDot={hasApkUpdate}
+          />
+        )}
       </div>
     </div>
   );

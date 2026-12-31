@@ -11,7 +11,7 @@ import {
   ClayCircle,
   ClayX,
 } from '../components/ClayGlyph';
-import { ClayHeaderNav, NavDestination } from '../components/ClayNavBar';
+import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import {
   BillEditDrawer,
   EditableBill,
@@ -385,7 +385,7 @@ export function ReportPage({
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 relative w-full lg:gap-5">
             <div className="flex items-center gap-2 shrink-0">
-              {drillMajor && tab === 'bill' ? (
+              {drillMajor && tab === 'bill' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -397,20 +397,8 @@ export function ReportPage({
                 >
                   <ClayArrowLeft className="w-4 h-4" />
                 </button>
-              ) : (
-                onNavigate && (
-                  <ClayHeaderNav
-                    active="report"
-                    onSelect={onNavigate}
-                    hasReminderDot={hasReminderDot}
-                    hasUpdateDot={hasUpdateDot}
-                    className="lg:hidden"
-                  />
-                )
               )}
-              <h1
-                className={`${drillMajor && tab === 'bill' ? 'block' : 'hidden lg:block'} text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0`}
-              >
+              <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">
                 {drillMajor && tab === 'bill' ? (
                   <>
                     {drillMajor}
@@ -1314,6 +1302,15 @@ export function ReportPage({
         ) : null}
         </div>
       </div>
+
+      {onNavigate && !(drillMajor && tab === 'bill') && (
+        <ClayBottomNav
+          active="report"
+          onSelect={onNavigate}
+          hasReminderDot={hasReminderDot}
+          hasUpdateDot={hasUpdateDot}
+        />
+      )}
 
       {exportSheetNode && typeof document !== 'undefined' ? createPortal(exportSheetNode, document.body) : null}
 
