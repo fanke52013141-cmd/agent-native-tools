@@ -408,6 +408,10 @@ it('Personal: opt-in only, aggregate-only report, clear preferences and report',
   expect(llm).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(llm.mock.calls[0][0].contents)).not.toContain('private-marker');
   expect((await request('personal')).data.report.text).toBe('单元测试周报');
+  const history=(await request('chat/history')).data.messages;
+  expect(history.filter(m=>m.isWeekly)).toHaveLength(1);
+  expect(history.find(m=>m.isWeekly).content).toContain('单元测试周报');
+  expect(llm.mock.calls[0][0].systemInstruction).toContain('小红书');
   await request('personal','DELETE');
   expect((await request('personal')).data).toMatchObject({weekly:false,style:'default',focus:'',report:null});
 });
@@ -420,4 +424,17 @@ it('Business service: note conversion preserves tags and logs both entities',asy
   expect(row('SELECT is_deleted FROM notes WHERE id=?',id).is_deleted).toBe(1);
   expect(row('SELECT tags FROM todos WHERE id=?',out.llmPayload.todoId).tags).toContain('项目');
   expect(row("SELECT entity_id FROM change_log WHERE domain='todo'").entity_id).toBe(out.llmPayload.todoId);
+});
+
+it('weekly prompt is separate, persists through legacy PATCH and rejects oversize input',async()=>{
+  const {weeklyReview}=await import('../src/services/personal');
+  const body={focus:'习惯',style:'detail',weekly:true};
+  expect((await request('personal','PATCH',{...body,chatPrompt:'日常短句',reportPrompt:'每段一个表情'})).status).toBe(200);
+  await request('personal','PATCH',body);
+  expect((await request('personal')).data).toMatchObject({chatPrompt:'日常短句',reportPrompt:'每段一个表情'});
+  expect((await request('personal','PATCH',{...body,reportPrompt:'x'.repeat(1001)})).status).toBe(400);
+  llm.mockResolvedValue({...turn(),text:'本周回顾'});
+  await weeklyReview(env,NOW);
+  expect(llm.mock.calls[0][0].systemInstruction).toContain('每段一个表情');
+  expect(llm.mock.calls[0][0].systemInstruction).not.toContain('日常短句');
 });

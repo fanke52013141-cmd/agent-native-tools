@@ -9,7 +9,7 @@ TIMEZONE = "Asia/Shanghai"
 
 # 东八区每周日 23:55（UTC 周日 15:55）自动触发：基于本周人工修改的反面示例自优化 AI 提示词
 [triggers]
-crons = ["55 15 * * SUN"]
+crons = ["50 15 * * SUN", "55 15 * * SUN"]
 
 # 请在 Cloudflare 控制台或执行 `wrangler d1 create ai-life-db` 后将 database_id 替换为你的真实 ID
 [[d1_databases]]

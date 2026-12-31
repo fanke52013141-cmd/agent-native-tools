@@ -76,12 +76,14 @@ const DEFAULT_CATEGORIES: Array<[string, string, string, string, number]> = [
   ['income', '其他收入', '未细分', '退款、二手出闲置、其他杂项收入', 230],
 ];
 
-const SCHEMA_VERSION = 'v4.3';
+const SCHEMA_VERSION = 'v4.4';
 let seededChecked = false;
 
 /** 幂等增量建表/加列迁移：保证老库升级后无需手动删库也能无缝兼容 V4.0 新字段与数仓表 */
 async function ensureSchemaMigrated(db: D1Database): Promise<void> {
   const migrations = [
+    "ALTER TABLE personal_settings ADD COLUMN chat_prompt TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE personal_settings ADD COLUMN report_prompt TEXT NOT NULL DEFAULT ''",
     `ALTER TABLE bills ADD COLUMN category_id INTEGER`,
     `ALTER TABLE bills ADD COLUMN amount_fen INTEGER`,
     `ALTER TABLE bills ADD COLUMN classification_status TEXT NOT NULL DEFAULT 'classified'`,
@@ -329,6 +331,8 @@ async function ensureSchemaMigrated(db: D1Database): Promise<void> {
   style TEXT NOT NULL DEFAULT 'default',
   focus TEXT NOT NULL DEFAULT '',
   weekly INTEGER NOT NULL DEFAULT 0,
+  chat_prompt TEXT NOT NULL DEFAULT '',
+  report_prompt TEXT NOT NULL DEFAULT '',
   report TEXT,
   version INTEGER NOT NULL DEFAULT 1
 )`;

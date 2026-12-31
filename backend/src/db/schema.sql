@@ -414,6 +414,8 @@ CREATE TABLE IF NOT EXISTS personal_settings (
   style TEXT NOT NULL DEFAULT 'default',
   focus TEXT NOT NULL DEFAULT '',
   weekly INTEGER NOT NULL DEFAULT 0,
+  chat_prompt TEXT NOT NULL DEFAULT '',
+  report_prompt TEXT NOT NULL DEFAULT '',
   report TEXT,
   version INTEGER NOT NULL DEFAULT 1
 );

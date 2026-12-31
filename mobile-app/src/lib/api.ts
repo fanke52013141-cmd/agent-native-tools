@@ -48,6 +48,7 @@ export interface AgentActionReceipt {
 }
 
 export interface ChatMessageItem {
+  isWeekly?: boolean;
   id: number;
   sessionDate: string;
   role: 'user' | 'assistant';
@@ -106,6 +107,8 @@ export type PreferencesView = {
   style: string;
   focus: string;
   weekly: boolean;
+  chatPrompt?: string;
+  reportPrompt?: string;
   report: { start: string; end: string; text: string } | null;
 };
 
@@ -116,7 +119,7 @@ export class ApiClient {
 
   savePersonal(value: PreferencesView | null) {
     return value ? this.request('/api/personal', { method: 'PATCH',
-      body: JSON.stringify({ style: value.style, focus: value.focus, weekly: value.weekly }) })
+      body: JSON.stringify({ style: value.style, focus: value.focus, weekly: value.weekly, chatPrompt: value.chatPrompt, reportPrompt: value.reportPrompt }) })
       : this.request('/api/personal', { method: 'DELETE' });
   }
 

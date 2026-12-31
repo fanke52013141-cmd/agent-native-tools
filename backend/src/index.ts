@@ -304,8 +304,8 @@ app.get('/api/auth/me', (c) => {
 });
 
 app.get('/api/personal', async c => {
-  const { style, focus, weekly, report } = await loadPreferences(c.env.DB);
-  return c.json({ ok: true, style, focus, weekly: Boolean(weekly), report: report ? JSON.parse(report) : null });
+  const { style, focus, weekly, report, chat_prompt: chatPrompt, report_prompt: reportPrompt } = await loadPreferences(c.env.DB);
+  return c.json({ ok: true, style, focus, chatPrompt, reportPrompt, weekly: Boolean(weekly), report: report ? JSON.parse(report) : null });
 });
 
 app.patch('/api/personal', async c => {
@@ -595,13 +595,14 @@ app.get('/api/chat/history', async (c) => {
 
   const sql =
     beforeId > 0
-      ? `SELECT id, session_date, role, content, cards_json, created_at FROM chat_messages WHERE id < ? ORDER BY id DESC LIMIT ?`
-      : `SELECT id, session_date, role, content, cards_json, created_at FROM chat_messages ORDER BY id DESC LIMIT ?`;
+      ? `SELECT id, session_date, role, content, cards_json, created_at, request_id FROM chat_messages WHERE id < ? ORDER BY id DESC LIMIT ?`
+      : `SELECT id, session_date, role, content, cards_json, created_at, request_id FROM chat_messages ORDER BY id DESC LIMIT ?`;
 
   const stmt = beforeId > 0 ? c.env.DB.prepare(sql).bind(beforeId, limit + 1) : c.env.DB.prepare(sql).bind(limit + 1);
   const res = await stmt.all<{
     id: number;
     session_date: string;
+    request_id: string | null;
     role: string;
     content: string;
     cards_json: string;
@@ -615,6 +616,7 @@ app.get('/api/chat/history', async (c) => {
   const messages = sliced.map((m) => ({
     id: m.id,
     sessionDate: m.session_date,
+    isWeekly: m.request_id?.startsWith('weekly-review:') || undefined,
     role: m.role,
     content: m.content,
     cards: (() => {
@@ -1685,13 +1687,14 @@ export default {
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext) {
     await ensureCategoriesSeeded(env.DB);
     const today = getCronTargetDate();
+    await weeklyReview(env, today).catch(() => console.warn('weekly review unavailable'));
+    if (_controller.cron === '50 15 * * SUN') return;
     await runWeeklyPromptOptimization(env, { todayOverride: today });
     const jobRes = await processPendingBiJobs(env, 10).catch(() => ({ processed: 0, failed: 0 }));
     const biRes = await refreshAnalytics(env, { asOf: today, mode: 'incremental' }).catch(() => ({
       prunedSnapshots: 0,
       snapshotsWritten: 0,
     }));
-    await weeklyReview(env, today).catch(() => console.warn('weekly review unavailable'));
     const pruned = await pruneOldLogs(env.DB, 30);
     await logEvent(env.DB, {
       level: 'info',

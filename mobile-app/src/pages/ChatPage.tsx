@@ -261,6 +261,34 @@ export function ChatPage({
     });
   }, [registerBackHandler]);
 
+  useEffect(() => {
+    if (loadingInit || sending) return;
+    let active = true;
+    const syncWeekly = async (resume: boolean) => {
+      if (document.visibilityState !== 'visible') return;
+      const now = new Date(Date.now() + 8 * 3600_000);
+      const windowOpen = (now.getUTCDay() === 0 && now.getUTCHours() === 23 && now.getUTCMinutes() >= 50)
+        || (now.getUTCDay() === 1 && now.getUTCHours() === 0 && now.getUTCMinutes() < 5);
+      if (!resume && !windowOpen) return;
+      try {
+        const result = await api.getChatHistory(undefined, 30);
+        if (!active) return;
+        setMessages(prev => {
+          const added = result.messages.filter(m => m.isWeekly && !prev.some(old => old.id === m.id));
+          return added.length ? [...prev, ...added] : prev;
+        });
+      } catch { /* Next resume retries without interrupting the current draft. */ }
+    };
+    const resume = () => void syncWeekly(true);
+    const timer = window.setInterval(() => void syncWeekly(false), 60_000);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [api, loadingInit, sending]);
+
   const loadHistory = async () => {
     try {
       const res = await api.getChatHistory(undefined, 30);

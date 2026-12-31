@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useEffect, useState, useRef } from 'react';
 import { ClayChevronLeft, ClayChevronRight } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import { ClayIcon } from '../components/Pickers';
@@ -88,7 +89,7 @@ export function ProfilePage({
             </div>
           </div>
 
-          {open && <PersonalSettings api={api} />}
+
 
           {/* 待处理提醒卡（若存在） */}
           {dueReminders.length > 0 && (
@@ -138,6 +139,7 @@ export function ProfilePage({
 
           {/* 设置列表卡 */}
           <div className="bg-white border border-[#E8ECF2] rounded-2xl divide-y divide-[#F1F4F9] overflow-hidden shadow-xs">
+            <PersonalSettings api={api} />
             <button
               type="button"
               onClick={() => {
@@ -209,13 +211,15 @@ export function ProfilePage({
 
 
 function PersonalSettings({ api }: { api: ApiClient }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [saved, setSaved] = useState<PreferencesView | null>(null);
   const [prefs, setPrefs] = useState<PreferencesView | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   useEffect(() => {
     let active = true;
     api.checkHealth().then(health => health.features?.includes('personal') ? api.getPersonal() : null)
-      .then(value => { if (active && value?.style) setPrefs(value); })
+      .then(value => { if (active && value?.style) { setPrefs(value); setSaved(value); } })
       .catch(() => { if (active) setNotice('当前服务暂不支持个人偏好，或连接失败'); });
     return () => { active = false; };
   }, [api]);
@@ -225,40 +229,71 @@ function PersonalSettings({ api }: { api: ApiClient }) {
     setPrefs({ ...prefs, ...patch });
   };
   const save = async (reset: boolean) => {
-    if (reset && !window.confirm('清除 AI 偏好和已生成的周报，并关闭自动周报？')) return;
+    if (reset && !window.confirm('重置提示词和偏好并关闭周报？已发送的聊天消息会保留。')) return;
     setBusy(true);
     try {
       await api.savePersonal(reset ? null : prefs);
-      setPrefs(await api.getPersonal());
+      const updated = await api.getPersonal();
+      setPrefs(updated);
+      setSaved(updated);
       setNotice(reset ? '已清除' : '已保存');
     } catch { setNotice('未能确认设置，请重新打开个人中心核对'); }
     finally { setBusy(false); }
   };
-  return <section className="record-card text-sm space-y-3">
-    <h2 className="record-title">AI 偏好与周报</h2>
-    <fieldset disabled={busy} className="space-y-3">
-      <label className="flex items-center justify-between">回复方式
-        <select value={prefs.style} onChange={e => change({style: e.target.value})} className="bg-slate-50 rounded-xl p-2">
-          <option value="default">默认</option><option value="brief">简短</option><option value="detail">详细</option>
-        </select>
-      </label>
-      <label className="flex items-center justify-between">重点关注
-        <select value={prefs.focus} onChange={e => change({focus: e.target.value})} className="bg-slate-50 rounded-xl p-2">
-          <option value="">整体</option>{['消费','习惯','待办','笔记'].map(x => <option key={x}>{x}</option>)}
-        </select>
-      </label>
-      <label className="flex items-center justify-between">自动生成周报
-        <input type="checkbox" checked={prefs.weekly} onChange={e => change({weekly: e.target.checked})} className="size-5 accent-amber-400" />
-      </label>
-      <p className="record-meta">开启后，每周日 23:55（北京时间）将本周和上周的汇总指标发送给已配置的 AI 服务。只保留最新一期，关闭并保存会清除周报。</p>
-      <div className="flex items-center justify-between">
-        <button type="button" className="text-slate-500 py-2" onClick={() => save(true)}>清除设置</button>
-        <span role="status" className="record-meta">{notice}</span>
-        <button type="button" className="rounded-full px-5 py-2 bg-[#F5C431] font-semibold" onClick={() => save(false)}>保存</button>
+  const field = 'mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm leading-6 focus:outline-none focus:border-amber-400 resize-none';
+  return <>
+    <button type="button" aria-haspopup="dialog" onClick={() => {
+      setPrefs(saved); setNotice(''); dialog.current?.showModal();
+    }} className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F9FB] transition text-left">
+      <span className="inline-flex items-center gap-3 text-sm font-medium text-[#1E293B]">
+        <ClayIcon name="ui_sparkle" size={20} />AI 偏好与周报
+      </span>
+      <span className="inline-flex items-center gap-1.5 text-xs text-[#5B677B]">
+        {saved?.weekly ? '周报已开启' : '周报已关闭'}<ClayChevronRight className="w-4 h-4 text-[#94A3B8]" />
+      </span>
+    </button>
+    {createPortal(<dialog ref={dialog} aria-labelledby="ai-pref-title"
+      onClick={e => { e.stopPropagation(); if (e.target === dialog.current && !busy) dialog.current?.close(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white text-slate-800 shadow-xl backdrop:bg-slate-900/35">
+      <div className="flex flex-col max-h-[85dvh] text-sm">
+        <header className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-100">
+          <h2 id="ai-pref-title" className="font-bold text-lg">AI 偏好与周报</h2>
+          <button type="button" aria-label="关闭设置" onClick={() => dialog.current?.close()} className="size-8 rounded-full bg-slate-100 text-xl text-slate-500">×</button>
+        </header>
+        <div className="overflow-y-auto overscroll-contain px-5 py-4">
+          <fieldset disabled={busy} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <label>回复方式<select value={prefs.style} onChange={e => change({style:e.target.value})} className={field}>
+                <option value="default">默认</option><option value="brief">简短</option><option value="detail">详细</option>
+              </select></label>
+              <label>重点关注<select value={prefs.focus} onChange={e => change({focus:e.target.value})} className={field}>
+                <option value="">整体</option>{['消费','习惯','待办','笔记'].map(x => <option key={x}>{x}</option>)}
+              </select></label>
+            </div>
+            <label className="block">日常回复提示词
+              <textarea className={field} rows={2} maxLength={1000} placeholder="例如，先说结论，再列三条行动建议。" value={prefs.chatPrompt ?? ''} onChange={e => change({chatPrompt:e.target.value})} />
+            </label>
+            <div className="rounded-2xl bg-amber-50 p-3.5">
+              <label className="flex items-center justify-between font-semibold">每周发送周报
+                <input type="checkbox" role="switch" checked={prefs.weekly} onChange={e => change({weekly:e.target.checked})} className="appearance-none w-11 h-6 rounded-full bg-slate-300 checked:bg-amber-400 relative after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow-sm checked:after:translate-x-5 after:transition-transform" />
+              </label>
+              <p className="mt-1.5 text-xs text-slate-600 leading-5">每周日 23:50（北京时间）发到「灵感」。关闭后保留已发送的消息。</p>
+            </div>
+            <label className="block">周报提示词
+              <textarea rows={3} className={field} maxLength={1000} value={prefs.reportPrompt ?? ''} onChange={e => change({reportPrompt:e.target.value})} placeholder="默认用小红书手账风，配上 emoji 和颜文字，回顾收支、习惯、待办与笔记，最后给一个下周小目标。" />
+            </label>
+            <p className="text-xs text-slate-500 leading-5">留空使用默认风格。周报只发送两周的汇总指标和周报偏好给 AI，不含笔记正文。</p>
+          </fieldset>
+          {prefs.report && <details className="mt-3 rounded-xl bg-slate-50 p-3"><summary>查看最近一期周报</summary>
+            <article className="mt-3 whitespace-pre-wrap break-words leading-6">{prefs.report.start} 至 {prefs.report.end}{'\n'}{prefs.report.text}</article>
+          </details>}
+        </div>
+        <footer className="flex items-center justify-between border-t border-slate-100 px-5 py-3 gap-2">
+          <button type="button" disabled={busy} className="text-slate-500 shrink-0" onClick={() => save(true)}>重置设置</button>
+          <span role="status" className="text-xs text-slate-600">{notice}</span>
+          <button type="button" disabled={busy} className="shrink-0 rounded-full px-6 py-2.5 bg-[#F5C431] font-semibold" onClick={() => save(false)}>{busy ? '保存中' : '保存'}</button>
+        </footer>
       </div>
-    </fieldset>
-    {prefs.report && <article className="rounded-xl bg-amber-50 p-3 whitespace-pre-wrap break-words">
-      <h3 className="font-semibold mb-2">{prefs.report.start} 至 {prefs.report.end}</h3>{prefs.report.text}
-    </article>}
-  </section>;
+    </dialog>, document.body)}
+  </>;
 }
