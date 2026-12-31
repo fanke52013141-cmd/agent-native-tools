@@ -1,7 +1,10 @@
 /**
- * 规范化并自动兜底生成 1~3 个极简中文搜索标签（不带 # 号，逗号存储），
- * 零额外模型耗时，同时保证 100% 记录都带可搜索标签。
+ * 规范化并自动兜底生成 1~4 个高价值主体搜索标签（不带 # 号，逗号存储），
+ * 保留中英文专有名词/品牌/项目名（单标签最长 18 字符），零额外模型耗时。
  */
+const MAX_TAGS = 4;
+const MAX_TAG_LEN = 18;
+
 export function normalizeTags(rawTags: unknown, fallbacks: string[] = []): string {
   const collected: string[] = [];
 
@@ -12,17 +15,18 @@ export function normalizeTags(rawTags: unknown, fallbacks: string[] = []): strin
       .trim();
     if (!cleaned) return;
     for (const part of cleaned.split(' ')) {
-      const t = part.replace(/^[#＃]+/, '').trim().slice(0, 10);
-      if (t.length >= 1 && t !== '未细分' && t !== '无' && !collected.includes(t)) {
+      const t = part.replace(/^[#＃]+/, '').trim().slice(0, MAX_TAG_LEN);
+      const dup = collected.some((x) => x.toLowerCase() === t.toLowerCase());
+      if (t.length >= 1 && t !== '未细分' && t !== '无' && !dup) {
         collected.push(t);
       }
-      if (collected.length >= 3) break;
+      if (collected.length >= MAX_TAGS) break;
     }
   };
 
   if (Array.isArray(rawTags)) {
     for (const item of rawTags) {
-      if (collected.length >= 3) break;
+      if (collected.length >= MAX_TAGS) break;
       pushClean(String(item || ''));
     }
   } else if (typeof rawTags === 'string' && rawTags.trim()) {
@@ -37,7 +41,7 @@ export function normalizeTags(rawTags: unknown, fallbacks: string[] = []): strin
     }
   }
 
-  return collected.slice(0, 3).join(',');
+  return collected.slice(0, MAX_TAGS).join(',');
 }
 
 export function parseTags(tagsStr?: string | null): string[] {
@@ -46,7 +50,7 @@ export function parseTags(tagsStr?: string | null): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-    .slice(0, 5);
+    .slice(0, MAX_TAGS);
 }
 
 export function formatTagsInline(tagsStr?: string | null): string {

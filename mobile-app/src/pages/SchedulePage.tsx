@@ -65,9 +65,14 @@ type TaskStatusTab = 'active' | 'archived';
 const WEEKDAYS_SHORT = ['一', '二', '三', '四', '五', '六', '日'];
 const WEEKDAYS_LABEL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
-function cycleText(cycleType: string, target: number): string {
-  const unit = cycleType === 'daily' ? '每日习惯' : cycleType === 'weekly' ? '每周目标' : '每月目标';
-  return `${unit} · 目标 ${target} 次`;
+function cycleShortBadge(cycleType: string, target: number): { text: string; cls: string } {
+  if (cycleType === 'daily') {
+    return { text: `每日 ${target} 次`, cls: 'bg-[#eff6ff] text-[#1d4ed8] border border-[#bfdbfe]' };
+  }
+  if (cycleType === 'weekly') {
+    return { text: `每周 ${target} 次`, cls: 'bg-[#fff8d6] text-[#b45309] border border-[#f5e19a]' };
+  }
+  return { text: `每月 ${target} 次`, cls: 'bg-[#f5f3ff] text-[#6d28d9] border border-[#ddd6fe]' };
 }
 
 function fmtYMD(dt: Date): string {
@@ -1035,33 +1040,42 @@ export function SchedulePage({
                               : Math.min(100, Math.round((c.currentCycleDone / Math.max(1, c.targetCount)) * 100));
                         const checking = checkingIds.has(c.id);
                         const achieved = c.currentCycleAchieved;
+                        const badge = cycleShortBadge(c.cycleType, c.targetCount);
                         return (
                           <article
                             key={c.id}
                             onClick={() => openTaskDetail(c.id)}
                             className="p-4 space-y-2.5 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
                           >
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <h3 className="text-sm font-semibold text-[#0f172a] truncate">{c.name}</h3>
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h3 className="text-[15px] font-bold text-[#0f172a] leading-tight truncate">{c.name}</h3>
+                                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${badge.cls}`}>
+                                    {badge.text}
+                                  </span>
                                   {isArchived && (
                                     <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${gradeBadgeClass(gradeLabel)}`}>
                                       {gradeLabel}
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-xs text-[#475569] truncate tabular-nums mt-0.5">
-                                  {isArchived
-                                    ? `${spanText ? `周期 ${spanText} · ` : ''}${cycleText(c.cycleType, c.targetCount)} · 完成率 ${finalRateVal.toFixed(0)}%`
-                                    : achieved
-                                      ? `${c.currentCycleDone}/${c.targetCount} · 已达标${spanText ? ` · 周期 ${spanText}` : ''}`
-                                      : `${cycleText(c.cycleType, c.targetCount)} · ${c.currentCycleDone}/${c.targetCount}${spanText ? ` · ${spanText}` : ''}`}
-                                </p>
+                                <div className="flex items-center gap-2.5 text-xs tabular-nums flex-wrap">
+                                  {isArchived ? (
+                                    <span className="font-semibold text-[#475569]">最终完成率 {finalRateVal.toFixed(0)}%</span>
+                                  ) : (
+                                    <span className={achieved ? 'font-bold text-[#059669]' : 'font-bold text-[#0f172a]'}>
+                                      进度 {c.currentCycleDone} / {c.targetCount}
+                                    </span>
+                                  )}
+                                  {spanText && (
+                                    <span className="text-[#94a3b8] text-[11px]">周期 {spanText}</span>
+                                  )}
+                                </div>
                               </div>
 
                               {isArchived ? (
-                                <span className="text-sm font-bold text-[#0f172a] tabular-nums shrink-0">
+                                <span className="text-sm font-bold text-[#0f172a] tabular-nums shrink-0 pt-0.5">
                                   {finalRateVal.toFixed(0)}%
                                 </span>
                               ) : achieved && !isPastDate ? (
