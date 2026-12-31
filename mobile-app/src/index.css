@@ -93,6 +93,19 @@ body,
   animation: aiLifeWaveDrift 4.6s linear infinite reverse;
 }
 
+@keyframes aiLifeCursorPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.stream-cursor {
+  animation: aiLifeCursorPulse 0.9s ease-in-out infinite;
+}
+
 /* 高对比度文本选中高亮 */
 .bubble-user::selection,
 .bubble-user *::selection {

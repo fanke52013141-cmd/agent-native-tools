@@ -250,6 +250,160 @@ export class ApiClient {
     });
   }
 
+  async sendChatStream(
+    message: string,
+    options: { requestId?: string; context?: ChatContextHint } | undefined,
+    handlers: {
+      onStatus?: (phase: string, label: string) => void;
+      onCards?: (cards: AgentCard[]) => void;
+      onDelta?: (chunk: string) => void;
+      onReset?: () => void;
+    } = {},
+  ): Promise<{
+    requestId?: string;
+    status?: 'processing' | 'incomplete' | 'needs_input' | 'partial' | 'succeeded' | 'failed';
+    actions?: AgentActionReceipt[];
+    reply: string;
+    cards: AgentCard[];
+    toolCalls: string[];
+    modelUsed: string;
+    compressed: boolean;
+    messageId: number;
+    userMessageId?: number;
+    baseline?: { todayExpense: number; weekExpense: number; monthExpense: number };
+  }> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45_000);
+    let resp: Response;
+    try {
+      resp = await fetch(this.buildUrl('/api/chat/stream'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          message,
+          clientTime: buildClientTime(),
+          requestId: options?.requestId,
+          selectedDate: options?.context?.selectedDate,
+          source: options?.context?.source,
+          prefillType: options?.context?.prefillType,
+        }),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        clientLogger.error('api_timeout', new Error('Timeout: /api/chat/stream'), { path: '/api/chat/stream' });
+        throw new Error('网络响应超时，请稍后重试');
+      }
+      throw this.sendChat(message, options);
+    }
+
+    const renewed = resp.headers.get('X-Renewed-Token');
+    if (renewed && this.options.onTokenRenewed) {
+      this.token = renewed;
+      this.options.onTokenRenewed(renewed);
+    }
+
+    if (resp.status === 401) {
+      clearTimeout(timer);
+      this.options.onUnauthorized?.();
+      throw new Error('登录已过期，请重新登录');
+    }
+
+    const ct = (resp.headers.get('Content-Type') || '').toLowerCase();
+    // 兼容旧后端未部署流式路由或古早 WebView 无 ReadableStream：无感回退到非流式接口
+    if (resp.status === 404 || resp.status === 405 || !resp.body || (resp.ok && !ct.includes('text/event-stream'))) {
+      clearTimeout(timer);
+      return this.sendChat(message, options);
+    }
+
+    if (!resp.ok) {
+      clearTimeout(timer);
+      const data = (await resp.json().catch(() => ({}))) as { message?: string };
+      throw new Error(data.message || `请求失败 (${resp.status})`);
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalPayload: Awaited<ReturnType<ApiClient['sendChat']>> | null = null;
+    let streamError: Error | null = null;
+
+    const handleEvent = (raw: string) => {
+      if (!raw || raw === '[DONE]') return;
+      let ev: {
+        type?: string;
+        phase?: string;
+        label?: string;
+        cards?: AgentCard[];
+        text?: string;
+        message?: string;
+        status?: number;
+        data?: Awaited<ReturnType<ApiClient['sendChat']>>;
+      };
+      try {
+        ev = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (ev.type === 'status') {
+        handlers.onStatus?.(ev.phase || 'thinking', ev.label || '正在处理…');
+      } else if (ev.type === 'cards' && Array.isArray(ev.cards)) {
+        handlers.onCards?.(ev.cards);
+      } else if (ev.type === 'delta' && ev.text) {
+        handlers.onDelta?.(ev.text);
+      } else if (ev.type === 'reset') {
+        handlers.onReset?.();
+      } else if (ev.type === 'done' && ev.data) {
+        finalPayload = ev.data;
+      } else if (ev.type === 'error') {
+        if (ev.status === 409) {
+          streamError = new ApiConflictError(ev.message || '请求冲突');
+        } else {
+          streamError = new Error(ev.message || 'AI 响应异常，请重试');
+        }
+      }
+    };
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() ?? '';
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (line.startsWith('data:')) {
+            handleEvent(line.slice(5).trim());
+          }
+        }
+      }
+      const tail = buffer.trim();
+      if (tail.startsWith('data:')) {
+        handleEvent(tail.slice(5).trim());
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error('网络响应超时，请稍后重试');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      reader.releaseLock();
+    }
+
+    if (streamError) throw streamError;
+    if (!finalPayload) throw new Error('连接提前中断，请重试');
+    return finalPayload;
+  }
+
   async getRequestStatus(requestId: string) {
     return this.request<{
       requestId: string;

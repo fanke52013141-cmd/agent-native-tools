@@ -334,6 +334,109 @@ app.post('/api/chat', async (c) => {
   }
 });
 
+// SSE 流式对话接口：首字 ~0.8s 实时输出，工具执行完毕立即推送卡片，分析文字逐字吐出
+app.post('/api/chat/stream', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    message?: string;
+    requestId?: string;
+    selectedDate?: string;
+    source?: string;
+    prefillType?: string;
+    clientTime?: Partial<ClientTimeInfo>;
+  };
+
+  const message = String(body.message || '').trim();
+  if (!message) {
+    return c.json({ ok: false, message: '请输入内容' }, 400);
+  }
+
+  const clientTime = normalizeClientTime(body.clientTime);
+  const contextHint =
+    body.selectedDate || body.source || body.prefillType
+      ? { selectedDate: body.selectedDate, source: body.source, prefillType: body.prefillType }
+      : undefined;
+
+  const encoder = new TextEncoder();
+  const renewedToken = c.res.headers.get('X-Renewed-Token');
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let closed = false;
+      const sendEvent = (payload: Record<string, unknown>) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+        } catch {
+          closed = true;
+        }
+      };
+
+      const task = (async () => {
+        try {
+          const result = await runAgentTurn({
+            env: c.env,
+            userMessage: message,
+            clientTime,
+            requestId: body.requestId,
+            contextHint,
+            ctx: c.executionCtx,
+            onEvent: (ev) => {
+              if (ev.type === 'done') return; // 末尾统一携带 ok:true + 完整响应
+              sendEvent(ev as Record<string, unknown>);
+            },
+          });
+          if (result.toolCalls.some((t) => !t.startsWith('query_') && t !== 'search_records' && t !== 'get_analytics_snapshot')) {
+            c.executionCtx.waitUntil(
+              refreshAnalytics(c.env, { asOf: clientTime.date, mode: 'incremental' }).catch(() => undefined),
+            );
+          }
+          sendEvent({ type: 'done', data: { ok: true, ...result } });
+        } catch (err) {
+          if (err instanceof RequestConflictError) {
+            sendEvent({ type: 'error', status: 409, message: err.message });
+          } else {
+            const rawMsg = err instanceof Error ? err.message : '';
+            c.executionCtx.waitUntil(
+              logError(
+                c.env.DB,
+                'agent',
+                'chat_stream_error',
+                err,
+                { messageLen: message.length, hasContext: Boolean(contextHint) },
+                body.requestId || c.req.header('X-Request-Id') || null,
+              ),
+            );
+            const friendly = rawMsg.includes('拥挤') || rawMsg.includes('API Key') || rawMsg.includes('没听清')
+              ? rawMsg
+              : 'AI 响应有点慢或网络波动，请点重试。';
+            sendEvent({ type: 'error', status: 500, message: friendly });
+          }
+        } finally {
+          if (!closed) {
+            closed = true;
+            try {
+              controller.close();
+            } catch {
+              // ignore
+            }
+          }
+        }
+      })();
+
+      c.executionCtx.waitUntil(task);
+    },
+  });
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  };
+  if (renewedToken) headers['X-Renewed-Token'] = renewedToken;
+  return new Response(stream, { status: 200, headers });
+});
+
 app.get('/api/requests/:requestId', async (c) => {
   const requestId = c.req.param('requestId');
   const status = await getRequestStatus(c.env, requestId);

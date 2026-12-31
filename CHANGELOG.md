@@ -2,6 +2,12 @@
 
 ## 2026-12-31
 
+### 0.5 AI 对话 SSE 流式输出（首字实时吐出 + 卡片抢先呈现）
+- **双通道流式适配**（`backend/src/agent/gemini.ts`）：新增 `callGeminiStreamWithRetry()`，原生支持 Gemini `:streamGenerateContent?alt=sse` 与 OpenAI 兼容 `stream: true`，自动过滤 `<think>` 隐藏块；仅在尚未吐出任何字符时安全回退重试，杜绝半截重复文本。
+- **统一流式 Agent 引擎与接口**（`backend/src/agent/runtime.ts`、`backend/src/index.ts`）：`runAgentTurn()` 新增 `onEvent` 回调，新增 `POST /api/chat/stream`（保留 `POST /api/chat` 全量兼容），实时推送 `status`（理解/读取/写入/整理）→ 工具完成后立即抢先推送 `cards` → 逐字推送 `delta` → 末尾 `done` 落库权威结果；幻觉拦截触发时发送 `reset` 清空临时气泡。
+- **前端流式客户端与实时气泡 UI**（`mobile-app/src/lib/api.ts`、`mobile-app/src/pages/ChatPage.tsx`、`mobile-app/src/index.css`）：新增 `sendChatStream()`（支持跨分片 UTF-8 SSE 解析、无感续期、`401/409` 拦截与旧环境自动降级）；聊天区实时显示阶段状态、抢先卡片与暖黄色闪烁光标。
+- **测试与部署**：新增 `backend/tests/stream.test.mjs`（`SSE01 / SSE02` 2/2 全绿），后端 Worker `1a79c3f9-ceb3-4a11-b300-a3c641150030`、前端 Worker `462d8919-453c-4531-ad71-d86fec6deec2`。
+
 ### 0. P0 全链路提速（冷启动 / 同源代理 / 并行工具 / 乐观更新）
 - **干掉冷启动 ~50 次串行迁移**（`backend/src/db/bootstrap.ts`）：新增 `bi_meta['schema_version'] = 'v4.2'` 快路径哨兵，版本匹配时仅查 1 行（`0.5ms`）跳过全部 `ALTER/CREATE TABLE`，`POST /api/auth/login` 实测从 **`2,580ms` → `637ms`（4.0×）**。
 - **前后端同源 Service Binding 代理**（`mobile-app/worker.js`、`wrangler.jsonc`、`storage.ts`、`logger.ts`、`LoginPage.tsx`、`App.tsx`）：`/api/*` 在 Cloudflare 边缘内网直连 `ai-life-agent-backend`，Web 与 APK（`server.url`）自动走同源相对路径，消除二次 TLS 握手（省 `~1.2s`）与所有写请求的 CORS `OPTIONS` 预检（每次省 `~250~500ms`），同时保留原生强提醒绝对地址回退与旧 APK 直连兼容。

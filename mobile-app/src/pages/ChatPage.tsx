@@ -189,6 +189,11 @@ export function ChatPage({
   const [baseline, setBaseline] = useState(cachedChat?.baseline || { todayExpense: 0, weekExpense: 0, monthExpense: 0 });
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [streamState, setStreamState] = useState<{
+    phaseLabel: string;
+    text: string;
+    cards: AgentCard[];
+  } | null>(null);
   const [loadingInit, setLoadingInit] = useState(!cachedChat);
   const [copiedMsgId, setCopiedMsgId] = useState<number | null>(null);
   const [inputMultiline, setInputMultiline] = useState(false);
@@ -392,6 +397,7 @@ export function ChatPage({
       setInput('');
     }
     setSending(true);
+    setStreamState({ phaseLabel: '正在理解…', text: '', cards: [] });
 
     const requestId =
       existingRequestId || `req_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -416,8 +422,38 @@ export function ChatPage({
           ];
     });
 
+    const scrollIfNearBottom = () => {
+      const box = scrollBoxRef.current;
+      if (!box) return;
+      const dist = box.scrollHeight - box.scrollTop - box.clientHeight;
+      if (dist < 180) {
+        box.scrollTop = box.scrollHeight;
+      }
+    };
+
     try {
-      const res = await api.sendChat(text, { requestId, context: activeCtx });
+      const res = await api.sendChatStream(
+        text,
+        { requestId, context: activeCtx },
+        {
+          onStatus: (_phase, label) => {
+            setStreamState((cur) => (cur ? { ...cur, phaseLabel: label } : { phaseLabel: label, text: '', cards: [] }));
+          },
+          onCards: (cards) => {
+            setStreamState((cur) => (cur ? { ...cur, cards } : { phaseLabel: '正在整理…', text: '', cards }));
+            requestAnimationFrame(scrollIfNearBottom);
+          },
+          onDelta: (chunk) => {
+            setStreamState((cur) =>
+              cur ? { ...cur, text: cur.text + chunk } : { phaseLabel: '正在整理…', text: chunk, cards: [] },
+            );
+            requestAnimationFrame(scrollIfNearBottom);
+          },
+          onReset: () => {
+            setStreamState((cur) => (cur ? { ...cur, text: '' } : { phaseLabel: '正在执行…', text: '', cards: [] }));
+          },
+        },
+      );
       if (activeCtx) onClearDraftContext?.();
       const returnedCards = res.cards || [];
 
@@ -514,6 +550,7 @@ export function ChatPage({
         },
       ]);
     } finally {
+      setStreamState(null);
       setSending(false);
     }
   };
@@ -544,6 +581,7 @@ export function ChatPage({
     } catch (err) {
       onToast(err instanceof Error ? err.message : '重试失败');
     } finally {
+      setStreamState(null);
       setSending(false);
     }
   };
@@ -898,11 +936,50 @@ export function ChatPage({
         )}
 
         {sending && (
-          <div className="flex items-start">
-            <div className="inline-flex items-center gap-2 rounded-2xl bg-white border border-[#E8ECF2] px-4 py-3 text-xs text-[#5B677B] shadow-xs">
-              <ClaySpinner className="w-3.5 h-3.5 text-[#F5C431]" />
-              正在处理…
-            </div>
+          <div className="flex flex-col items-stretch gap-2">
+            {streamState && streamState.cards.length > 0 && (
+              <div className="w-full">
+                {countActionableCards(streamState.cards) >= 2 &&
+                !streamState.cards.some((c) => c.type === 'stats' || c.type === 'export') ? (
+                  <CompositeResultCard
+                    cards={streamState.cards}
+                    onEditBill={setEditingBill}
+                    onEditTodo={setEditingTodo}
+                    onEditNote={setEditingNote}
+                    onEditTaskCard={setEditingTaskCard}
+                    onToggleTodo={handleToggleChatTodo}
+                  />
+                ) : (
+                  streamState.cards.map((card, cIdx) => (
+                    <AgentCardView
+                      key={cIdx}
+                      card={card}
+                      api={api}
+                      onEditBill={setEditingBill}
+                      onEditTodo={setEditingTodo}
+                      onEditNote={setEditingNote}
+                      onEditTaskCard={setEditingTaskCard}
+                      onToggleTodo={handleToggleChatTodo}
+                      onUnauthorized={onUnauthorized}
+                      onToast={onToast}
+                    />
+                  ))
+                )}
+              </div>
+            )}
+            {streamState?.text ? (
+              <div className="bubble-assistant bg-white text-[#1E293B] border border-[#E8ECF2] rounded-2xl p-4 shadow-xs break-words">
+                <MarkdownText content={streamState.text} />
+                <span className="stream-cursor inline-block w-[3px] h-[14px] ml-1 align-middle rounded-full bg-[#F5C431]" />
+              </div>
+            ) : (
+              <div className="flex items-start">
+                <div className="inline-flex items-center gap-2 rounded-2xl bg-white border border-[#E8ECF2] px-4 py-3 text-xs text-[#5B677B] shadow-xs">
+                  <ClaySpinner className="w-3.5 h-3.5 text-[#F5C431]" />
+                  <span>{streamState?.phaseLabel || '正在处理…'}</span>
+                </div>
+              </div>
+            )}
           </div>
         )}
         <div ref={bottomRef} className="h-2" />

@@ -11,7 +11,15 @@ import {
 } from '../types';
 import { loadCompressedHistory, maybeCompressSessionSummary } from './compressor';
 import { assembleDynamicContext } from './context';
-import { callGeminiWithRetry, GeminiContent, GeminiPart } from './gemini';
+import { callGeminiStreamWithRetry, callGeminiWithRetry, GeminiContent, GeminiPart } from './gemini';
+
+export type AgentStreamEvent =
+  | { type: 'status'; phase: 'thinking' | 'tool_start' | 'tool_done' | 'synthesizing'; label: string; tools?: string[] }
+  | { type: 'cards'; cards: AgentCard[] }
+  | { type: 'delta'; text: string }
+  | { type: 'reset' }
+  | { type: 'done'; data: AgentChatResponse }
+  | { type: 'error'; message: string; status?: number };
 import { AGENT_TOOL_DECLARATIONS } from './tools/declarations';
 import { executeAgentTool } from './tools/index';
 
@@ -396,8 +404,9 @@ export async function runAgentTurn(params: {
   requestId?: string;
   contextHint?: Record<string, unknown>;
   ctx?: { waitUntil: (promise: Promise<unknown>) => void };
+  onEvent?: (ev: AgentStreamEvent) => void;
 }): Promise<AgentChatResponse> {
-  const { env, clientTime, ctx, contextHint } = params;
+  const { env, clientTime, ctx, contextHint, onEvent } = params;
   const userMessage = params.userMessage.trim();
   const sessionDate = clientTime.date;
   const requestId =
@@ -425,17 +434,23 @@ export async function runAgentTurn(params: {
     }
     if (existingReq.status === 'succeeded' && existingReq.result_json) {
       try {
-        return JSON.parse(existingReq.result_json) as AgentChatResponse;
+        const cachedResp = JSON.parse(existingReq.result_json) as AgentChatResponse;
+        onEvent?.({ type: 'done', data: cachedResp });
+        return cachedResp;
       } catch {
         // fall through to resume
       }
     }
     if (existingReq.status === 'partial' || existingReq.status === 'failed') {
-      return resumeStoredRequest({ env, requestId, userMessage, clientTime });
+      const resumed = await resumeStoredRequest({ env, requestId, userMessage, clientTime });
+      onEvent?.({ type: 'done', data: resumed });
+      return resumed;
     }
     if (existingReq.status === 'incomplete' && existingReq.result_json) {
       try {
-        return JSON.parse(existingReq.result_json) as AgentChatResponse;
+        const inc = JSON.parse(existingReq.result_json) as AgentChatResponse;
+        onEvent?.({ type: 'done', data: inc });
+        return inc;
       } catch {
         // fall through
       }
@@ -450,6 +465,7 @@ export async function runAgentTurn(params: {
   }
 
   // 2. 并行装配上下文 & 加载归一化压缩历史
+  onEvent?.({ type: 'status', phase: 'thinking', label: '正在理解…' });
   const [systemInstruction, history] = await Promise.all([
     assembleDynamicContext(env.DB, clientTime),
     loadCompressedHistory(env.DB, sessionDate),
@@ -478,7 +494,7 @@ export async function runAgentTurn(params: {
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     let turn;
     try {
-      turn = await callGeminiWithRetry({
+      const llmArgs = {
         env,
         systemInstruction,
         contents: workingContents,
@@ -486,7 +502,13 @@ export async function runAgentTurn(params: {
         forceToolCall: forceNextToolCall,
         temperature: round === 0 ? 0.2 : 0.3,
         maxOutputTokens: 4096,
-      });
+      };
+      turn = onEvent
+        ? await callGeminiStreamWithRetry({
+            ...llmArgs,
+            onDelta: (text) => onEvent({ type: 'delta', text }),
+          })
+        : await callGeminiWithRetry(llmArgs);
     } catch (err) {
       // 如果已有成功的写操作，降级返回 partial（HTTP 200），绝不丢掉已成功动作！
       if (receipts.some((r) => r.status === 'succeeded')) {
@@ -529,6 +551,8 @@ export async function runAgentTurn(params: {
       const cleaned = stripInternalLogMarkers(turn.text);
       if (round === 0 && calledTools.length === 0) {
         if (looksLikeHallucinatedAction(cleaned) || looksLikeToolIntent(userMessage)) {
+          onEvent?.({ type: 'reset' });
+          onEvent?.({ type: 'status', phase: 'thinking', label: '正在执行操作…' });
           workingContents.push({ role: 'model', parts: [{ text: cleaned || '（未调用工具）' }] });
           workingContents.push({
             role: 'user',
@@ -542,6 +566,7 @@ export async function runAgentTurn(params: {
           continue;
         }
         if (looksLikeTruncatedReply(cleaned)) {
+          onEvent?.({ type: 'reset' });
           workingContents.push({
             role: 'user',
             parts: [{ text: `请完整自然地回答用户的问题：${userMessage}` }],
@@ -556,6 +581,16 @@ export async function runAgentTurn(params: {
 
     // 4. 先持久化本批全部计划动作（保障断点可恢复与可审计）
     const orderedCalls = sortToolCallsWriteFirst(turn.functionCalls);
+    if (onEvent && orderedCalls.length > 0) {
+      const hasRead = orderedCalls.some((c) => READ_TOOLS.has(c.name));
+      const hasWrite = orderedCalls.some((c) => !READ_TOOLS.has(c.name));
+      onEvent({
+        type: 'status',
+        phase: 'tool_start',
+        label: hasRead && !hasWrite ? '正在读取统计数据…' : hasRead && hasWrite ? '正在记录并分析…' : '正在写入记录…',
+        tools: orderedCalls.map((c) => c.name),
+      });
+    }
     const planStmts: D1PreparedStatement[] = [];
     const baseOrdinal = receipts.length;
     const actionIds: string[] = [];
@@ -675,6 +710,10 @@ export async function runAgentTurn(params: {
       await env.DB.batch(updateStmts.slice(i, i + 80));
     }
 
+    if (onEvent && collectedCards.length > 0) {
+      onEvent({ type: 'cards', cards: [...collectedCards] });
+    }
+
     const hasFailure = results.some((x) => !x.res.success && !x.res.needConfirmation);
     const hasConfirmation = results.some((x) => x.res.needConfirmation);
     const needsSynthesis = results.some((x) => x.res.needsLlmSynthesis) || (hasFailure && results.every((x) => !READ_TOOLS.has(x.res.toolName)));
@@ -706,14 +745,21 @@ export async function runAgentTurn(params: {
     workingContents.push({ role: 'user', parts: toolResponseParts });
 
     if (round === MAX_TOOL_ROUNDS - 1) {
+      onEvent?.({ type: 'status', phase: 'synthesizing', label: '正在整理分析…' });
       try {
-        const finalTurn = await callGeminiWithRetry({
+        const synArgs = {
           env,
           systemInstruction,
           contents: workingContents,
           temperature: 0.3,
           maxOutputTokens: 1200,
-        });
+        };
+        const finalTurn = onEvent
+          ? await callGeminiStreamWithRetry({
+              ...synArgs,
+              onDelta: (text) => onEvent({ type: 'delta', text }),
+            })
+          : await callGeminiWithRetry(synArgs);
         modelUsed = finalTurn.modelUsed;
         finalReply = stripInternalLogMarkers(finalTurn.text) || results.map((x) => x.res.directReply).join('\n');
       } catch (err) {
@@ -817,5 +863,6 @@ export async function runAgentTurn(params: {
     maybeCompressSessionSummary(env, sessionDate).catch(() => undefined);
   }
 
+  onEvent?.({ type: 'done', data: response });
   return response;
 }
