@@ -737,7 +737,7 @@ export function SchedulePage({
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#94a3b8]" />
-                    记事
+                    笔记
                   </span>
                 </div>
                 {focusedDate ? (
@@ -796,35 +796,26 @@ export function SchedulePage({
                 </section>
               )}
 
-              {/* #18 待办 / 任务 / 笔记 三项胶囊 Tab 切换 */}
+              {/* #18 待办 / 任务 / 笔记 三项胶囊 Tab 切换（极简无数字） */}
               <div className="grid grid-cols-3 gap-1 bg-[#f1f5f9] p-1 rounded-full">
                 {(
                   [
-                    ['todo', '待办', pendingTodos.length + overdueTodos.filter((od) => viewMode === 'day' || !pendingTodos.some((p) => p.id === od.id)).length],
-                    ['task', '任务', activeTaskCards.length],
-                    ['note', '笔记', allRangeNotes.filter((n) => viewMode === 'day' || !focusedDate || n.target_date === focusedDate).length],
+                    ['todo', '待办'],
+                    ['task', '任务'],
+                    ['note', '笔记'],
                   ] as const
-                ).map(([id, label, count]) => {
+                ).map(([id, label]) => {
                   const active = sectionTab === id;
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() => setSectionTab(id)}
-                      className={`py-1.5 text-xs font-semibold rounded-full transition inline-flex items-center justify-center gap-1 ${
+                      className={`py-1.5 text-xs font-semibold rounded-full transition inline-flex items-center justify-center ${
                         active ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569] hover:text-[#0f172a]'
                       }`}
                     >
-                      <span>{label}</span>
-                      {count > 0 && (
-                        <span
-                          className={`text-[10px] tabular-nums px-1.5 py-0.2 rounded-full ${
-                            active ? 'bg-[#fff8d6] text-[#92400e]' : 'text-[#94a3b8]'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      )}
+                      {label}
                     </button>
                   );
                 })}
@@ -838,14 +829,7 @@ export function SchedulePage({
                       <span className="w-6 h-6 rounded-lg bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
                         <ListTodo className="w-3.5 h-3.5 stroke-[2.2]" />
                       </span>
-                      <h2 className="text-sm font-bold text-[#0f172a]">
-                        待办清单
-                        {viewMode !== 'day' && !focusedDate && visibleTodos.length > 0 && (
-                          <span className="ml-1.5 text-xs font-medium text-[#94a3b8] tabular-nums">
-                            {pendingTodos.length}/{visibleTodos.length}
-                          </span>
-                        )}
-                      </h2>
+                      <h2 className="text-sm font-bold text-[#0f172a]">待办清单</h2>
                     </div>
                     <div className="flex items-center gap-1.5">
                       {overdueTodos.length > 1 && (
