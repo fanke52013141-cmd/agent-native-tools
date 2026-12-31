@@ -1,43 +1,31 @@
 import { useState } from 'react';
-import {
-  Bell,
-  CheckCircle2,
-  Circle,
-  Download,
-  FileSpreadsheet,
-  MessageSquareWarning,
-  Receipt,
-  Sparkles,
-  StickyNote,
-  Target,
-} from 'lucide-react';
 import { AgentCard, ApiClient } from '../lib/api';
 import { downloadExcelFile } from '../lib/download';
 import { CategoryBadge } from './CategoryIcon';
 import { WaterWaveOrb } from './Charts';
+import { ClayCircle } from './ClayGlyph';
 import { EditableBill, EditableNote, EditableTaskCard, EditableTodo } from './EditDrawers';
 import { ClayIcon } from './Pickers';
 
-function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: boolean }) {
-  const cls = 'w-[18px] h-[18px] shrink-0';
+function CardIcon({ type }: { type: AgentCard['type']; isIncome?: boolean }) {
   switch (type) {
     case 'bill':
-      return <Receipt className={`${cls} ${isIncome ? 'text-[#0C875E]' : 'text-[#A56A07]'}`} />;
+      return <ClayIcon name="ui_receipt" size={28} />;
     case 'reminder':
-      return <Bell className={`${cls} text-[#A56A07]`} />;
+      return <ClayIcon name="ui_bell" size={28} />;
     case 'note':
-      return <StickyNote className={`${cls} text-[#5B677B]`} />;
+      return <ClayIcon name="ui_note" size={28} />;
     case 'todo':
-      return <CheckCircle2 className={`${cls} text-[#6366F1]`} />;
+      return <ClayIcon name="ui_checklist" size={28} />;
     case 'task_card':
     case 'checkin':
-      return <Target className={`${cls} text-[#0C875E] stroke-[2.2]`} />;
+      return <ClayIcon name="ui_target" size={28} />;
     case 'export':
-      return <FileSpreadsheet className={`${cls} text-[#0C875E]`} />;
+      return <ClayIcon name="ui_spreadsheet" size={28} />;
     case 'feedback':
-      return <MessageSquareWarning className={`${cls} text-[#FB923C] stroke-[2.2]`} />;
+      return <ClayIcon name="ui_feedback" size={28} />;
     default:
-      return <Sparkles className={`${cls} text-[#A56A07]`} />;
+      return <ClayIcon name="ui_sparkle" size={28} />;
   }
 }
 
@@ -198,11 +186,11 @@ export function AgentCardView({
         <div className="flex items-center gap-2 shrink-0">
           {card.type === 'feedback' ? (
             <span
-              className="w-7 h-7 rounded-full bg-[#ECFDF5] text-[#0C875E] flex items-center justify-center shrink-0"
+              className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
               aria-label="已收集"
               title="已收集"
             >
-              <CheckCircle2 className="w-4 h-4 stroke-[2.2]" />
+              <ClayIcon name="ui_check" size={24} />
             </span>
           ) : card.type === 'checkin' && !isDeleted ? (
             (() => {
@@ -213,9 +201,7 @@ export function AgentCardView({
               return (
                 <div className="flex items-center gap-1.5">
                   {card.statusTag && <span className="text-xs font-semibold text-[#5B677B] tabular-nums">{card.statusTag}</span>}
-                  <span className="w-8 h-8 rounded-full bg-[#ECFDF5] flex items-center justify-center text-[#0C875E]">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </span>
+                  <ClayIcon name="ui_check" size={28} />
                 </div>
               );
             })()
@@ -259,7 +245,7 @@ export function AgentCardView({
                   }}
                   className="shrink-0"
                 >
-                  {done ? <CheckCircle2 className="w-4.5 h-4.5 text-[#0C875E]" /> : <Circle className="w-4.5 h-4.5 text-[#CBD5E1]" />}
+                  {done ? <ClayIcon name="ui_check" size={20} /> : <ClayCircle className="w-5 h-5 text-[#CBD5E1]" />}
                 </button>
                 <button
                   type="button"
@@ -294,7 +280,7 @@ export function AgentCardView({
             }}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold px-3.5 py-1.5 active:scale-95 transition disabled:opacity-60"
           >
-            <Download className="w-3.5 h-3.5" />
+            <ClayIcon name="ui_download" size={16} />
             {downloading ? '下载中…' : '下载报告'}
           </button>
         </div>

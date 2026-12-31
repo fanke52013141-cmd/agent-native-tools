@@ -3,7 +3,6 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { Bell, LogOut, Undo2 } from 'lucide-react';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { BrandMark, ClayIcon, ClayIconName } from './components/Pickers';
 import { ReminderModal } from './components/ReminderModal';
@@ -426,7 +425,7 @@ export default function App() {
             className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-[#5B677B] hover:bg-[#F8F9FB] hover:text-[#1E293B] transition-colors"
           >
             <span className="inline-flex items-center gap-2.5">
-              <Bell className="w-[17px] h-[17px]" />
+              <ClayIcon name="ui_bell" size={19} />
               <span>到期提醒</span>
             </span>
             {dueReminders.length > 0 && <span className="w-2 h-2 rounded-full bg-[#D83D3D]" />}
@@ -443,13 +442,16 @@ export default function App() {
             </span>
             <span className="inline-flex items-center gap-2 shrink-0">
               {hasApkUpdate && <span className="w-2 h-2 rounded-full bg-[#0C875E]" />}
-              <LogOut
+              <span
                 onClick={(e) => {
                   e.stopPropagation();
                   setSidebarLogoutOpen(true);
                 }}
-                className="w-4 h-4 text-[#94A3B8] hover:text-[#D83D3D] transition-colors"
-              />
+                className="inline-flex items-center justify-center rounded-full p-0.5 hover:bg-[#FEE2E2] transition-colors"
+                title="退出登录"
+              >
+                <ClayIcon name="ui_logout" size={18} />
+              </span>
             </span>
           </button>
         </div>
@@ -534,8 +536,8 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-xs rounded-3xl bg-white border border-[#E8ECF2] p-6 shadow-2xl text-center space-y-5"
           >
-            <div className="w-12 h-12 rounded-full bg-[#FEF2F2] text-[#D83D3D] flex items-center justify-center mx-auto">
-              <LogOut className="w-5 h-5" />
+            <div className="w-12 h-12 rounded-full bg-[#FEF2F2] flex items-center justify-center mx-auto">
+              <ClayIcon name="ui_logout" size={28} />
             </div>
             <div>
               <div className="text-[17px] font-bold text-[#1E293B]">退出登录？</div>
@@ -595,7 +597,7 @@ export default function App() {
               onClick={handleUndoDelete}
               className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F5C431] text-[#1E293B] font-bold shrink-0 active:scale-95 transition"
             >
-              <Undo2 className="w-3 h-3" />
+              <ClayIcon name="ui_undo" size={14} />
               撤销
             </button>
           )}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Calendar, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
+import { ClayChevronLeft, ClayChevronRight, ClayX } from './ClayGlyph';
 
 const WEEKDAYS_CN = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -98,7 +98,7 @@ export function DatePillInput({
             className="w-8 h-8 rounded-full bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition"
             aria-label="上个月"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ClayChevronLeft className="w-4 h-4" />
           </button>
           <span className="text-[15px] font-bold text-[#1E293B] tabular-nums">
             {vy}年{vm}月
@@ -110,7 +110,7 @@ export function DatePillInput({
               className="w-8 h-8 rounded-full bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition"
               aria-label="下个月"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ClayChevronRight className="w-4 h-4" />
             </button>
             <button
               type="button"
@@ -118,7 +118,7 @@ export function DatePillInput({
               className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#94A3B8] transition"
               aria-label="关闭"
             >
-              <X className="w-4 h-4" />
+              <ClayX className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -208,7 +208,7 @@ export function DatePillInput({
         className={`relative inline-flex items-center justify-center gap-1.5 cursor-pointer select-none transition active:scale-[0.98] ${className}`}
         aria-label="选择日期"
       >
-        {showIcon && <Calendar className="w-3.5 h-3.5 text-[#A56A07] shrink-0" />}
+        {showIcon && <ClayIcon name="schedule" size={16} />}
         <span className={`font-semibold tabular-nums whitespace-nowrap ${value ? 'text-[#1E293B]' : 'text-[#94A3B8]'}`}>
           {formatNiceDate(value, compact)}
         </span>
@@ -237,7 +237,7 @@ export function TimePillInput({
         disabled ? 'opacity-40 pointer-events-none' : 'cursor-pointer'
       } ${className}`}
     >
-      <Clock className="w-3.5 h-3.5 text-[#A56A07] shrink-0" />
+      <ClayIcon name="ui_clock" size={16} />
       <span className="font-semibold text-[#1E293B] tabular-nums whitespace-nowrap">{value || '09:00'}</span>
       <input
         type="time"
@@ -336,6 +336,7 @@ export function InspirationNavIcon({ className = 'w-[18px] h-[18px]' }: { classN
 }
 
 export type ClayIconName =
+  // 9 个原版 Stitch v6 核心角色图标
   | 'mascot'
   | 'schedule'
   | 'dashboard'
@@ -344,7 +345,18 @@ export type ClayIconName =
   | 'todo'
   | 'habit'
   | 'home'
-  | 'insight';
+  | 'insight'
+  // 54 个账单分类 3D 黏土图标
+  | 'cat_meal' | 'cat_veggie' | 'cat_fruit' | 'cat_drink' | 'cat_transit' | 'cat_taxi' | 'cat_fuel' | 'cat_phone' | 'cat_mail'
+  | 'cat_wifi' | 'cat_daily' | 'cat_furniture' | 'cat_water' | 'cat_rent' | 'cat_property' | 'cat_repair' | 'cat_parcel' | 'cat_wallet'
+  | 'cat_baby_bottle' | 'cat_toys' | 'cat_baby' | 'cat_heart' | 'cat_gift' | 'cat_party' | 'cat_charity' | 'cat_coins' | 'cat_shirt'
+  | 'cat_shoes' | 'cat_fitness' | 'cat_game' | 'cat_travel' | 'cat_hotpot' | 'cat_book' | 'cat_stationery' | 'cat_edu' | 'cat_laptop'
+  | 'cat_pill' | 'cat_medical' | 'cat_loss' | 'cat_bank' | 'cat_percent' | 'cat_shield' | 'cat_warning' | 'cat_crown' | 'cat_box'
+  | 'cat_lost' | 'cat_briefcase' | 'cat_suitcase' | 'cat_hotel' | 'cat_tax' | 'cat_redpacket' | 'cat_salary' | 'cat_bonus' | 'cat_trophy'
+  // 27 个 UI 语义操作 3D 黏土图标
+  | 'ui_bell' | 'ui_note' | 'ui_checklist' | 'ui_target' | 'ui_spreadsheet' | 'ui_feedback' | 'ui_receipt' | 'ui_sparkle' | 'ui_download'
+  | 'ui_archive' | 'ui_trash' | 'ui_pencil' | 'ui_lock' | 'ui_server' | 'ui_logout' | 'ui_check' | 'ui_undo' | 'ui_copy'
+  | 'ui_eye' | 'ui_eye_off' | 'ui_refresh' | 'ui_alert' | 'ui_search' | 'ui_sliders' | 'ui_clock' | 'ui_calendar_clock' | 'ui_info';
 
 /** Stitch v6 全套 3D 黏土萌系角色图标（单张仅 ~5KB，mix-blend-multiply 无缝融底） */
 export function ClayIcon({

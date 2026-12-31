@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
-import { BellRing, CheckCircle2, ChevronRight, AlertCircle, X } from 'lucide-react';
+import { ClayChevronRight, ClayX } from './ClayGlyph';
+import { ClayIcon } from './Pickers';
 import {
   getStrongReminderPermissions,
   openStrongReminderPermission,
@@ -93,7 +94,7 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
         <div className="px-5 py-4 bg-[#F8F9FB] border-b border-[#F1F4F9] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <span className="w-9 h-9 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center">
-              <BellRing className="w-4 h-4" />
+              <ClayIcon name="ui_bell" size={24} />
             </span>
             <span className="text-base font-bold text-[#1E293B]">系统强提醒设置</span>
           </div>
@@ -103,7 +104,7 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
             aria-label="关闭"
             className="w-8 h-8 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] flex items-center justify-center text-[#5B677B]"
           >
-            <X className="w-4 h-4" />
+            <ClayX className="w-4 h-4" />
           </button>
         </div>
 
@@ -122,9 +123,9 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold text-[#1E293B]">{it.title}</span>
                       {ok ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#0C875E] shrink-0" />
+                        <ClayIcon name="ui_check" size={18} />
                       ) : (
-                        <AlertCircle className="w-4 h-4 text-[#A56A07] shrink-0" />
+                        <ClayIcon name="ui_alert" size={18} />
                       )}
                     </div>
                     <div className="text-xs text-[#5B677B] mt-0.5 leading-snug">{it.desc}</div>
@@ -137,7 +138,7 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
                     >
                       {status ? (ok ? '已开启' : '去开启') : '检测中'}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
+                    <ClayChevronRight className="w-4 h-4 text-[#94A3B8]" />
                   </div>
                 </button>
               );

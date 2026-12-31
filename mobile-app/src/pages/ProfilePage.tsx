@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, BellRing, ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
+import { ClayChevronLeft, ClayChevronRight } from '../components/ClayGlyph';
 import { ClayIcon } from '../components/Pickers';
 import { DueReminder } from '../lib/api';
 import { getLocalAppInfo, LocalAppInfo } from '../lib/appUpdater';
@@ -61,7 +61,7 @@ export function ProfilePage({
             className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] flex items-center justify-center text-[#1E293B] shrink-0 active:scale-95 transition"
             aria-label="返回"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ClayChevronLeft className="w-4 h-4" />
           </button>
           <span className="flex-1 text-center text-[17px] font-bold text-[#1E293B] tracking-tight">我的</span>
           <div className="w-9 shrink-0" />
@@ -138,13 +138,13 @@ export function ProfilePage({
               className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F9FB] transition text-left"
             >
               <span className="inline-flex items-center gap-3 text-sm font-medium text-[#1E293B]">
-                <ArrowDownToLine className="w-4 h-4 text-[#5B677B]" />
+                <ClayIcon name="ui_download" size={20} />
                 <span>检查更新</span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs text-[#5B677B] tabular-nums">
                 {hasApkUpdate && <span className="w-2 h-2 rounded-full bg-[#0C875E]" />}
                 <span>{localInfo ? `v${localInfo.versionName}` : 'Web 最新'}</span>
-                <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
+                <ClayChevronRight className="w-4 h-4 text-[#94A3B8]" />
               </span>
             </button>
 
@@ -158,10 +158,10 @@ export function ProfilePage({
                 className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F9FB] transition text-left"
               >
                 <span className="inline-flex items-center gap-3 text-sm font-medium text-[#1E293B]">
-                  <BellRing className="w-4 h-4 text-[#A56A07]" />
+                  <ClayIcon name="ui_bell" size={20} />
                   <span>系统强提醒设置</span>
                 </span>
-                <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
+                <ClayChevronRight className="w-4 h-4 text-[#94A3B8]" />
               </button>
             )}
 
@@ -174,10 +174,10 @@ export function ProfilePage({
               className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FEF2F2] transition text-left"
             >
               <span className="inline-flex items-center gap-3 text-sm font-medium text-[#D83D3D]">
-                <LogOut className="w-4 h-4" />
+                <ClayIcon name="ui_logout" size={20} />
                 <span>退出登录</span>
               </span>
-              <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
+              <ClayChevronRight className="w-4 h-4 text-[#94A3B8]" />
             </button>
           </div>
         </div>

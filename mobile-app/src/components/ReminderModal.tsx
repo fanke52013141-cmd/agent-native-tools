@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { BellRing, X } from 'lucide-react';
 import { ApiClient, DueReminder } from '../lib/api';
 import { isAndroidNative } from '../lib/strongReminders';
+import { ClayX } from './ClayGlyph';
 import { ClayIcon } from './Pickers';
 
 interface Props {
@@ -46,7 +46,7 @@ export function ReminderModal({ api, reminders, open, onClose, onHandled, onOpen
             aria-label="关闭"
             className="w-8 h-8 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] flex items-center justify-center text-[#5B677B]"
           >
-            <X className="w-4 h-4" />
+            <ClayX className="w-4 h-4" />
           </button>
         </div>
 
@@ -113,7 +113,7 @@ export function ReminderModal({ api, reminders, open, onClose, onHandled, onOpen
               }}
               className="w-full py-2.5 rounded-full bg-white border border-[#E8ECF2] text-xs font-semibold text-[#1E293B] inline-flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
             >
-              <BellRing className="w-3.5 h-3.5 text-[#A56A07]" />
+              <ClayIcon name="ui_bell" size={18} />
               开启系统强弹窗 / 悬浮窗权限 →
             </button>
           </div>

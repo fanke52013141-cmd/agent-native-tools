@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, CheckCircle2, RefreshCw, X } from 'lucide-react';
 import {
   AppUpdater,
   fetchLatestAppVersion,
@@ -8,6 +7,7 @@ import {
   LocalAppInfo,
   RemoteVersionInfo,
 } from '../lib/appUpdater';
+import { ClayX } from './ClayGlyph';
 import { ClayIcon } from './Pickers';
 
 interface Props {
@@ -137,14 +137,14 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
             className="w-8 h-8 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] flex items-center justify-center text-[#5B677B]"
             aria-label="关闭"
           >
-            <X className="w-4 h-4" />
+            <ClayX className="w-4 h-4" />
           </button>
         </div>
 
         <div className="rounded-2xl bg-[#F8F9FB] border border-[#E8ECF2] p-4 text-xs space-y-1.5">
           {checking ? (
             <div className="flex items-center justify-center gap-2 py-3 text-[#5B677B]">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              <ClayIcon name="ui_refresh" size={18} className="animate-spin" />
               <span>正在检查最新版本…</span>
             </div>
           ) : error ? (
@@ -160,7 +160,7 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
             </div>
           ) : (
             <div className="flex items-center gap-2 py-1 text-[#0C875E] font-semibold">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <ClayIcon name="ui_check" size={20} />
               <span>已是最新版本（build {localInfo?.versionCode || remote.versionCode}）</span>
             </div>
           )}
@@ -188,7 +188,7 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
             onClick={hasNewVersion ? onClose : runCheck}
             className="flex-1 py-2.5 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#1E293B] text-xs font-bold inline-flex items-center justify-center gap-1 disabled:opacity-50"
           >
-            {!hasNewVersion && <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />}
+            {!hasNewVersion && <ClayIcon name="ui_refresh" size={16} className={checking ? 'animate-spin' : ''} />}
             {hasNewVersion ? '稍后' : '重新检查'}
           </button>
           {hasNewVersion && (
@@ -198,7 +198,7 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
               onClick={handleInstall}
               className="flex-1 py-2.5 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition disabled:opacity-60"
             >
-              <ArrowDownToLine className="w-3.5 h-3.5" />
+              <ClayIcon name="ui_download" size={16} />
               {downloading ? `下载中 ${progress}%` : '立即更新'}
             </button>
           )}

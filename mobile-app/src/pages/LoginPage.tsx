@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { CheckCircle2, ChevronDown, ChevronUp, Eye, EyeOff, Lock, Server, User } from 'lucide-react';
-import { MascotHero } from '../components/Pickers';
+import { ClayChevronDown, ClayChevronUp } from '../components/ClayGlyph';
+import { ClayIcon, MascotHero } from '../components/Pickers';
 import { ApiClient } from '../lib/api';
 import { saveApiBase, saveAuthSession } from '../lib/storage';
 
@@ -102,7 +102,7 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
           <div>
             <label className="block text-xs font-semibold text-[#5B677B] mb-1.5">账号</label>
             <div className="relative">
-              <User className="w-4 h-4 text-[#94A3B8] absolute left-4 top-1/2 -translate-y-1/2" />
+              <ClayIcon name="avatar" size={20} className="absolute left-3.5 top-1/2 -translate-y-1/2 rounded-full" />
               <input
                 type="text"
                 autoComplete="username"
@@ -118,7 +118,7 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
           <div>
             <label className="block text-xs font-semibold text-[#5B677B] mb-1.5">密码</label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#94A3B8] absolute left-4 top-1/2 -translate-y-1/2" />
+              <ClayIcon name="ui_lock" size={20} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showPwd ? 'text' : 'password'}
                 autoComplete="current-password"
@@ -131,10 +131,10 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
               <button
                 type="button"
                 onClick={() => setShowPwd((v) => !v)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#94A3B8] hover:text-[#1E293B]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full mix-blend-multiply hover:opacity-80 transition"
                 aria-label="切换密码显示"
               >
-                {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPwd ? <ClayIcon name="ui_eye_off" size={20} /> : <ClayIcon name="ui_eye" size={20} />}
               </button>
             </div>
           </div>
@@ -146,10 +146,10 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
               className="w-full flex items-center justify-between text-xs font-medium text-[#5B677B] hover:text-[#1E293B] py-1.5 transition-colors"
             >
               <span className="inline-flex items-center gap-2">
-                <Server className="w-4 h-4 text-[#94A3B8]" />
+                <ClayIcon name="ui_server" size={18} />
                 服务地址
               </span>
-              {showServer ? <ChevronUp className="w-4 h-4 text-[#94A3B8]" /> : <ChevronDown className="w-4 h-4 text-[#94A3B8]" />}
+              {showServer ? <ClayChevronUp className="w-4 h-4 text-[#94A3B8]" /> : <ClayChevronDown className="w-4 h-4 text-[#94A3B8]" />}
             </button>
             {showServer && (
               <div className="mt-2 space-y-2">
@@ -173,7 +173,7 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
                 </div>
                 {testOk && (
                   <div className="text-xs text-[#0C875E] inline-flex items-center gap-1 font-medium">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <ClayIcon name="ui_check" size={16} />
                     {testOk}
                   </div>
                 )}

@@ -1,5 +1,5 @@
 import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Check, ChevronUp, Copy, Loader2, LogOut, Plus, RotateCcw, Undo2 } from 'lucide-react';
+import { ClayArrowUp, ClayCheck, ClayChevronUp, ClayPlus, ClaySpinner } from '../components/ClayGlyph';
 import { AgentCardView } from '../components/AgentCardView';
 import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
@@ -647,7 +647,7 @@ export function ChatPage({
             title="聚焦输入框"
             className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#E8ECF2] text-[#5B677B] hover:text-[#1E293B] shadow-xs transition-colors"
           >
-            <Plus className="w-4 h-4" />
+            <ClayPlus className="w-4 h-4" />
           </button>
 
           <div className="flex items-center gap-1 relative lg:hidden">
@@ -729,7 +729,7 @@ export function ChatPage({
                   onClick={handleLoadOlder}
                   className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#E8ECF2] text-xs text-[#5B677B] shadow-xs active:scale-95 transition disabled:opacity-50"
                 >
-                  <ChevronUp className="w-3.5 h-3.5" />
+                  <ClayChevronUp className="w-3.5 h-3.5" />
                   {loadingMore ? '加载中…' : '查看更早记录'}
                 </button>
               </div>
@@ -783,7 +783,7 @@ export function ChatPage({
                                     onClick={() => sendText(m.retryPrompt!, m.id, m.requestId)}
                                     className="inline-flex items-center gap-1 text-xs font-bold px-3.5 py-1.5 rounded-full bg-[#D83D3D] text-white active:scale-95 transition disabled:opacity-50"
                                   >
-                                    <RotateCcw className="w-3 h-3" />
+                                    <ClayIcon name="ui_refresh" size={14} />
                                     重试
                                   </button>
                                   <button
@@ -809,7 +809,7 @@ export function ChatPage({
                                     onClick={() => handleRetryPartial(m)}
                                     className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] active:scale-95 transition disabled:opacity-50"
                                   >
-                                    <RotateCcw className="w-3 h-3" />
+                                    <ClayIcon name="ui_refresh" size={14} />
                                     重试
                                   </button>
                                 </div>
@@ -830,9 +830,9 @@ export function ChatPage({
                                 title="复制"
                               >
                                 {copiedMsgId === m.id ? (
-                                  <Check className="w-3 h-3 text-[#0C875E] stroke-[2.5]" />
+                                  <ClayCheck className="w-3.5 h-3.5 text-[#0C875E]" />
                                 ) : (
-                                  <Copy className="w-3 h-3" />
+                                  <ClayIcon name="ui_copy" size={14} />
                                 )}
                                 <span>{copiedMsgId === m.id ? '已复制' : '复制'}</span>
                               </button>
@@ -845,9 +845,9 @@ export function ChatPage({
                                 title="撤回并重新编辑"
                               >
                                 {previewLoadingId === m.id ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                  <ClaySpinner className="w-3.5 h-3.5" />
                                 ) : (
-                                  <Undo2 className="w-3 h-3" />
+                                  <ClayIcon name="ui_undo" size={14} />
                                 )}
                                 <span>撤回</span>
                               </button>
@@ -896,7 +896,7 @@ export function ChatPage({
         {sending && (
           <div className="flex items-start">
             <div className="inline-flex items-center gap-2 rounded-2xl bg-white border border-[#E8ECF2] px-4 py-3 text-xs text-[#5B677B] shadow-xs">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F5C431]" />
+              <ClaySpinner className="w-3.5 h-3.5 text-[#F5C431]" />
               正在处理…
             </div>
           </div>
@@ -939,7 +939,7 @@ export function ChatPage({
               className="w-9 h-9 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] flex items-center justify-center shrink-0 mb-[1px] disabled:bg-[#F5C431]/75 disabled:text-[#1E293B]/45 active:scale-95 transition"
               aria-label="发送"
             >
-              <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+              <ClayArrowUp className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -971,8 +971,8 @@ export function ChatPage({
             className="w-full max-w-sm rounded-3xl bg-white border border-[#E8ECF2] p-6 shadow-2xl space-y-4"
           >
             <div className="text-center space-y-2">
-              <div className="w-12 h-12 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center mx-auto">
-                <Undo2 className="w-5 h-5" />
+              <div className="w-12 h-12 rounded-full bg-[#FEF7DC] flex items-center justify-center mx-auto">
+                <ClayIcon name="ui_undo" size={28} />
               </div>
               <div className="text-[17px] font-bold text-[#1E293B]">回溯到此处？</div>
               <p className="text-xs text-[#5B677B] leading-relaxed">
@@ -1019,7 +1019,7 @@ export function ChatPage({
                 onClick={handleConfirmRollback}
                 className="flex-1 py-2.5 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-sm font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition disabled:opacity-60"
               >
-                {rollingBack && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {rollingBack && <ClaySpinner className="w-3.5 h-3.5" />}
                 {rollingBack ? '回溯中…' : '确认'}
               </button>
             </div>
@@ -1037,8 +1037,8 @@ export function ChatPage({
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-xs rounded-3xl bg-white border border-[#E8ECF2] p-6 shadow-2xl text-center space-y-5"
           >
-            <div className="w-12 h-12 rounded-full bg-[#FEF2F2] text-[#D83D3D] flex items-center justify-center mx-auto">
-              <LogOut className="w-5 h-5" />
+            <div className="w-12 h-12 rounded-full bg-[#FEF2F2] flex items-center justify-center mx-auto">
+              <ClayIcon name="ui_logout" size={28} />
             </div>
             <div>
               <div className="text-[17px] font-bold text-[#1E293B]">退出登录？</div>

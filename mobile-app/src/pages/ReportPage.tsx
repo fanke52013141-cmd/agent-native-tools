@@ -1,22 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowLeft,
-  Bell,
-  Calendar,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
-  Download,
-  RotateCcw,
-  X,
-} from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { CategoryBadge } from '../components/CategoryIcon';
 import { getCategoryColor, WeeklyBarChart } from '../components/Charts';
+import {
+  ClayArrowLeft,
+  ClayCheck,
+  ClayChevronDown,
+  ClayChevronLeft,
+  ClayChevronRight,
+  ClayCircle,
+  ClayX,
+} from '../components/ClayGlyph';
 import {
   BillEditDrawer,
   EditableBill,
@@ -334,7 +328,7 @@ export function ReportPage({
             className="w-8 h-8 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] flex items-center justify-center text-[#5B677B]"
             aria-label="关闭"
           >
-            <X className="w-4 h-4" />
+            <ClayX className="w-4 h-4" />
           </button>
         </div>
 
@@ -396,7 +390,7 @@ export function ReportPage({
                   aria-label="返回看板"
                   className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] inline-flex items-center justify-center text-[#1E293B] hover:bg-[#F1F4F9] shadow-xs transition-colors"
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <ClayArrowLeft className="w-4 h-4" />
                 </button>
               ) : (
                 onGoHome && (
@@ -462,7 +456,7 @@ export function ReportPage({
                     className="w-6 h-6 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B]"
                     aria-label="上一周期"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <ClayChevronLeft className="w-3.5 h-3.5" />
                   </button>
                 )}
                 <button
@@ -471,7 +465,7 @@ export function ReportPage({
                   className="text-xs font-bold text-[#1E293B] tabular-nums px-1.5 py-0.5 inline-flex items-center gap-0.5"
                 >
                   <span>{compactTimeLabel}</span>
-                  <ChevronDown className="w-3 h-3 text-[#94A3B8]" />
+                  <ClayChevronDown className="w-3 h-3 text-[#94A3B8]" />
                 </button>
                 {timeMode !== 'custom' && (
                   <button
@@ -482,7 +476,7 @@ export function ReportPage({
                     className="w-6 h-6 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B]"
                     aria-label="下一周期"
                   >
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <ClayChevronRight className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -513,7 +507,7 @@ export function ReportPage({
                           }`}
                         >
                           <span>{label}</span>
-                          {active && <Check className="w-3.5 h-3.5 text-[#A56A07]" />}
+                          {active && <ClayCheck className="w-3.5 h-3.5 text-[#A56A07]" />}
                         </button>
                       );
                     })}
@@ -636,7 +630,7 @@ export function ReportPage({
                       onClick={() => setDrillMinor(null)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs text-[#5B677B] bg-[#F1F4F9] font-semibold"
                     >
-                      <RotateCcw className="w-3 h-3" />
+                      <ClayIcon name="ui_undo" size={14} />
                       全部小类
                     </button>
                   )}
@@ -780,7 +774,7 @@ export function ReportPage({
                         aria-label="导出报表"
                         className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
                       >
-                        <Download className="w-3.5 h-3.5" />
+                        <ClayIcon name="ui_download" size={18} />
                       </button>
                     </div>
                     <div className="lg:hidden flex gap-0.5 bg-[#F1F4F9] p-0.5 rounded-full">
@@ -847,7 +841,7 @@ export function ReportPage({
                 <div className="bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
-                      <AlertCircle className="w-4 h-4 text-[#A56A07] shrink-0" />
+                      <ClayIcon name="ui_alert" size={18} />
                       <span>有 {billStats.pendingAmountCount} 笔账单待补金额</span>
                     </div>
                     <button
@@ -1003,7 +997,7 @@ export function ReportPage({
                   aria-label="导出习惯报表"
                   className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <ClayIcon name="ui_download" size={18} />
                 </button>
               </div>
               {taskStats.cards.length === 0 ? (
@@ -1122,7 +1116,7 @@ export function ReportPage({
                   aria-label="导出待办报表"
                   className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <ClayIcon name="ui_download" size={18} />
                 </button>
               </div>
               {todoStats.dailyBreakdown.length === 0 ? (
@@ -1140,9 +1134,9 @@ export function ReportPage({
                         >
                           <div className="flex items-center gap-2 font-semibold text-[#1E293B] tabular-nums">
                             {open ? (
-                              <ChevronDown className="w-[18px] h-[18px] text-[#5B677B]" />
+                              <ClayChevronDown className="w-[18px] h-[18px] text-[#5B677B]" />
                             ) : (
-                              <ChevronRight className="w-[18px] h-[18px] text-[#5B677B]" />
+                              <ClayChevronRight className="w-[18px] h-[18px] text-[#5B677B]" />
                             )}
                             <span>{d.date}</span>
                           </div>
@@ -1173,9 +1167,9 @@ export function ReportPage({
                                     aria-label="切换完成"
                                   >
                                     {item.status === 'completed' ? (
-                                      <CheckCircle2 className="w-[18px] h-[18px] text-[#0C875E]" />
+                                      <ClayIcon name="ui_check" size={20} />
                                     ) : (
-                                      <Circle className="w-[18px] h-[18px] text-[#CBD5E1]" />
+                                      <ClayCircle className="w-[18px] h-[18px] text-[#CBD5E1]" />
                                     )}
                                   </button>
                                   <button
@@ -1188,7 +1182,7 @@ export function ReportPage({
                                     </span>
                                     {item.remind_at && (
                                       <span className="text-[11px] text-[#A56A07] tabular-nums inline-flex items-center gap-1 shrink-0">
-                                        <Bell className="w-3 h-3" />
+                                        <ClayIcon name="ui_bell" size={14} />
                                         {item.remind_at.slice(11)}
                                       </span>
                                     )}
@@ -1237,7 +1231,7 @@ export function ReportPage({
                     aria-label="导出笔记报表"
                     className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <ClayIcon name="ui_download" size={18} />
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1271,7 +1265,7 @@ export function ReportPage({
                     aria-label="导出笔记报表"
                     className="w-7 h-7 rounded-full bg-[#F1F4F9] text-[#5B677B] flex items-center justify-center"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <ClayIcon name="ui_download" size={18} />
                   </button>
                 )}
               </div>

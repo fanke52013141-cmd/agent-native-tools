@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ClayIcon } from './Pickers';
 
 function renderInline(text: string): ReactNode[] {
   const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
@@ -105,7 +105,7 @@ export function MarkdownText({ content }: { content: string }) {
     if (headingMatch) {
       nodes.push(
         <div key={`h-${i}`} className="flex items-center gap-2 font-bold text-[#0f172a] text-base pt-0.5">
-          <Sparkles className="w-4 h-4 text-[#f59e0b] shrink-0" />
+          <ClayIcon name="ui_sparkle" size={18} />
           <span>{renderInline(headingMatch[1])}</span>
         </div>,
       );

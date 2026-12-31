@@ -1,19 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bell,
-  Calendar,
-  CalendarClock,
-  Check,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
-  ListTodo,
-  NotebookPen,
-  Pencil,
-  Plus,
-  Undo2,
-} from 'lucide-react';
+  ClayCheck,
+  ClayChevronLeft,
+  ClayChevronRight,
+  ClayCircle,
+  ClayPlus,
+} from '../components/ClayGlyph';
 import {
   EditableNote,
   EditableTaskCard,
@@ -512,7 +504,7 @@ export function SchedulePage({
           }`}
           aria-label="标记完成"
         >
-          <Circle className="w-5 h-5" />
+          <ClayCircle className="w-5 h-5" />
         </button>
         <button type="button" onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 text-left py-1">
           <div className="text-[15px] font-medium text-[#1E293B] truncate">{t.title}</div>
@@ -520,7 +512,7 @@ export function SchedulePage({
             <div className="flex items-center gap-2 mt-0.5 text-[11px] tabular-nums">
               {t.remind_at && (
                 <span className={`inline-flex items-center gap-1 ${t.reminder_status === 'done' ? 'text-[#94A3B8]' : 'text-[#A56A07] font-semibold'}`}>
-                  <Bell className="w-3 h-3" />
+                  <ClayIcon name="ui_bell" size={14} />
                   {t.remind_at.slice(5)}
                   {t.reminder_status === 'done' ? ' · 已提醒' : ''}
                 </span>
@@ -593,7 +585,7 @@ export function SchedulePage({
                   className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
                   aria-label="上一周期"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ClayChevronLeft className="w-4 h-4" />
                 </button>
                 {viewMode === 'day' ? (
                   <DatePillInput
@@ -604,7 +596,7 @@ export function SchedulePage({
                   />
                 ) : (
                   <span className="w-[112px] inline-flex items-center justify-center gap-1.5 py-1 px-1 text-xs font-semibold text-[#1E293B] tabular-nums whitespace-nowrap">
-                    <Calendar className="w-3.5 h-3.5 text-[#A56A07] shrink-0" />
+                    <ClayIcon name="schedule" size={16} />
                     <span>{viewMode === 'week' ? formatWeekLabel(selectedDate) : formatMonthLabel(selectedDate)}</span>
                   </span>
                 )}
@@ -614,7 +606,7 @@ export function SchedulePage({
                   className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
                   aria-label="下一周期"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ClayChevronRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -843,7 +835,7 @@ export function SchedulePage({
                   <div className="flex items-center justify-between px-0.5">
                     <div className="flex items-center gap-2">
                       <span className="w-6 h-6 rounded-lg bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
-                        <ListTodo className="w-3.5 h-3.5 stroke-[2.2]" />
+                        <ClayIcon name="ui_checklist" size={20} />
                       </span>
                       <h2 className="text-sm font-bold text-[#0f172a]">待办清单</h2>
                     </div>
@@ -872,7 +864,7 @@ export function SchedulePage({
                         aria-label="新增待办"
                         title="新增待办"
                       >
-                        <Plus className="w-[18px] h-[18px]" />
+                        <ClayPlus className="w-[18px] h-[18px]" />
                       </button>
                     </div>
                   </div>
@@ -899,7 +891,7 @@ export function SchedulePage({
                                     className="w-8 h-8 -ml-1.5 flex items-center justify-center text-[#ef4444] shrink-0 disabled:opacity-40"
                                     aria-label="标记完成"
                                   >
-                                    <Circle className="w-5 h-5" />
+                                    <ClayCircle className="w-5 h-5" />
                                   </button>
                                   <button type="button" onClick={() => setEditingTodo(t)} className="text-left min-w-0 flex-1">
                                     <div className="text-[15px] font-medium text-[#0f172a] truncate">{t.title}</div>
@@ -913,7 +905,7 @@ export function SchedulePage({
                                   className="px-2.5 py-1 rounded-full bg-[#fef2f2] text-[#dc2626] text-[11px] font-medium shrink-0 inline-flex items-center gap-1"
                                   aria-label="顺延至今日"
                                 >
-                                  <CalendarClock className="w-3.5 h-3.5" />
+                                  <ClayIcon name="ui_calendar_clock" size={16} />
                                   顺延
                                 </button>
                               </div>
@@ -954,7 +946,7 @@ export function SchedulePage({
                                       className="w-8 h-8 -ml-1.5 flex items-center justify-center shrink-0 text-[#10b981]"
                                       aria-label="取消完成"
                                     >
-                                      <CheckCircle2 className="w-5 h-5" />
+                                      <ClayIcon name="ui_check" size={22} />
                                     </button>
                                     <button
                                       type="button"
@@ -1014,7 +1006,7 @@ export function SchedulePage({
                         aria-label="新建习惯"
                         title="新建习惯"
                       >
-                        <Plus className="w-[18px] h-[18px]" />
+                        <ClayPlus className="w-[18px] h-[18px]" />
                       </button>
                     </div>
                   </div>
@@ -1119,7 +1111,7 @@ export function SchedulePage({
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="flex items-center gap-2">
                       <span className="w-6 h-6 rounded-lg bg-[#eff6ff] text-[#2563eb] flex items-center justify-center shrink-0">
-                        <NotebookPen className="w-3.5 h-3.5 stroke-[2.2]" />
+                        <ClayIcon name="ui_note" size={20} />
                       </span>
                       <h2 className="text-sm font-bold text-[#0f172a]">笔记</h2>
                     </div>
@@ -1134,7 +1126,7 @@ export function SchedulePage({
                       aria-label="新增笔记"
                       title="新增笔记"
                     >
-                      <Plus className="w-[18px] h-[18px]" />
+                      <ClayPlus className="w-[18px] h-[18px]" />
                     </button>
                   </div>
 
@@ -1199,7 +1191,7 @@ export function SchedulePage({
                 className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] flex items-center justify-center text-[#1E293B] shrink-0"
                 aria-label="返回"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ClayChevronLeft className="w-4 h-4" />
               </button>
               <div className="flex-1 text-center text-[17px] font-bold text-[#1E293B] truncate">
                 {taskDetail?.card.name || '习惯详情'}
@@ -1210,7 +1202,7 @@ export function SchedulePage({
                   onClick={() => setEditingTaskCard(taskDetail.card)}
                   className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold shrink-0 shadow-xs"
                 >
-                  <Pencil className="w-3 h-3" />
+                  <ClayIcon name="ui_pencil" size={14} />
                   编辑
                 </button>
               ) : (
@@ -1313,7 +1305,7 @@ export function SchedulePage({
                               onClick={() => handleUndoCheckin(ck.id)}
                               className="inline-flex items-center gap-1 text-xs font-semibold text-[#D83D3D] bg-[#FEF2F2] px-3 py-1 rounded-full shrink-0 disabled:opacity-40"
                             >
-                              <Undo2 className="w-3 h-3" />
+                              <ClayIcon name="ui_undo" size={14} />
                               撤销
                             </button>
                           </div>

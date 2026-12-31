@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { Archive, ChevronLeft, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ClayChevronLeft, ClayMinus, ClayPlus } from './ClayGlyph';
 import { ApiClient, ApiConflictError, CategoryMeta } from '../lib/api';
 import { ClayIcon, DatePillInput, TimePillInput, ToggleSwitch } from './Pickers';
 
@@ -35,7 +35,7 @@ function SubpageShell({
             className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] flex items-center justify-center text-[#1E293B] shrink-0 active:scale-95 transition"
             aria-label="返回"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ClayChevronLeft className="w-4 h-4" />
           </button>
           <span className="flex-1 text-center text-[17px] font-bold text-[#1E293B] truncate">{title}</span>
           <div className="min-w-[36px] flex items-center justify-end shrink-0">{rightSlot}</div>
@@ -239,7 +239,7 @@ export function BillEditDrawer({
               confirmDel ? 'bg-[#D83D3D] text-white' : 'bg-[#FEF2F2] text-[#D83D3D]'
             }`}
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <ClayIcon name="ui_trash" size={16} />
             {confirmDel ? '确认删除？' : '删除'}
           </button>
           <button
@@ -476,7 +476,7 @@ export function TodoEditDrawer({
               confirmDel ? 'bg-[#D83D3D] text-white' : 'bg-[#FEF2F2] text-[#D83D3D]'
             }`}
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <ClayIcon name="ui_trash" size={16} />
             {confirmDel ? '确认删除？' : '删除'}
           </button>
           <button
@@ -658,7 +658,7 @@ export function NoteEditDrawer({
               confirmDel ? 'bg-[#D83D3D] text-white' : 'bg-[#FEF2F2] text-[#D83D3D]'
             }`}
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <ClayIcon name="ui_trash" size={16} />
             {confirmDel ? '确认删除？' : '删除'}
           </button>
           <button
@@ -863,7 +863,7 @@ export function TaskCardEditDrawer({
               confirmDel ? 'bg-[#D83D3D] text-white' : 'bg-[#FEF2F2] text-[#D83D3D]'
             }`}
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <ClayIcon name="ui_trash" size={16} />
             {confirmDel ? '确认删除？' : '删除'}
           </button>
           <button
@@ -872,7 +872,7 @@ export function TaskCardEditDrawer({
             onClick={handleToggleArchive}
             className="px-3.5 py-3 rounded-full bg-[#F1F4F9] text-[#5B677B] text-xs font-bold inline-flex items-center gap-1"
           >
-            {card.status === 'active' ? <Archive className="w-3.5 h-3.5" /> : <RotateCcw className="w-3.5 h-3.5" />}
+            {card.status === 'active' ? <ClayIcon name="ui_archive" size={16} /> : <ClayIcon name="ui_undo" size={16} />}
             {card.status === 'active' ? '归档' : '恢复'}
           </button>
           <button
@@ -994,7 +994,7 @@ export function TaskCardEditDrawer({
                 className="w-9 h-9 rounded-full bg-white text-[#1E293B] flex items-center justify-center shadow-xs active:scale-90 transition"
                 aria-label="减少次数"
               >
-                <Minus className="w-4 h-4" />
+                <ClayMinus className="w-4 h-4" />
               </button>
               <span className="text-sm font-bold text-[#1E293B] tabular-nums">{targetCount} 次</span>
               <button
@@ -1003,7 +1003,7 @@ export function TaskCardEditDrawer({
                 className="w-9 h-9 rounded-full bg-[#F5C431] text-[#1E293B] flex items-center justify-center shadow-xs active:scale-90 transition"
                 aria-label="增加次数"
               >
-                <Plus className="w-4 h-4" />
+                <ClayPlus className="w-4 h-4" />
               </button>
             </div>
           </div>
