@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ClayCalendarDay,
+  ClayCalendarMonth,
+  ClayCalendarWeek,
   ClayChevronLeft,
   ClayChevronRight,
   ClayCircle,
   ClayPlus,
 } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
+import { EmptyState } from '../components/EmptyState';
 import {
   EditableNote,
   EditableTaskCard,
@@ -531,100 +535,84 @@ export function SchedulePage({
 
   return (
     <div className="flex flex-col h-full bg-[#F8F9FB]">
-      {/* 顶栏：Stitch v2 极简留白 + 圆角胶囊 */}
+      {/* 顶栏：对齐新设计 — 左标题 + 右侧柔弹 3D 日/周/月图标胶囊，下方居中无图标日期切换胶囊 */}
       <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
-          <div className="flex items-center justify-between gap-2 w-full lg:gap-5">
-            <div className="flex items-center gap-2 shrink-0">
-              <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
-            </div>
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 pt-2.5 pb-2 lg:py-3.5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+          {/* 第 1 行：标题 + 柔弹 3D 日/周/月图标切换器 */}
+          <div className="flex items-center justify-between gap-3 w-full lg:w-auto lg:flex-1 lg:justify-start lg:gap-5">
+            <h1 className="text-[22px] lg:text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
 
-            {/* 桌面端日/周/月切换胶囊与标题同行 */}
-            <div className="hidden lg:grid grid-cols-3 gap-1 bg-[#F1F4F9] p-1 rounded-full w-[196px]">
+            {/* 柔弹 3D 糖果日历视图切换器（移动端右上角 / 桌面端标题右侧） */}
+            <div className="inline-flex items-center gap-0.5 bg-[#F1F4F9] p-1 rounded-full ml-auto lg:ml-0 shrink-0">
               {(
                 [
-                  ['day', '日'],
-                  ['week', '周'],
-                  ['month', '月'],
+                  { id: 'day', label: '日视图', icon: (act: boolean) => <ClayCalendarDay active={act} dayNum={Number(today.slice(8, 10))} /> },
+                  { id: 'week', label: '周视图', icon: (act: boolean) => <ClayCalendarWeek active={act} /> },
+                  { id: 'month', label: '月视图', icon: (act: boolean) => <ClayCalendarMonth active={act} /> },
                 ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => switchMode(id)}
-                  className={`py-1 text-xs font-semibold rounded-full transition ${
-                    viewMode === id ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B] hover:text-[#1E293B]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2 ml-auto shrink-0">
-              {(!includesToday || focusedDate !== null) && (
-                <button
-                  type="button"
-                  onClick={jumpToCurrent}
-                  className="px-3 py-1.5 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold active:scale-95 transition whitespace-nowrap shadow-xs"
-                >
-                  {quickBackLabel}
-                </button>
-              )}
-              <div className="flex items-center bg-white border border-[#E8ECF2] rounded-full px-1 py-0.5 shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => stepPeriod(-1)}
-                  className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
-                  aria-label="上一周期"
-                >
-                  <ClayChevronLeft className="w-4 h-4" />
-                </button>
-                {viewMode === 'day' ? (
-                  <DatePillInput
-                    value={selectedDate}
-                    onChange={setSelectedDate}
-                    compact
-                    className="w-[112px] justify-center py-1 px-1 text-xs"
-                  />
-                ) : (
-                  <span className="w-[112px] inline-flex items-center justify-center gap-1.5 py-1 px-1 text-xs font-semibold text-[#1E293B] tabular-nums whitespace-nowrap">
-                    <ClayIcon name="schedule" size={16} />
-                    <span>{viewMode === 'week' ? formatWeekLabel(selectedDate) : formatMonthLabel(selectedDate)}</span>
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => stepPeriod(1)}
-                  className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
-                  aria-label="下一周期"
-                >
-                  <ClayChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              ).map((item) => {
+                const active = viewMode === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => switchMode(item.id)}
+                    aria-label={item.label}
+                    aria-pressed={active}
+                    title={item.label}
+                    className={`w-10 h-9 rounded-full inline-flex items-center justify-center transition-all duration-200 active:scale-95 ${
+                      active ? 'bg-white shadow-sm' : 'hover:bg-white/60 opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    {item.icon(active)}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* 移动端日/周/月胶囊切换行 */}
-          <div className="grid lg:hidden grid-cols-3 gap-1 bg-[#F1F4F9] p-1 rounded-full">
-            {(
-              [
-                ['day', '日'],
-                ['week', '周'],
-                ['month', '月'],
-              ] as const
-            ).map(([id, label]) => (
+          {/* 第 2 行（移动端居中 / 桌面端右对齐）：纯净无图标日期步进胶囊 */}
+          <div className="flex items-center justify-center lg:justify-end gap-2 shrink-0">
+            {(!includesToday || focusedDate !== null) && (
               <button
-                key={id}
                 type="button"
-                onClick={() => switchMode(id)}
-                className={`py-1.5 text-xs font-semibold rounded-full transition ${
-                  viewMode === id ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
-                }`}
+                onClick={jumpToCurrent}
+                className="px-3 py-1.5 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold active:scale-95 transition whitespace-nowrap shadow-xs"
               >
-                {label}
+                {quickBackLabel}
               </button>
-            ))}
+            )}
+            <div className="flex items-center bg-white border border-[#E8ECF2] rounded-full px-1.5 py-1 shadow-xs">
+              <button
+                type="button"
+                onClick={() => stepPeriod(-1)}
+                className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
+                aria-label="上一周期"
+              >
+                <ClayChevronLeft className="w-4 h-4" />
+              </button>
+              {viewMode === 'day' ? (
+                <DatePillInput
+                  value={selectedDate}
+                  onChange={setSelectedDate}
+                  compact
+                  showIcon={false}
+                  className="min-w-[96px] justify-center py-0.5 px-2 text-[14px]"
+                />
+              ) : (
+                <span className="min-w-[96px] inline-flex items-center justify-center py-0.5 px-2 text-[14px] font-semibold text-[#1E293B] tabular-nums whitespace-nowrap">
+                  {viewMode === 'week' ? formatWeekLabel(selectedDate) : formatMonthLabel(selectedDate)}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => stepPeriod(1)}
+                className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
+                aria-label="下一周期"
+              >
+                <ClayChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -864,9 +852,11 @@ export function SchedulePage({
 
                   <div className="bg-white border border-[#E8ECF2] rounded-2xl divide-y divide-[#F1F4F9] overflow-hidden shadow-xs">
                     {overdueTodos.length === 0 && visibleTodos.length === 0 ? (
-                      <div className="py-7 text-center text-xs text-[#94a3b8]">
-                        {viewMode === 'day' || focusedDate ? '当日暂无待办' : viewMode === 'week' ? '本周暂无待办' : '本月暂无待办'}
-                      </div>
+                      <EmptyState
+                        compact
+                        title={viewMode === 'day' || focusedDate ? '当日暂无待办' : viewMode === 'week' ? '本周暂无待办' : '本月暂无待办'}
+                        subtitle="点右上角 + 或去「灵感」说一句"
+                      />
                     ) : (
                       <>
                         {/* 逾期未完成项（仅在不重复出现在范围内时展示） */}
@@ -1005,8 +995,11 @@ export function SchedulePage({
                   </div>
 
                   {visibleTaskCards.length === 0 ? (
-                    <div className="bg-white border border-[#E8ECF2] rounded-2xl py-10 text-center text-xs text-[#94A3B8] shadow-xs">
-                      {taskStatusTab === 'active' ? '暂无进行中的习惯' : '暂无已归档的习惯'}
+                    <div className="bg-white border border-[#E8ECF2] rounded-2xl shadow-xs">
+                      <EmptyState
+                        title={taskStatusTab === 'active' ? '暂无进行中的习惯' : '暂无已归档的习惯'}
+                        subtitle={taskStatusTab === 'active' ? '点右上角 + 新建一个小习惯吧' : '到期的习惯会自动归档在这里'}
+                      />
                     </div>
                   ) : (
                     <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
@@ -1124,8 +1117,11 @@ export function SchedulePage({
                   </div>
 
                   {filteredNotes.length === 0 ? (
-                    <div className="bg-white border border-[#E8ECF2] rounded-2xl py-8 text-center text-xs text-[#94A3B8] shadow-xs">
-                      {viewMode === 'day' || focusedDate ? '暂无笔记' : viewMode === 'week' ? '本周暂无笔记' : '本月暂无笔记'}
+                    <div className="bg-white border border-[#E8ECF2] rounded-2xl shadow-xs">
+                      <EmptyState
+                        title={viewMode === 'day' || focusedDate ? '暂无笔记' : viewMode === 'week' ? '本周暂无笔记' : '本月暂无笔记'}
+                        subtitle="把一闪而过的想法随时记下来"
+                      />
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -1287,8 +1283,8 @@ export function SchedulePage({
                   <div className="space-y-2.5">
                     <div className="text-xs font-bold text-[#1E293B] px-0.5">打卡记录</div>
                     {taskDetail.checkins.length === 0 ? (
-                      <div className="rounded-2xl bg-white border border-[#E8ECF2] py-8 text-center text-xs text-[#94A3B8]">
-                        暂无打卡记录
+                      <div className="rounded-2xl bg-white border border-[#E8ECF2]">
+                        <EmptyState compact title="暂无打卡记录" subtitle="点上方「打卡」记下第一次坚持" />
                       </div>
                     ) : (
                       <div className="space-y-2">

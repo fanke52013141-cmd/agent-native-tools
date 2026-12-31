@@ -115,3 +115,76 @@ export function ClaySpinner({ className = 'w-4 h-4', ...rest }: ClayGlyphProps) 
     </svg>
   );
 }
+
+/** 日程视图切换：柔弹 3D 糖果日历图标（日 / 周 / 月，告别扁平细线框） */
+export function ClayCalendarDay({ active = false, dayNum }: { active?: boolean; dayNum?: number }) {
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className="w-[22px] h-[22px] shrink-0" aria-hidden="true">
+      <defs>
+        <linearGradient id="cd-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={active ? '#FFE27A' : '#E2E8F0'} />
+          <stop offset="100%" stopColor={active ? '#F5C431' : '#CBD5E1'} />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="6.5" width="22" height="19.2" rx="6.2" fill="#1E293B" opacity={active ? 0.14 : 0.08} />
+      <rect x="3" y="5" width="22" height="19.5" rx="6.2" fill="url(#cd-body)" />
+      <rect x="6" y="10.8" width="16" height="11" rx="3.4" fill="#FFFDF6" opacity={active ? 0.96 : 0.85} />
+      <rect x="8.2" y="2.6" width="3.4" height="5.4" rx="1.7" fill={active ? '#D99A08' : '#94A3B8'} />
+      <rect x="16.4" y="2.6" width="3.4" height="5.4" rx="1.7" fill={active ? '#D99A08' : '#94A3B8'} />
+      <text
+        x="14"
+        y="19.4"
+        textAnchor="middle"
+        fontSize="8.8"
+        fontWeight="800"
+        fill={active ? '#713F12' : '#64748B'}
+        fontFamily="ui-rounded, system-ui, sans-serif"
+      >
+        {dayNum ? dayNum : '日'}
+      </text>
+    </svg>
+  );
+}
+
+export function ClayCalendarWeek({ active = false }: { active?: boolean }) {
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className="w-[22px] h-[22px] shrink-0" aria-hidden="true">
+      <defs>
+        <linearGradient id="cw-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={active ? '#C3C9FF' : '#E2E8F0'} />
+          <stop offset="100%" stopColor={active ? '#8F9BFF' : '#CBD5E1'} />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="6.5" width="22" height="19.2" rx="6.2" fill="#1E293B" opacity={active ? 0.14 : 0.08} />
+      <rect x="3" y="5" width="22" height="19.5" rx="6.2" fill="url(#cw-body)" />
+      <rect x="8.2" y="2.6" width="3.4" height="5.4" rx="1.7" fill={active ? '#6366F1' : '#94A3B8'} />
+      <rect x="16.4" y="2.6" width="3.4" height="5.4" rx="1.7" fill={active ? '#6366F1' : '#94A3B8'} />
+      <rect x="6" y="10.8" width="4.4" height="10.8" rx="2" fill="#FFFFFF" opacity={active ? 0.94 : 0.78} />
+      <rect x="11.8" y="10.8" width="4.4" height="10.8" rx="2" fill="#FFFFFF" opacity={active ? 0.98 : 0.88} />
+      <rect x="17.6" y="10.8" width="4.4" height="10.8" rx="2" fill="#FFFFFF" opacity={active ? 0.94 : 0.78} />
+    </svg>
+  );
+}
+
+export function ClayCalendarMonth({ active = false }: { active?: boolean }) {
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className="w-[22px] h-[22px] shrink-0" aria-hidden="true">
+      <defs>
+        <linearGradient id="cm-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={active ? '#A7EFCF' : '#E2E8F0'} />
+          <stop offset="100%" stopColor={active ? '#5FD3A2' : '#CBD5E1'} />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="6.5" width="22" height="19.2" rx="6.2" fill="#1E293B" opacity={active ? 0.14 : 0.08} />
+      <rect x="3" y="5" width="22" height="19.5" rx="6.2" fill="url(#cm-body)" />
+      <rect x="8.2" y="2.6" width="3.4" height="5.4" rx="1.7" fill={active ? '#059669' : '#94A3B8'} />
+      <rect x="16.4" y="2.6" width="3.4" height="5.4" rx="1.7" fill={active ? '#059669' : '#94A3B8'} />
+      <circle cx="9.2" cy="13.8" r="2" fill="#FFFFFF" opacity={active ? 0.95 : 0.85} />
+      <circle cx="14" cy="13.8" r="2" fill="#FFFFFF" opacity={active ? 0.95 : 0.85} />
+      <circle cx="18.8" cy="13.8" r="2" fill="#FFFFFF" opacity={active ? 0.95 : 0.85} />
+      <circle cx="9.2" cy="19.2" r="2" fill="#FFFFFF" opacity={active ? 0.95 : 0.85} />
+      <circle cx="14" cy="19.2" r="2" fill="#FFFFFF" opacity={active ? 0.95 : 0.85} />
+      <circle cx="18.8" cy="19.2" r="2" fill="#FFFFFF" opacity={active ? 0.95 : 0.85} />
+    </svg>
+  );
+}

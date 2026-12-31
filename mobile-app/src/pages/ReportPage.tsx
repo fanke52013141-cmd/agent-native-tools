@@ -12,6 +12,7 @@ import {
   ClayX,
 } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
+import { EmptyState } from '../components/EmptyState';
 import {
   BillEditDrawer,
   EditableBill,
@@ -765,9 +766,9 @@ export function ReportPage({
                           setExportMenuOpen(true);
                         }}
                         aria-label="导出报表"
-                        className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
+                        className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center active:scale-95 transition"
                       >
-                        <ClayIcon name="ui_download" size={18} />
+                        <ClayIcon name="ui_download" size={22} />
                       </button>
                     </div>
                     <div className="lg:hidden flex gap-0.5 bg-[#F1F4F9] p-0.5 rounded-full">
@@ -793,7 +794,7 @@ export function ReportPage({
                   </header>
 
                   {billStats.majors.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-[#94A3B8]">暂无数据</div>
+                    <EmptyState compact title="这期间还没有账单" subtitle="记一笔后这里会自动生成分类排行" />
                   ) : (
                     <div className="space-y-4">
                       {billStats.majors.map((m, idx) => {
@@ -903,7 +904,7 @@ export function ReportPage({
                 </header>
 
                 {billStats.items.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-[#94A3B8]">暂无流水</div>
+                  <EmptyState compact title="这里还没有流水" subtitle="换个时间段或先记一笔试试" />
                 ) : (
                   <div className="divide-y divide-[#F1F4F9]">
                     {billStats.items.map((b) => (
@@ -988,13 +989,13 @@ export function ReportPage({
                   type="button"
                   onClick={() => setExportMenuOpen(true)}
                   aria-label="导出习惯报表"
-                  className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
+                  className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center active:scale-95 transition"
                 >
-                  <ClayIcon name="ui_download" size={18} />
+                  <ClayIcon name="ui_download" size={22} />
                 </button>
               </div>
               {taskStats.cards.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#94A3B8]">暂无习惯数据</div>
+                <EmptyState compact title="暂无习惯数据" subtitle="去「日程」建立习惯后会自动统计" />
               ) : (
                 <div className="space-y-4">
                   {taskStats.cards.map((c) => {
@@ -1107,13 +1108,13 @@ export function ReportPage({
                   type="button"
                   onClick={() => setExportMenuOpen(true)}
                   aria-label="导出待办报表"
-                  className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
+                  className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center active:scale-95 transition"
                 >
-                  <ClayIcon name="ui_download" size={18} />
+                  <ClayIcon name="ui_download" size={22} />
                 </button>
               </div>
               {todoStats.dailyBreakdown.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#94A3B8]">暂无待办数据</div>
+                <EmptyState compact title="暂无待办数据" subtitle="这段时间很轻松，没有积压待办" />
               ) : (
                 <div className="divide-y divide-[#F1F4F9]">
                   {todoStats.dailyBreakdown.map((d) => {
@@ -1222,9 +1223,9 @@ export function ReportPage({
                     type="button"
                     onClick={() => setExportMenuOpen(true)}
                     aria-label="导出笔记报表"
-                    className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
+                    className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center active:scale-95 transition"
                   >
-                    <ClayIcon name="ui_download" size={18} />
+                    <ClayIcon name="ui_download" size={22} />
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1256,15 +1257,15 @@ export function ReportPage({
                     type="button"
                     onClick={() => setExportMenuOpen(true)}
                     aria-label="导出笔记报表"
-                    className="w-7 h-7 rounded-full bg-[#F1F4F9] text-[#5B677B] flex items-center justify-center"
+                    className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center active:scale-95 transition"
                   >
-                    <ClayIcon name="ui_download" size={18} />
+                    <ClayIcon name="ui_download" size={22} />
                   </button>
                 )}
               </div>
               {noteStats.dailyBreakdown.length === 0 ? (
-                <div className="bg-white border border-[#E8ECF2] rounded-2xl py-8 text-center text-xs text-[#94A3B8]">
-                  暂无笔记
+                <div className="bg-white border border-[#E8ECF2] rounded-2xl">
+                  <EmptyState compact title="暂无笔记" subtitle="随时记下的灵感会汇聚在这里" />
                 </div>
               ) : (
                 <div className="space-y-3">
