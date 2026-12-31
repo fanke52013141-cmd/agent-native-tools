@@ -1,5 +1,5 @@
 import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Bell, Check, ChevronUp, Copy, Loader2, LogOut, Plus, RotateCcw, Undo2, User } from 'lucide-react';
+import { ArrowUp, Check, ChevronUp, Copy, Loader2, LogOut, Plus, RotateCcw, Undo2 } from 'lucide-react';
 import { AgentCardView } from '../components/AgentCardView';
 import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
@@ -13,16 +13,16 @@ import {
   TodoEditDrawer,
 } from '../components/EditDrawers';
 import { MarkdownText } from '../components/MarkdownText';
-import { BrandMark, MascotHero } from '../components/Pickers';
+import { ClayIcon, ClayIconName } from '../components/Pickers';
 import { AgentCard, ApiClient, buildClientTime, ChatContextHint, ChatMessageItem, DueReminder } from '../lib/api';
 import { cancelStrongReminder } from '../lib/strongReminders';
 import { ProfilePage } from './ProfilePage';
 
-const QUICK_PROMPT_CARDS = [
-  { tag: '记账', tagClass: 'bg-[#FEF7DC] text-[#A56A07]', label: '早饭 5 元', prompt: '早上吃了一个包子花了5块' },
-  { tag: '待办', tagClass: 'bg-[#EEF2FF] text-[#6366F1]', label: '9 点交房租', prompt: '明天9点提醒我交房租' },
-  { tag: '习惯', tagClass: 'bg-[#ECFDF5] text-[#0C875E]', label: '每周健身 3 次', prompt: '建个每周健身3次的习惯' },
-  { tag: '洞察', tagClass: 'bg-[#FFFBEB] text-[#B45309]', label: '本月消费', prompt: '分析一下本月的消费情况' },
+const QUICK_PROMPT_CARDS: Array<{ tag: string; clay: ClayIconName; tagClass: string; label: string; prompt: string }> = [
+  { tag: '记账', clay: 'ledger', tagClass: 'bg-[#FFFBEB] text-[#B45309]', label: '早饭 5 元', prompt: '早上吃了一个包子花了5块' },
+  { tag: '待办', clay: 'todo', tagClass: 'bg-[#EEF2FF] text-[#3730A3]', label: '9 点交房租', prompt: '明天9点提醒我交房租' },
+  { tag: '习惯', clay: 'habit', tagClass: 'bg-[#ECFDF5] text-[#047857]', label: '每周健身 3 次', prompt: '建个每周健身3次的习惯' },
+  { tag: '洞察', clay: 'insight', tagClass: 'bg-[#FEF7DC] text-[#713F12]', label: '本月消费', prompt: '分析一下本月的消费情况' },
 ];
 
 function isPureWriteConfirmation(content: string, cards: AgentCard[]): boolean {
@@ -142,6 +142,7 @@ interface Props {
   onConsumePendingCommand: () => void;
   onConsumeDraftPrefill: () => void;
   onClearDraftContext?: () => void;
+  onNavigateTab?: (tab: 'chat' | 'schedule' | 'report') => void;
   onOpenReminders: () => void;
   onCompleteReminder?: (id: number) => Promise<void>;
   onOpenReminderSettings?: () => void;
@@ -166,6 +167,7 @@ export function ChatPage({
   onConsumePendingCommand,
   onConsumeDraftPrefill,
   onClearDraftContext,
+  onNavigateTab,
   onOpenReminders,
   onCompleteReminder,
   onOpenReminderSettings,
@@ -617,12 +619,12 @@ export function ChatPage({
 
   return (
     <div className="flex flex-col h-full bg-[#F8F9FB]">
-      {/* 顶栏：灵感极简风格 */}
-      <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* 顶栏：Stitch v6 取消底部栏，右侧放置 日历/看板/小熊 3D 黏土快捷入口 */}
+      <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10 border-b border-[#F1F4F9]/80">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2 lg:py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             <div className="lg:hidden shrink-0">
-              <BrandMark size={30} />
+              <ClayIcon name="mascot" size={38} />
             </div>
             <div className="flex items-baseline gap-2.5 min-w-0">
               <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight truncate leading-none">
@@ -648,28 +650,40 @@ export function ChatPage({
             <Plus className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-2 relative lg:hidden">
+          <div className="flex items-center gap-1 relative lg:hidden">
             <button
               type="button"
-              onClick={onOpenReminders}
-              className="relative inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] text-[#5B677B] hover:text-[#1E293B] shadow-xs transition-colors"
-              aria-label="提醒通知"
+              onClick={() => onNavigateTab?.('schedule')}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition"
+              aria-label="日程"
+              title="日程"
             >
-              <Bell className="w-4 h-4" />
-              {dueReminders.length > 0 && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#D83D3D] ring-2 ring-white" />
-              )}
+              <ClayIcon name="schedule" size={30} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.('report')}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition"
+              aria-label="看板"
+              title="看板"
+            >
+              <ClayIcon name="dashboard" size={30} />
             </button>
 
             <button
               type="button"
               onClick={() => setAccountMenuOpen(true)}
-              className="relative inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] text-[#5B677B] hover:text-[#1E293B] shadow-xs transition-colors"
+              className="relative inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition"
               aria-label="个人中心"
+              title="个人中心"
             >
-              <User className="w-4 h-4" />
-              {hasApkUpdate && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#0C875E] ring-2 ring-white" />
+              <ClayIcon name="avatar" size={30} />
+              {dueReminders.length > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D83D3D] ring-2 ring-[#F8F9FB]" />
+              )}
+              {dueReminders.length === 0 && hasApkUpdate && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#0C875E] ring-2 ring-[#F8F9FB]" />
               )}
             </button>
           </div>
@@ -682,8 +696,8 @@ export function ChatPage({
         {loadingInit ? (
           <div className="py-16 text-center text-xs text-[#94A3B8]">加载中…</div>
         ) : messages.length === 0 ? (
-          <div className="min-h-full flex flex-col items-center justify-center py-6 max-w-md mx-auto">
-            <MascotHero size={136} />
+          <div className="min-h-full flex flex-col items-center justify-center py-4 max-w-md mx-auto">
+            <ClayIcon name="mascot" size={168} alt="AI 随手记吉祥物" />
             <h2 className="text-[22px] font-bold text-[#1E293B] tracking-tight mt-2 mb-6">说点什么</h2>
             <div className="w-full grid grid-cols-2 gap-3">
               {QUICK_PROMPT_CARDS.map((card) => (
@@ -694,10 +708,11 @@ export function ChatPage({
                     setInput(card.prompt);
                     textareaRef.current?.focus();
                   }}
-                  className="text-left rounded-2xl bg-white border border-[#E8ECF2] hover:border-[#F5C431] p-4 shadow-xs active:scale-[0.98] transition space-y-2"
+                  className="text-left rounded-3xl bg-white border border-[#F1F4F9] hover:border-[#F5C431]/60 p-4 shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition space-y-2.5"
                 >
-                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${card.tagClass}`}>
-                    {card.tag}
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${card.tagClass}`}>
+                    <ClayIcon name={card.clay} size={18} />
+                    <span>{card.tag}</span>
                   </span>
                   <div className="text-[14px] font-semibold text-[#1E293B] leading-snug">{card.label}</div>
                 </button>
@@ -890,8 +905,8 @@ export function ChatPage({
         </div>
       </div>
 
-      {/* 自适应圆角输入栏：单行胶囊 / 多行 rounded-2xl，最多 3 行内部滚动 */}
-      <form onSubmit={handleSubmit} className="shrink-0 bg-[#F8F9FB] pt-2 pb-2 lg:pb-5">
+      {/* 自适应圆角输入栏：取消底部导航后增加 safe-pb 避让系统手势条 */}
+      <form onSubmit={handleSubmit} className="shrink-0 bg-[#F8F9FB] pt-2 pb-2 safe-pb lg:pb-5">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
           <div
             className={`bg-white border border-[#E8ECF2] focus-within:border-[#F5C431] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${

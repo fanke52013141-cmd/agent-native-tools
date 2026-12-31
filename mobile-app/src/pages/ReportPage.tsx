@@ -11,12 +11,7 @@ import {
   ChevronRight,
   Circle,
   Download,
-  FileSpreadsheet,
-  FolderArchive,
-  Layers,
   RotateCcw,
-  StickyNote,
-  Wallet,
   X,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -32,7 +27,7 @@ import {
   TaskCardEditDrawer,
   TodoEditDrawer,
 } from '../components/EditDrawers';
-import { DatePillInput } from '../components/Pickers';
+import { ClayIcon, DatePillInput } from '../components/Pickers';
 import { ApiClient, buildClientTime, TimeQuery } from '../lib/api';
 import { downloadDirectReportExcel } from '../lib/download';
 
@@ -40,6 +35,7 @@ interface Props {
   api: ApiClient;
   refreshKey: number;
   isActive?: boolean;
+  onGoHome?: () => void;
   onUnauthorized: () => void;
   onDataMutated: () => void;
   onDeleted: (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
@@ -62,6 +58,7 @@ export function ReportPage({
   api,
   refreshKey,
   isActive = true,
+  onGoHome,
   onUnauthorized,
   onDataMutated,
   onDeleted,
@@ -328,9 +325,7 @@ export function ReportPage({
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center">
-              <Download className="w-4 h-4 stroke-[2.2]" />
-            </span>
+            <ClayIcon name="dashboard" size={28} />
             <span className="text-[16px] font-bold text-[#1E293B]">导出数据报表</span>
           </div>
           <button
@@ -349,9 +344,7 @@ export function ReportPage({
             onClick={() => handleExportChoice('current')}
             className="text-left p-3.5 rounded-2xl bg-[#F8F9FB] hover:bg-[#FEF7DC]/55 border border-[#E8ECF2] flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 transition"
           >
-            <span className="w-9 h-9 rounded-full bg-[#ECFDF5] text-[#0C875E] flex items-center justify-center shrink-0">
-              <FileSpreadsheet className="w-4 h-4" />
-            </span>
+            <ClayIcon name="ledger" size={32} />
             <div className="min-w-0">
               <div className="text-xs font-bold text-[#1E293B]">导出当前「{tabNameMap[tab]}」</div>
               <div className="text-[11px] text-[#5B677B] mt-0.5">分类汇总 + 原始明细</div>
@@ -363,9 +356,7 @@ export function ReportPage({
             onClick={() => handleExportChoice('all')}
             className="text-left p-3.5 rounded-2xl bg-[#F8F9FB] hover:bg-[#FEF7DC]/55 border border-[#E8ECF2] flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 transition"
           >
-            <span className="w-9 h-9 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center shrink-0">
-              <Layers className="w-4 h-4" />
-            </span>
+            <ClayIcon name="dashboard" size={32} />
             <div className="min-w-0">
               <div className="text-xs font-bold text-[#1E293B]">全部板块综合表</div>
               <div className="text-[11px] text-[#5B677B] mt-0.5">账单/习惯/待办/笔记分表</div>
@@ -377,9 +368,7 @@ export function ReportPage({
             onClick={() => handleExportChoice('backup')}
             className="text-left p-3.5 rounded-2xl bg-[#F8F9FB] hover:bg-[#FEF7DC]/55 border border-[#E8ECF2] flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 transition"
           >
-            <span className="w-9 h-9 rounded-full bg-[#EEF2FF] text-[#6366F1] flex items-center justify-center shrink-0">
-              <FolderArchive className="w-4 h-4" />
-            </span>
+            <ClayIcon name="insight" size={32} />
             <div className="min-w-0">
               <div className="text-xs font-bold text-[#1E293B]">全量历史备份</div>
               <div className="text-[11px] text-[#5B677B] mt-0.5">所有历史数据一次打包</div>
@@ -396,8 +385,8 @@ export function ReportPage({
       <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 relative w-full lg:gap-5">
-            <div className="flex items-center gap-2.5 shrink-0">
-              {drillMajor && tab === 'bill' && (
+            <div className="flex items-center gap-2 shrink-0">
+              {drillMajor && tab === 'bill' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -409,6 +398,18 @@ export function ReportPage({
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
+              ) : (
+                onGoHome && (
+                  <button
+                    type="button"
+                    onClick={onGoHome}
+                    aria-label="返回灵感"
+                    title="返回灵感"
+                    className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-2xl hover:bg-white/80 active:scale-95 transition shrink-0"
+                  >
+                    <ClayIcon name="home" size={32} />
+                  </button>
+                )
               )}
               <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">
                 {drillMajor && tab === 'bill' ? (
@@ -714,7 +715,7 @@ export function ReportPage({
                 <section className="lg:col-span-5 bg-[#F5C431] rounded-3xl p-6 flex flex-col justify-between gap-6 shadow-xs">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-[#1E293B]">
-                      <Wallet className="w-[17px] h-[17px]" />
+                      <ClayIcon name="ledger" size={24} />
                       <span className="text-xs font-semibold">
                         {compactTimeLabel} · 总{flowType === 'expense' ? '支出' : '收入'}
                       </span>
@@ -767,6 +768,7 @@ export function ReportPage({
                 >
                   <header className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
+                      <ClayIcon name="dashboard" size={22} />
                       <h2 className="text-[15px] font-bold text-[#1E293B]">分类排行</h2>
                       <button
                         type="button"
@@ -991,7 +993,10 @@ export function ReportPage({
 
             <article className="lg:col-span-7 bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-[15px] font-bold text-[#1E293B]">习惯完成榜</h2>
+                <div className="flex items-center gap-2">
+                  <ClayIcon name="habit" size={22} />
+                  <h2 className="text-[15px] font-bold text-[#1E293B]">习惯完成榜</h2>
+                </div>
                 <button
                   type="button"
                   onClick={() => setExportMenuOpen(true)}
@@ -1222,7 +1227,10 @@ export function ReportPage({
             {noteMeta.hotTags.length > 0 && (
               <article className="bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-[15px] font-bold text-[#1E293B]">热门标签</h2>
+                  <div className="flex items-center gap-2">
+                    <ClayIcon name="insight" size={22} />
+                    <h2 className="text-[15px] font-bold text-[#1E293B]">热门标签</h2>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setExportMenuOpen(true)}

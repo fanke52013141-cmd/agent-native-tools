@@ -70,10 +70,10 @@ body,
   scrollbar-width: none;
 }
 
-/* 新版 3D 黏土小便签吉祥物：柔融浅灰背景，避免白底出现方框边界 */
+/* Stitch v6 全套 3D 黏土萌系角色图标：柔融白/浅灰底色，彻底消除方框边界 */
 .mascot-blend {
   mix-blend-mode: multiply;
-  filter: brightness(1.06) contrast(1.03);
+  filter: brightness(1.04) contrast(1.04);
 }
 
 @keyframes aiLifeWaveDrift {

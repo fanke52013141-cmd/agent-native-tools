@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, CheckCircle2, RefreshCw, Rocket, X } from 'lucide-react';
+import { ArrowDownToLine, CheckCircle2, RefreshCw, X } from 'lucide-react';
 import {
   AppUpdater,
   fetchLatestAppVersion,
@@ -8,6 +8,7 @@ import {
   LocalAppInfo,
   RemoteVersionInfo,
 } from '../lib/appUpdater';
+import { ClayIcon } from './Pickers';
 
 interface Props {
   open: boolean;
@@ -116,9 +117,7 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center shrink-0">
-              <Rocket className="w-5 h-5 stroke-[2.2]" />
-            </span>
+            <ClayIcon name="mascot" size={44} />
             <div>
               <div className="text-[16px] font-bold text-[#1E293B] leading-tight">
                 {hasNewVersion ? '发现新版本' : '应用更新'}

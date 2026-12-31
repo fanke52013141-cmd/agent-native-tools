@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Archive, ChevronLeft, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { ApiClient, ApiConflictError, CategoryMeta } from '../lib/api';
-import { DatePillInput, TimePillInput, ToggleSwitch } from './Pickers';
+import { ClayIcon, DatePillInput, TimePillInput, ToggleSwitch } from './Pickers';
 
 type UndoableDelete = (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
 
@@ -253,6 +253,11 @@ export function BillEditDrawer({
         </>
       }
     >
+
+      <div className="flex items-center gap-2 pb-1">
+          <ClayIcon name="ledger" size={24} />
+          <span className="text-xs font-bold text-[#5B677B]">账单明细</span>
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -881,6 +886,11 @@ export function TaskCardEditDrawer({
         </>
       }
     >
+
+        <div className="flex items-center gap-2 pb-1">
+          <ClayIcon name="habit" size={24} />
+          <span className="text-xs font-bold text-[#5B677B]">习惯设置</span>
+        </div>
 
         <div>
           <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">名称</label>

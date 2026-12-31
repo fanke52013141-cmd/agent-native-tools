@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Bell, BellRing, X } from 'lucide-react';
+import { BellRing, X } from 'lucide-react';
 import { ApiClient, DueReminder } from '../lib/api';
 import { isAndroidNative } from '../lib/strongReminders';
+import { ClayIcon } from './Pickers';
 
 interface Props {
   api: ApiClient;
@@ -54,8 +55,8 @@ export function ReminderModal({ api, reminders, open, onClose, onHandled, onOpen
             const busy = busyId === r.id;
             return (
               <div key={r.id} className="rounded-2xl bg-[#F8F9FB] border border-[#E8ECF2] p-5 text-center space-y-3">
-                <div className="w-11 h-11 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center mx-auto">
-                  <Bell className="w-5 h-5 stroke-[2.2]" />
+                <div className="w-16 h-16 flex items-center justify-center mx-auto">
+                  <ClayIcon name="todo" size={56} />
                 </div>
                 <div className="text-xs font-bold text-[#A56A07] tabular-nums">
                   {(r.remind_at || r.target_date).replace(/^20\d{2}-/, '')}

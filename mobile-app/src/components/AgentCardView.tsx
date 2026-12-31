@@ -16,6 +16,7 @@ import { downloadExcelFile } from '../lib/download';
 import { CategoryBadge } from './CategoryIcon';
 import { WaterWaveOrb } from './Charts';
 import { EditableBill, EditableNote, EditableTaskCard, EditableTodo } from './EditDrawers';
+import { ClayIcon } from './Pickers';
 
 function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: boolean }) {
   const cls = 'w-[18px] h-[18px] shrink-0';
@@ -165,16 +166,16 @@ export function AgentCardView({
               size={38}
               rounded="full"
             />
+          ) : card.type === 'task_card' || card.type === 'checkin' ? (
+            <ClayIcon name="habit" size={36} />
+          ) : card.type === 'todo' || card.type === 'reminder' ? (
+            <ClayIcon name="todo" size={36} />
+          ) : card.type === 'note' || card.type === 'stats' ? (
+            <ClayIcon name="insight" size={36} />
           ) : (
             <span
               className={`w-9.5 h-9.5 rounded-full flex items-center justify-center shrink-0 ${
-                card.type === 'task_card' || card.type === 'checkin'
-                  ? 'bg-[#ECFDF5]'
-                  : card.type === 'todo'
-                    ? 'bg-[#EEF2FF]'
-                    : card.type === 'feedback'
-                      ? 'bg-[#FFFBEB]'
-                      : 'bg-[#FEF7DC]'
+                card.type === 'feedback' ? 'bg-[#FFFBEB]' : 'bg-[#FEF7DC]'
               }`}
             >
               <CardIcon type={card.type} isIncome={card.data.flowType === 'income'} />

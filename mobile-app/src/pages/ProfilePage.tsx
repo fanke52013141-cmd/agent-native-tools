@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, Bell, BellRing, ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
-import { BrandMark } from '../components/Pickers';
+import { ArrowDownToLine, BellRing, ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
+import { ClayIcon } from '../components/Pickers';
 import { DueReminder } from '../lib/api';
 import { getLocalAppInfo, LocalAppInfo } from '../lib/appUpdater';
 import { isAndroidNative } from '../lib/strongReminders';
@@ -68,10 +68,10 @@ export function ProfilePage({
         </header>
 
         <div className="flex-1 overflow-y-auto px-4 pb-8 pt-2 space-y-4">
-          {/* 账号概览卡 */}
+          {/* 账号概览卡（小熊 3D 黏土头像） */}
           <div className="bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs flex items-center gap-3.5">
-            <div className="w-13 h-13 rounded-2xl bg-[#FEF7DC] border border-[#FDE8A2] flex items-center justify-center shrink-0 overflow-hidden">
-              <BrandMark size={44} />
+            <div className="w-13 h-13 rounded-2xl bg-[#FEF7DC]/60 flex items-center justify-center shrink-0 overflow-hidden">
+              <ClayIcon name="avatar" size={46} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-[17px] font-bold text-[#1E293B] truncate">{username || '用户'}</div>
@@ -97,8 +97,8 @@ export function ProfilePage({
                     }}
                     className="flex items-center gap-3 min-w-0 flex-1 text-left"
                   >
-                    <span className="w-9 h-9 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center shrink-0">
-                      <Bell className="w-4 h-4 stroke-[2.2]" />
+                    <span className="w-10 h-10 rounded-full bg-[#EEF2FF]/60 flex items-center justify-center shrink-0">
+                      <ClayIcon name="todo" size={32} />
                     </span>
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#1E293B] truncate">{rem.content}</div>

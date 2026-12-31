@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Bell, CheckCircle2, ChevronDown, ChevronUp, Circle, StickyNote } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { AgentCard } from '../lib/api';
-import { CategoryBadge } from './CategoryIcon';
 import { WaterWaveOrb } from './Charts';
 import { EditableBill, EditableNote, EditableTaskCard, EditableTodo } from './EditDrawers';
+import { ClayIcon } from './Pickers';
 
 interface CompositeProps {
   cards: AgentCard[];
@@ -129,13 +129,7 @@ export function CompositeResultCard({
                   className="w-full min-h-[48px] px-3 py-2 rounded-2xl bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-between gap-2.5 text-left active:scale-[0.99] transition"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <CategoryBadge
-                      majorCategory={String(card.data.majorCategory || '')}
-                      minorCategory={String(card.data.minorCategory || '')}
-                      flowType={card.data.flowType === 'income' ? 'income' : 'expense'}
-                      size={34}
-                      rounded="full"
-                    />
+                    <ClayIcon name="ledger" size={34} />
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#1E293B] truncate">{String(card.data.note || card.title)}</div>
                       <div className="text-[11px] text-[#5B677B] truncate">
@@ -183,13 +177,13 @@ export function CompositeResultCard({
                           setToggledMap((p) => ({ ...p, [item.id]: done }));
                         }
                       }}
-                      className="w-8 h-8 -ml-1 rounded-full bg-[#EEF2FF] flex items-center justify-center shrink-0"
+                      className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center shrink-0 active:scale-90 transition"
                       aria-label="切换完成"
                     >
                       {done ? (
-                        <CheckCircle2 className="w-4.5 h-4.5 text-[#0C875E]" />
+                        <CheckCircle2 className="w-5 h-5 text-[#0C875E]" />
                       ) : (
-                        <Circle className="w-4.5 h-4.5 text-[#6366F1]" />
+                        <ClayIcon name="todo" size={32} />
                       )}
                     </button>
                     <button
@@ -232,9 +226,7 @@ export function CompositeResultCard({
                     className="w-full min-h-[48px] px-3 py-2 rounded-2xl bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-between gap-2 text-left active:scale-[0.99] transition"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${isRem ? 'bg-[#FEF7DC] text-[#A56A07]' : 'bg-[#EEF2FF] text-[#6366F1]'}`}>
-                        {isRem ? <Bell className="w-4 h-4" /> : <StickyNote className="w-4 h-4" />}
-                      </span>
+                      <ClayIcon name={isRem ? 'todo' : 'insight'} size={30} />
                       <span className="text-sm font-semibold text-[#1E293B] truncate">{card.title}</span>
                     </div>
                     <span className="text-[11px] font-medium text-[#A56A07] tabular-nums shrink-0">
@@ -262,9 +254,12 @@ export function CompositeResultCard({
                     onClick={() => openTask(card)}
                     className="w-full min-h-[48px] px-3 py-2 rounded-2xl bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-between gap-2 text-left active:scale-[0.99] transition"
                   >
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#1E293B] truncate">{card.title}</div>
-                      {card.subtitle && <div className="text-[11px] text-[#5B677B] truncate">{card.subtitle}</div>}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ClayIcon name="habit" size={30} />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#1E293B] truncate">{card.title}</div>
+                        {card.subtitle && <div className="text-[11px] text-[#5B677B] truncate">{card.subtitle}</div>}
+                      </div>
                     </div>
                     {card.type === 'checkin' && orbDone !== null && orbTarget && orbTarget > 0 ? (
                       <WaterWaveOrb done={orbDone} target={orbTarget} size={34} />

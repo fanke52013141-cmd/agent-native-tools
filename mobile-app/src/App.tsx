@@ -3,9 +3,9 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { BarChart3, Bell, Calendar, LogOut, Undo2, User } from 'lucide-react';
+import { Bell, LogOut, Undo2 } from 'lucide-react';
 import { AppUpdateModal } from './components/AppUpdateModal';
-import { BrandMark, InspirationNavIcon } from './components/Pickers';
+import { BrandMark, ClayIcon, ClayIconName } from './components/Pickers';
 import { ReminderModal } from './components/ReminderModal';
 import { StrongReminderSettingsModal } from './components/StrongReminderSettingsModal';
 import { ApiClient, buildClientTime, ChatContextHint, DueReminder } from './lib/api';
@@ -375,24 +375,24 @@ export default function App() {
     );
   }
 
-  const navItems: Array<{ id: MainTab; label: string; Icon: ({ className }: { className?: string }) => React.JSX.Element }> = [
-    { id: 'chat', label: '灵感', Icon: InspirationNavIcon },
-    { id: 'schedule', label: '日程', Icon: ({ className }) => <Calendar className={className} /> },
-    { id: 'report', label: '看板', Icon: ({ className }) => <BarChart3 className={className} /> },
+  const navItems: Array<{ id: MainTab; label: string; clay: ClayIconName }> = [
+    { id: 'chat', label: '灵感', clay: 'mascot' },
+    { id: 'schedule', label: '日程', clay: 'schedule' },
+    { id: 'report', label: '看板', clay: 'dashboard' },
   ];
 
   return (
     <div className="h-full w-full bg-[#F8F9FB] flex flex-col lg:flex-row relative overflow-hidden">
-      {/* 桌面端固定左侧边栏（对齐 Stitch v2 10/11/12） */}
+      {/* 桌面端固定左侧边栏（Stitch v6：3D 黏土萌系图标 + 小熊账号胶囊） */}
       <aside className="hidden lg:flex lg:w-60 lg:flex-col shrink-0 bg-white border-r border-[#E8ECF2] px-4 py-6 justify-between select-none">
         <div className="space-y-8">
           <div className="flex items-center gap-2.5 px-2.5">
-            <BrandMark size={30} />
+            <BrandMark size={34} />
             <div className="text-[16px] font-bold text-[#1E293B] tracking-tight truncate">AI 随手记</div>
           </div>
 
           <nav className="space-y-1.5" aria-label="主导航">
-            {navItems.map(({ id, label, Icon }) => {
+            {navItems.map(({ id, label, clay }) => {
               const active = activeTab === id;
               return (
                 <button
@@ -405,7 +405,7 @@ export default function App() {
                       : 'text-[#5B677B] hover:bg-[#F1F4F9] hover:text-[#1E293B] font-medium'
                   }`}
                 >
-                  <Icon className={`w-[18px] h-[18px] ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
+                  <ClayIcon name={clay} size={22} />
                   <span>{label}</span>
                 </button>
               );
@@ -435,13 +435,13 @@ export default function App() {
           <button
             type="button"
             onClick={() => setUpdateModalOpen(true)}
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-[#5B677B] hover:bg-[#F8F9FB] hover:text-[#1E293B] transition-colors"
+            className="w-full flex items-center justify-between px-3 py-2 rounded-full bg-[#F8F9FB] hover:bg-[#F1F4F9] border border-[#E8ECF2] text-sm text-[#1E293B] transition-colors"
           >
-            <span className="inline-flex items-center gap-2.5">
-              <User className="w-[17px] h-[17px]" />
-              <span className="truncate">{username || '用户'}</span>
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <ClayIcon name="avatar" size={26} className="rounded-full" />
+              <span className="truncate font-semibold text-xs">{username || '用户'}</span>
             </span>
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-2 shrink-0">
               {hasApkUpdate && <span className="w-2 h-2 rounded-full bg-[#0C875E]" />}
               <LogOut
                 onClick={(e) => {
@@ -471,6 +471,7 @@ export default function App() {
               setDraftPrefill(null);
             }}
             onClearDraftContext={() => setDraftContext(null)}
+            onNavigateTab={setActiveTab}
             onOpenReminders={() => {
               if (dueReminders.length === 0) {
                 showToast('暂无到期提醒');
@@ -497,6 +498,7 @@ export default function App() {
             api={api}
             refreshKey={refreshKey}
             isActive={activeTab === 'schedule'}
+            onGoHome={() => setActiveTab('chat')}
             onDataMutated={handleDataMutated}
             onDeleted={handleDeleted}
             onPrefillAssistant={prefillAssistantInput}
@@ -509,6 +511,7 @@ export default function App() {
             api={api}
             refreshKey={refreshKey}
             isActive={activeTab === 'report'}
+            onGoHome={() => setActiveTab('chat')}
             onUnauthorized={handleUnauthorized}
             onDataMutated={handleDataMutated}
             onDeleted={handleDeleted}
@@ -518,34 +521,8 @@ export default function App() {
         </div>
       </main>
 
-      {/* 移动端悬浮胶囊底部导航（对齐 Stitch v2 01/02/03/05：白底圆角条 + 鹅黄填充选中态） */}
-      {!keyboardOpen && (
-        <div className="lg:hidden shrink-0 bg-[#F8F9FB] px-3 pt-1.5 safe-pb">
-          <nav
-            aria-label="底部导航"
-            className="mx-auto max-w-md bg-white border border-[#E8ECF2] rounded-full p-1 shadow-sm grid grid-cols-3 gap-1"
-          >
-            {navItems.map(({ id, label, Icon }) => {
-              const active = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActiveTab(id)}
-                  className={`h-10 rounded-full flex items-center justify-center gap-1.5 text-[13px] transition-all active:scale-[0.97] ${
-                    active
-                      ? 'bg-[#F5C431] text-[#1E293B] font-bold shadow-xs'
-                      : 'text-[#5B677B] font-medium hover:text-[#1E293B]'
-                  }`}
-                >
-                  <Icon className={`w-[16px] h-[16px] ${active ? 'stroke-[2.2]' : 'stroke-[1.9]'}`} />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      )}
+      {/* Stitch v6：移动端取消底部栏，改用顶栏 3D 黏土快捷图标直达（释放更多纵向空间） */}
+      {keyboardOpen ? null : null}
 
       {/* 退出登录确认弹窗（对齐 Stitch v2 21 · #03） */}
       {sidebarLogoutOpen && (

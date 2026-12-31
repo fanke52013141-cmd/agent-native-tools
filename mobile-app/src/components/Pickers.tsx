@@ -322,7 +322,7 @@ export function MascotHero({ size = 132 }: { size?: number }) {
   );
 }
 
-/** 底部/侧栏「灵感」专属可爱小便签笑脸图标（对齐 Stitch v2 导航） */
+/** 底部/侧栏「灵感」专属可爱小便签笑脸图标（保留兼容） */
 export function InspirationNavIcon({ className = 'w-[18px] h-[18px]' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
@@ -332,5 +332,41 @@ export function InspirationNavIcon({ className = 'w-[18px] h-[18px]' }: { classN
       <circle cx="14.3" cy="12.5" r="0.85" fill="currentColor" stroke="none" />
       <path d="M9.6 15.8c.7.9 4.1.9 4.8 0" />
     </svg>
+  );
+}
+
+export type ClayIconName =
+  | 'mascot'
+  | 'schedule'
+  | 'dashboard'
+  | 'avatar'
+  | 'ledger'
+  | 'todo'
+  | 'habit'
+  | 'home'
+  | 'insight';
+
+/** Stitch v6 全套 3D 黏土萌系角色图标（单张仅 ~5KB，mix-blend-multiply 无缝融底） */
+export function ClayIcon({
+  name,
+  size = 24,
+  className = '',
+  alt = '',
+}: {
+  name: ClayIconName;
+  size?: number;
+  className?: string;
+  alt?: string;
+}) {
+  return (
+    <img
+      src={`./clay/${name}.jpg`}
+      alt={alt}
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+      className={`shrink-0 object-contain select-none mascot-blend ${className}`}
+      draggable={false}
+    />
   );
 }
