@@ -140,3 +140,43 @@ body,
     animation: none;
   }
 }
+
+
+html[data-keyboard] [aria-label="页面切换"] { display: none; }
+.record-card, .record-row {
+  min-height: 76px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.record-card {
+  background: white;
+  border: 1px solid #e8ecf2;
+  border-radius: 18px;
+  box-shadow: 0 1px 2px #1e293b08;
+}
+.record-title { font-size: 15px; font-weight: 600; color: #1e293b; }
+.record-meta { font-size: 12px; font-variant-numeric: tabular-nums; color: #64748b; }
+.record-tag {
+  font-size: 11px;
+  color: #526076;
+  background: #f1f4f9;
+  border-radius: 999px;
+  padding: 2px 9px;
+  max-width: 100%;
+}
+.summary-card {
+  align-self: start;
+  background: #f5c431;
+  border-radius: 20px;
+  padding: 12px 16px;
+  display: grid;
+  grid-template-rows: minmax(24px, auto) auto auto;
+  align-content: space-between;
+  min-height: 120px;
+  gap: 9px;
+  min-width: 0;
+}
+.summary-card > p { font-size: clamp(24px, 7.5vw, 30px); overflow-wrap: anywhere; }
+.summary-card > div:first-child { min-height: 24px; }
+.summary-card > div:first-child button { padding-block: 2px; }
+.summary-card > div:last-child { padding-top: 9px; flex-wrap: wrap; row-gap: 4px; }

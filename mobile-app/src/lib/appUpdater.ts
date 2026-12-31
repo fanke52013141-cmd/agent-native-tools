@@ -4,6 +4,7 @@ export interface LocalAppInfo {
   versionCode: number;
   versionName: string;
   packageName: string;
+  installedAt?: number;
 }
 
 export interface RemoteVersionInfo {

@@ -323,7 +323,7 @@ export function ChatPage({
       return;
     }
     const box = scrollBoxRef.current;
-    if (box) {
+    if (box && following.current) {
       box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
     }
   }, [messages.length, sending, loadingInit]);
@@ -367,25 +367,37 @@ export function ChatPage({
     }
   }, [draftPrefill]);
 
+  const paging = useRef(false);
+  const following = useRef(true);
+  const [historyError, setHistoryError] = useState(false);
   const handleLoadOlder = async () => {
-    if (loadingMore || !hasMore || messages.length === 0) return;
+    if (paging.current || loadingMore || !hasMore || messages.length === 0) return;
+    paging.current = true;
+    setHistoryError(false);
     const oldestId = messages[0].id;
     const box = scrollBoxRef.current;
-    const prevScrollHeight = box?.scrollHeight || 0;
+
     setLoadingMore(true);
     try {
       const res = await api.getChatHistory(oldestId, 30);
+      const prevHeight = box?.scrollHeight || 0;
+      const prevTop = box?.scrollTop || 0;
+      const ids = new Set(messages.map(m => m.id));
+      const older = res.messages.filter(m => !ids.has(m.id));
+      if (!older.length) { setHasMore(false); return; }
       skipNextAutoScrollRef.current = true;
-      setMessages((prev) => [...res.messages, ...prev]);
+      setMessages((prev) => [...older, ...prev]);
       setHasMore(res.hasMore);
       requestAnimationFrame(() => {
         if (box) {
-          box.scrollTop = box.scrollHeight - prevScrollHeight;
+          box.scrollTop = prevTop + box.scrollHeight - prevHeight;
         }
       });
     } catch (err) {
+      setHistoryError(true);
       onToast(err instanceof Error ? err.message : '加载更早记录失败');
     } finally {
+      paging.current = false;
       setLoadingMore(false);
     }
   };
@@ -393,6 +405,7 @@ export function ChatPage({
   const sendText = async (rawText: string, replaceFailedMsgId?: number, existingRequestId?: string) => {
     const text = rawText.trim();
     if (!text || sending) return;
+    following.current = true;
     if (!replaceFailedMsgId) {
       setInput('');
     }
@@ -733,7 +746,12 @@ export function ChatPage({
       </header>
 
       {/* 对话与记录流：全屏高度穿透到顶栏与底部输入框后方 */}
-      <div ref={scrollBoxRef} className="h-full overflow-y-auto pt-[68px] lg:pt-[70px] pb-[118px] lg:pb-[92px]">
+      <div ref={scrollBoxRef} style={{ overflowAnchor: 'none' }}
+        onScroll={({ currentTarget: box }) => {
+          following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 150;
+          if (box.clientHeight > 0 && box.scrollTop <= 120 && initialScrolledRef.current && !loadingInit && !historyError) void handleLoadOlder();
+        }}
+        className="h-full overflow-y-auto pt-[68px] lg:pt-[70px] pb-[118px] lg:pb-[92px]">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 min-h-full flex flex-col">
         {loadingInit ? (
           <div className="py-16 text-center text-xs text-[#94A3B8]">加载中…</div>
@@ -763,6 +781,7 @@ export function ChatPage({
           </div>
         ) : (
           <>
+            {!hasMore && messages.length >= 30 && <div className="text-center text-xs text-slate-400">已加载全部记录</div>}
             {hasMore && (
               <div className="flex justify-center">
                 <button
@@ -772,7 +791,7 @@ export function ChatPage({
                   className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#E8ECF2] text-xs text-[#5B677B] shadow-xs active:scale-95 transition disabled:opacity-50"
                 >
                   <ClayChevronUp className="w-3.5 h-3.5" />
-                  {loadingMore ? '加载中…' : '查看更早记录'}
+                  {loadingMore ? '加载中…' : historyError ? '加载失败，点击重试' : '上滑加载更早记录'}
                 </button>
               </div>
             )}

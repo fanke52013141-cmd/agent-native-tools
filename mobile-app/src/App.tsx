@@ -39,6 +39,29 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('chat');
   const [refreshKey, setRefreshKey] = useState(0);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    let restingHeight = window.innerHeight;
+    const update = () => {
+      const editing = document.activeElement?.matches('input,textarea,[contenteditable=true]');
+      if (!editing) restingHeight = window.innerHeight;
+      const softKeyboard = editing && window.matchMedia('(pointer: coarse)').matches &&
+        Math.max(restingHeight, window.innerHeight) - (viewport?.height ?? window.innerHeight) > 100;
+      document.documentElement.toggleAttribute('data-keyboard', Boolean(keyboardOpen || softKeyboard));
+    };
+    update();
+    window.addEventListener('resize', update);
+    viewport?.addEventListener('resize', update);
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      viewport?.removeEventListener('resize', update);
+      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusout', update);
+      document.documentElement.removeAttribute('data-keyboard');
+    };
+  }, [keyboardOpen]);
 
   const [dueReminders, setDueReminders] = useState<DueReminder[]>([]);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
@@ -242,6 +265,8 @@ export default function App() {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => Promise<void> } | null = null;
     CapApp.addListener('backButton', () => {
+      const calendar = document.querySelector<HTMLElement>('[data-date-overlay]');
+      if (calendar) { calendar.click(); return; }
       if (updateModalOpenRef.current) {
         setUpdateModalOpen(false);
         return;
@@ -559,9 +584,6 @@ export default function App() {
         onOpenReminderSettings={() => setReminderSettingsOpen(true)}
         onRequestLogout={() => setSidebarLogoutOpen(true)}
       />
-
-      {/* Stitch v6：移动端取消底部栏，改用顶栏 3D 黏土快捷图标直达（释放更多纵向空间） */}
-      {keyboardOpen ? null : null}
 
       {/* 退出登录确认弹窗（对齐 Stitch v2 21 · #03） */}
       {sidebarLogoutOpen && (

@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { DueReminder } from './api';
 
 export interface StrongReminderPermissionStatus {
+  vibrationMode?: number;
   notifications: boolean;
   exactAlarm: boolean;
   fullScreenIntent: boolean;
@@ -26,6 +27,7 @@ interface NativeAlarmItem {
 }
 
 interface StrongRemindersPluginInterface {
+  vibration(options: { mode: number; preview: boolean }): Promise<void>;
   syncAuth(options: { apiBase: string; token: string }): Promise<void>;
   clearAuth(): Promise<void>;
   syncReminders(options: { reminders: NativeAlarmItem[] }): Promise<void>;
@@ -35,7 +37,7 @@ interface StrongRemindersPluginInterface {
   openPermissionSettings(options: { target: StrongReminderPermissionTarget }): Promise<void>;
 }
 
-const StrongReminders = registerPlugin<StrongRemindersPluginInterface>('StrongReminders');
+export const StrongReminders = registerPlugin<StrongRemindersPluginInterface>('StrongReminders');
 
 /**
  * 安全解析提醒时间为本地时间戳，兼容 YYYY-MM-DD HH:mm / YYYY-MM-DD HH:mm:ss / ISO 格式，

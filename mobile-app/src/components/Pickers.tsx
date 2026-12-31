@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ClayChevronLeft, ClayChevronRight, ClayX } from './ClayGlyph';
+import { ClayChevronLeft, ClayChevronRight } from './ClayGlyph';
 
 const WEEKDAYS_CN = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -81,9 +81,18 @@ export function DatePillInput({
     setOpen(false);
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [open]);
+
   const modalNode = open ? (
     <div
-      onClick={() => setOpen(false)}
+      data-date-overlay onClick={() => setOpen(false)}
       className="fixed inset-0 z-[100] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-center justify-center p-5"
     >
       <div
@@ -103,24 +112,14 @@ export function DatePillInput({
           <span className="text-[15px] font-bold text-[#1E293B] tabular-nums">
             {vy}年{vm}月
           </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setViewYm((cur) => shiftYM(cur, 1))}
-              className="w-8 h-8 rounded-full bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition"
-              aria-label="下个月"
-            >
-              <ClayChevronRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#94A3B8] transition"
-              aria-label="关闭"
-            >
-              <ClayX className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setViewYm((cur) => shiftYM(cur, 1))}
+            className="w-8 h-8 rounded-full bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition"
+            aria-label="下个月"
+          >
+            <ClayChevronRight className="w-4 h-4" />
+          </button>
         </div>
 
         {/* 星期表头 */}
@@ -141,61 +140,36 @@ export function DatePillInput({
               <button
                 key={cell.date}
                 type="button"
-                onClick={() => setDraft(cell.date)}
+                aria-label={cell.date}
+                aria-current={isToday ? 'date' : undefined}
+                aria-pressed={isSelected}
+                onClick={() => confirmPick(cell.date)}
                 className="h-9 flex items-center justify-center"
               >
                 <span
-                  className={`w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition ${
+                  className={`relative w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition ${
                     isSelected
                       ? 'bg-[#F5C431] text-[#1E293B] font-bold shadow-xs'
                       : isToday
-                        ? 'bg-[#FEF7DC] text-[#A56A07] font-bold ring-1 ring-[#F5C431]/45'
+                        ? 'text-[#925800] font-bold hover:bg-[#FEF7DC]'
                         : cell.inMonth
                           ? 'text-[#1E293B] hover:bg-[#F1F4F9] font-medium'
                           : 'text-[#CBD5E1] hover:bg-[#F8F9FB]'
                   }`}
                 >
                   {cell.day}
+                  {isToday && (
+                    <span aria-hidden="true" className="absolute bottom-1 h-1 w-1 rounded-full bg-current" />
+                  )}
                 </span>
               </button>
             );
           })}
         </div>
 
-        {/* 底部操作栏：对齐 Stitch 21 · #07 */}
-        <div className="pt-3 border-t border-[#F1F4F9] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setViewYm(today.slice(0, 7));
-                setDraft(today);
-              }}
-              className="text-xs font-semibold text-[#5B677B] hover:text-[#1E293B] px-1 py-1 transition"
-            >
-              回到今天
-            </button>
-            {allowClear && value && (
-              <button
-                type="button"
-                onClick={() => {
-                  onChange('');
-                  setOpen(false);
-                }}
-                className="text-xs font-medium text-[#94A3B8] hover:text-[#D83D3D] px-1 py-1 transition"
-              >
-                清除
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => confirmPick(draft)}
-            className="px-5 py-2 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold shadow-xs active:scale-95 transition"
-          >
-            确定
-          </button>
-        </div>
+        {allowClear && value && (
+          <button type="button" onClick={() => confirmPick('')} className="text-sm py-2 text-slate-600">清除日期</button>
+        )}
       </div>
     </div>
   ) : null;

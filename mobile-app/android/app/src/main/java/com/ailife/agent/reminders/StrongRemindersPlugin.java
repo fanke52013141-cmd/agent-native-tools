@@ -74,6 +74,27 @@ public class StrongRemindersPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void vibration(PluginCall call) {
+        Context ctx = getContext();
+        int mode = call.getInt("mode", -1);
+        if (mode < 0 || mode > 3) { call.reject("无效震动模式"); return; }
+        try {
+            if (call.getBoolean("preview", false)) {
+                android.os.Vibrator motor = (android.os.Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+                if (mode == 0 || motor == null || !motor.hasVibrator()) {
+                    call.reject("设备不支持震动"); return;
+                }
+                motor.vibrate(StrongReminderScheduler.pattern(mode), -1);
+            } else {
+                ctx.getSharedPreferences("reminder_options", Context.MODE_PRIVATE)
+                    .edit().putInt("vibration", mode).apply();
+                StrongReminderScheduler.ensureChannel(ctx);
+            }
+            call.resolve();
+        } catch (Exception e) { call.reject("震动设置失败", e); }
+    }
+
+    @PluginMethod
     public void getPermissionStatus(PluginCall call) {
         Context ctx = getContext();
         boolean notifications = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
@@ -88,6 +109,8 @@ public class StrongRemindersPlugin extends Plugin {
         }
 
         JSObject ret = new JSObject();
+        android.os.Vibrator motor = (android.os.Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+        if (motor != null && motor.hasVibrator()) ret.put("vibrationMode", StrongReminderScheduler.mode(ctx));
         ret.put("notifications", notifications);
         ret.put("exactAlarm", exactAlarm);
         ret.put("fullScreenIntent", fullScreenIntent);

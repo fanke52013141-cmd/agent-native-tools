@@ -18,9 +18,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.os.VibratorManager;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -125,23 +123,13 @@ public class ReminderOverlayService extends Service {
             releasePlayer();
         }
 
+        // Android 8+ uses the notification channel; do not vibrate twice.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) return;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-                vibrator = vm != null ? vm.getDefaultVibrator() : null;
-            } else {
-                vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-            }
-            if (vibrator != null && vibrator.hasVibrator()) {
-                long[] pattern = new long[]{0, 600, 350, 600, 450};
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    AudioAttributes attrs = new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .build();
-                    vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0), attrs);
-                } else {
-                    vibrator.vibrate(pattern, 0);
-                }
+            long[] pattern = StrongReminderScheduler.pattern(StrongReminderScheduler.mode(this));
+            vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (pattern != null && vibrator != null && vibrator.hasVibrator()) {
+                vibrator.vibrate(pattern, -1);
             }
         } catch (Exception ignored) {
         }

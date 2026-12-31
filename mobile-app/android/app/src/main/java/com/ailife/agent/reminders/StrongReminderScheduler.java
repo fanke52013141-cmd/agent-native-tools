@@ -37,7 +37,24 @@ import java.util.Set;
  * 搭配高优先级闹铃通道、FullScreenIntent 与后台快捷回调。
  */
 public final class StrongReminderScheduler {
-    public static final String CHANNEL_ID = "ai_life_strong_alarm_v2";
+    static int mode(Context ctx) {
+        return ctx.getSharedPreferences("reminder_options", Context.MODE_PRIVATE)
+            .getInt("vibration", 2);
+    }
+
+    static long[] pattern(int mode) {
+        switch (mode) {
+            case 1: return new long[]{0, 150};
+            case 2: return new long[]{0, 350, 180, 350};
+            case 3: return new long[]{0, 550, 200, 550, 200, 650};
+            default: return null;
+        }
+    }
+
+    // Android 8+ persists vibration patterns when the channel is created.
+    private static String channelId(int mode) {
+        return "ai_life_strong_alarm_v3_" + mode;
+    }
     public static final String ACTION_FIRE = "com.ailife.agent.ACTION_FIRE_REMINDER";
     public static final String ACTION_REMINDER_BUTTON = "com.ailife.agent.ACTION_REMINDER_BUTTON";
 
@@ -61,23 +78,21 @@ public final class StrongReminderScheduler {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
-        NotificationChannel existing = nm.getNotificationChannel(CHANNEL_ID);
+        int mode = mode(ctx);
+        String id = channelId(mode);
+        NotificationChannel existing = nm.getNotificationChannel(id);
         if (existing != null) return;
 
         NotificationChannel channel = new NotificationChannel(
-            CHANNEL_ID,
-            "强提醒闹钟",
+            id,
+            "强提醒闹钟 · " + new String[]{"无震动", "轻柔", "标准", "强烈"}[mode],
             NotificationManager.IMPORTANCE_HIGH
         );
         channel.setDescription("到点亮屏全屏弹窗、持续响铃与悬浮窗强提醒");
         channel.enableLights(true);
-        channel.enableVibration(true);
-        channel.setVibrationPattern(new long[]{0, 600, 300, 600, 300, 900});
+        if (mode != 0) channel.setVibrationPattern(pattern(mode));
+        channel.enableVibration(mode != 0);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        try {
-            channel.setBypassDnd(true);
-        } catch (Exception ignored) {
-        }
 
         Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
         if (alarmUri == null) {
@@ -246,7 +261,8 @@ public final class StrongReminderScheduler {
 
         String sub = (timeLabel != null && !timeLabel.isEmpty()) ? ("时间：" + timeLabel) : "点击查看或处理";
 
-        return new NotificationCompat.Builder(ctx, CHANNEL_ID)
+        return new NotificationCompat.Builder(ctx, channelId(mode(ctx)))
+            .setOnlyAlertOnce(true)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title != null && !title.isEmpty() ? title : "AI 随手记 · 提醒")
             .setContentText(content != null && !content.isEmpty() ? content : sub)

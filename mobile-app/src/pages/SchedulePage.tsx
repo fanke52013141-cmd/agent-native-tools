@@ -1,3 +1,5 @@
+import { useHeaderOffset } from '../components/useHeaderOffset';
+import { RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ClayChevronLeft,
@@ -166,6 +168,7 @@ export function SchedulePage({
   registerBackHandler,
 }: Props) {
   const today = buildClientTime().date;
+  const headerRef = useHeaderOffset();
   const [viewMode, setViewMode] = useState<ScheduleViewMode>('day');
   const [sectionTab, setSectionTab] = useState<ScheduleSectionTab>('todo');
   const [selectedDate, setSelectedDate] = useState(today);
@@ -632,7 +635,7 @@ export function SchedulePage({
     const busy = togglingIds.has(t.id);
     const isOver = t.todo_date < today && t.status !== 'completed';
     return (
-      <div key={t.id} className="px-4 py-2.5 min-h-[48px] flex items-center gap-3">
+      <div key={t.id} className="record-row flex items-center gap-3">
         <button
           type="button"
           disabled={busy}
@@ -645,7 +648,7 @@ export function SchedulePage({
           <ClayCircle className="w-5 h-5" />
         </button>
         <button type="button" onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 text-left py-1">
-          <div className="text-[15px] font-medium text-[#1E293B] truncate">{t.title}</div>
+          <div className="record-title truncate">{t.title}</div>
           {(t.remind_at || (showDateTag && isOver)) && (
             <div className="flex items-center gap-2 mt-0.5 text-[11px] tabular-nums">
               {t.remind_at && (
@@ -669,10 +672,10 @@ export function SchedulePage({
       <ProgressiveBlurEdge edge="top" className="[--pbe-h:132px] lg:[--pbe-h:84px]" />
 
       {/* 顶栏：透明悬浮，左标题 + 右侧日/周/月胶囊，下方居中无图标日期切换胶囊 */}
-      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none bg-transparent safe-pt">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 pt-2.5 pb-2 lg:py-3.5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+      <header ref={headerRef} className="absolute top-0 inset-x-0 z-20 pointer-events-none bg-transparent safe-pt">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 pt-2.5 pb-3 lg:pt-3.5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           {/* 第 1 行：标题 + 日/周/月胶囊切换器 */}
-          <div className="flex items-center justify-between gap-3 w-full lg:w-auto lg:flex-1 lg:justify-start lg:gap-5">
+          <div className="flex items-center justify-between gap-3 w-full lg:w-auto lg:absolute lg:justify-start lg:gap-5">
             <h1 className="text-[22px] lg:text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
 
             {/* 日 / 周 / 月 极简柔灰胶囊切换器（与页面内其余分段器风格 100% 统一） */}
@@ -704,21 +707,21 @@ export function SchedulePage({
           </div>
 
           {/* 第 2 行（移动端居中 / 桌面端右对齐）：纯净无图标日期步进胶囊 */}
-          <div className="flex items-center justify-center lg:justify-end gap-2 shrink-0">
+          <div className="relative w-fit mx-auto flex items-center justify-center self-center shrink-0">
             {(!includesToday || focusedDate !== null) && (
               <button
                 type="button"
-                onClick={jumpToCurrent}
-                className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold active:scale-95 transition whitespace-nowrap shadow-xs"
+                aria-label={quickBackLabel} title={quickBackLabel} onClick={jumpToCurrent}
+                className="pointer-events-auto absolute left-full ml-1 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center rounded-full bg-[#FFF4C6] text-[#70540B] active:scale-95"
               >
-                {quickBackLabel}
+                <RotateCcw size={17} />
               </button>
             )}
-            <div className="pointer-events-auto flex items-center bg-white border border-[#E8ECF2] rounded-full px-1.5 py-1 shadow-xs">
+            <div className="pointer-events-auto flex items-center bg-white border border-[#E8ECF2] rounded-full px-1 py-px shadow-xs">
               <button
                 type="button"
                 onClick={() => stepPeriod(-1)}
-                className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
+                className="w-10 h-10 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
                 aria-label="上一周期"
               >
                 <ClayChevronLeft className="w-4 h-4" />
@@ -729,17 +732,17 @@ export function SchedulePage({
                   onChange={setSelectedDate}
                   compact
                   showIcon={false}
-                  className="min-w-[96px] justify-center py-0.5 px-2 text-[14px]"
+                  className="w-[min(128px,36vw)] tabular-nums justify-center py-0.5 px-2 text-[14px]"
                 />
               ) : (
-                <span className="min-w-[96px] inline-flex items-center justify-center py-0.5 px-2 text-[14px] font-semibold text-[#1E293B] tabular-nums whitespace-nowrap">
+                <span className="w-[min(128px,36vw)] tabular-nums inline-flex items-center justify-center py-0.5 px-2 text-[14px] font-semibold text-[#1E293B] tabular-nums whitespace-nowrap">
                   {viewMode === 'week' ? formatWeekLabel(selectedDate) : formatMonthLabel(selectedDate)}
                 </span>
               )}
               <button
                 type="button"
                 onClick={() => stepPeriod(1)}
-                className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
+                className="w-10 h-10 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
                 aria-label="下一周期"
               >
                 <ClayChevronRight className="w-4 h-4" />
@@ -750,7 +753,7 @@ export function SchedulePage({
       </header>
 
       {/* 内容区：全屏高度穿透到顶栏与底部 4 角色导航后方 */}
-      <div className={`h-full flex flex-col overflow-y-auto pt-[118px] pb-[96px] lg:pt-[76px] lg:pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
+      <div className={`h-full flex flex-col overflow-y-auto pt-[var(--header-height,118px)] pb-[96px] lg:pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 lg:space-y-5 flex-1 flex flex-col">
           {/* 周视图 7 日条 */}
           {viewMode === 'week' && (
@@ -886,7 +889,7 @@ export function SchedulePage({
           {loading && !data ? (
             <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
           ) : (
-            <div className="space-y-4 flex-1 flex flex-col">
+            <div className="space-y-3 flex-1 flex flex-col">
               {/* 1. 即将到期的提醒（对齐 Stitch v2 02 / 11） */}
               {upcomingReminders.length > 0 && (
                 <section className="bg-white border border-[#E8ECF2] rounded-2xl shadow-xs overflow-hidden">
@@ -994,7 +997,7 @@ export function SchedulePage({
                           .map((t) => {
                             const busy = togglingIds.has(t.id);
                             return (
-                              <div key={`od-${t.id}`} className="px-4 py-2.5 min-h-[48px] flex items-center justify-between gap-3">
+                              <div key={`od-${t.id}`} className="record-row flex items-center justify-between gap-3">
                                 <div className="flex items-center gap-3 min-w-0 flex-1">
                                   <button
                                     type="button"
@@ -1149,12 +1152,12 @@ export function SchedulePage({
                           <article
                             key={c.id}
                             onClick={() => openTaskDetail(c.id)}
-                            className="bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs space-y-3 cursor-pointer hover:border-[#F5C431]/70 active:scale-[0.99] transition"
+                            className="record-card space-y-3 cursor-pointer hover:border-[#F5C431]/70 active:scale-[0.99] transition"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <h3 className="text-[15px] font-bold text-[#1E293B] leading-tight truncate">{c.name}</h3>
+                                  <h3 className="record-title truncate">{c.name}</h3>
                                   <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0 ${badge.cls}`}>
                                     {badge.text}
                                   </span>
@@ -1256,11 +1259,11 @@ export function SchedulePage({
                         <article
                           key={n.id}
                           onClick={() => setEditingNote(n)}
-                          className="bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs flex items-start gap-3 cursor-pointer hover:border-[#F5C431]/70 active:scale-[0.995] transition"
+                          className="record-card flex items-start gap-3 cursor-pointer hover:border-[#F5C431]/70 active:scale-[0.995] transition"
                         >
                           <div className="flex-1 min-w-0 space-y-2">
-                            <p className="text-sm text-[#1E293B] leading-relaxed text-pretty break-words">{n.content}</p>
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <p className="record-title leading-relaxed break-words">{n.content}</p>
+                            <div className="flex flex-col items-start gap-1.5">
                               {n.tags && n.tags.split(',').filter(Boolean).length > 0 ? (
                                 <div className="flex flex-wrap gap-1.5">
                                   {n.tags
@@ -1268,7 +1271,7 @@ export function SchedulePage({
                                     .filter(Boolean)
                                     .slice(0, 4)
                                     .map((t) => (
-                                      <span key={t} className="text-[11px] font-medium text-[#5B677B] bg-[#F1F4F9] rounded-full px-2.5 py-0.5">
+                                      <span key={t} className="record-tag">
                                         #{t}
                                       </span>
                                     ))}
@@ -1276,7 +1279,7 @@ export function SchedulePage({
                               ) : (
                                 <span />
                               )}
-                              <span className="text-[11px] text-[#94A3B8] tabular-nums">{n.target_date}</span>
+                              <span className="record-meta">{n.target_date}</span>
                             </div>
                           </div>
                         </article>

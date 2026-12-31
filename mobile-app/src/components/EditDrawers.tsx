@@ -1,3 +1,4 @@
+import { CategoryBadge } from './CategoryIcon';
 import { ReactNode, useEffect, useState } from 'react';
 import { ClayChevronLeft, ClayMinus, ClayPlus } from './ClayGlyph';
 import { ApiClient, ApiConflictError, CategoryMeta } from '../lib/api';
@@ -287,7 +288,7 @@ export function BillEditDrawer({
 
         <div>
           <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">大类</label>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-3 min-[360px]:grid-cols-4 gap-2">
             {majorOptions.map((m) => {
               const active = m === major;
               return (
@@ -299,13 +300,14 @@ export function BillEditDrawer({
                     const firstMin = flowCats.find((c) => c.major_name === m)?.minor_name || '未细分';
                     setMinor(firstMin);
                   }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition active:scale-95 ${
+                  aria-pressed={active} className={`min-w-0 min-h-[68px] flex flex-col items-center justify-center gap-1 rounded-[14px] text-xs font-semibold transition active:scale-95 ${
                     active
-                      ? 'bg-[#F5C431] text-[#1E293B] shadow-xs'
+                      ? 'bg-[#FFF7D6] ring-1 ring-inset ring-[#EDBC25] text-[#1E293B] shadow-xs'
                       : 'bg-[#F1F4F9] text-[#5B677B] hover:text-[#1E293B]'
                   }`}
                 >
-                  {m}
+                  <CategoryBadge majorCategory={m} flowType={flowType} size={32} />
+                  <span className="max-w-full break-all">{m}</span>
                 </button>
               );
             })}

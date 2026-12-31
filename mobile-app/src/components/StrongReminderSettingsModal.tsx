@@ -3,6 +3,7 @@ import { App as CapApp } from '@capacitor/app';
 import { ClayChevronRight, ClayX } from './ClayGlyph';
 import { ClayIcon } from './Pickers';
 import {
+  StrongReminders,
   getStrongReminderPermissions,
   openStrongReminderPermission,
   StrongReminderPermissionStatus,
@@ -31,6 +32,15 @@ const ITEMS: Array<{
 
 export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
   const [status, setStatus] = useState<StrongReminderPermissionStatus | null>(null);
+  const [savingMode, setSavingMode] = useState(false);
+  const vibration = async (mode: number, preview = false) => {
+    setSavingMode(true);
+    try {
+      await StrongReminders.vibration({ mode, preview });
+      if (!preview) await refresh();
+    } catch { onToast('无法设置震动，请检查系统设置或更新安装包'); }
+    finally { setSavingMode(false); }
+  };
   const [testing, setTesting] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -109,6 +119,23 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
         </div>
 
         <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
+          {status?.vibrationMode != null && (
+            <section className="record-card space-y-3">
+              <div className="flex justify-between text-sm font-semibold">
+                震动提醒
+                <button type="button" disabled={savingMode || !status.vibrationMode}
+                  onClick={() => vibration(status.vibrationMode!, true)}
+                  className="text-amber-800 disabled:opacity-40">测试震动</button>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {['关闭', '轻柔', '标准', '强烈'].map((label, mode) =>
+                  <button key={mode} type="button" disabled={savingMode}
+                    aria-pressed={status.vibrationMode === mode} onClick={() => vibration(mode)}
+                    className="rounded-xl bg-slate-100 py-2 text-sm aria-pressed:bg-[#F5C431]">{label}</button>)}
+              </div>
+              <p className="text-xs text-slate-500">仅用于本机强提醒，实际效果受系统通知与勿扰设置影响。</p>
+            </section>
+          )}
           <div className="rounded-2xl border border-[#E8ECF2] divide-y divide-[#F1F4F9] bg-white overflow-hidden">
             {ITEMS.map((it) => {
               const ok = status ? status[it.key] : false;

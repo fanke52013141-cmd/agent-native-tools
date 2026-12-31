@@ -1,3 +1,4 @@
+import { useHeaderOffset } from '../components/useHeaderOffset';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CategoryBadge } from '../components/CategoryIcon';
@@ -78,6 +79,7 @@ export function ReportPage({
   const [customStart, setCustomStart] = useState(`${today.slice(0, 7)}-01`);
   const [customEnd, setCustomEnd] = useState(today);
 
+  const headerRef = useHeaderOffset();
   const [flowType, setFlowType] = useState<'expense' | 'income'>('expense');
   const [billViewMode, setBillViewMode] = useState<BillViewMode>('ranking');
   const [showPendingList, setShowPendingList] = useState(false);
@@ -379,7 +381,7 @@ export function ReportPage({
     const hotTags = Array.from(tagMap.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8);
-    return { hotTags, uniqueTagCount: tagMap.size, charCount };
+    return { hotTags, charCount };
   }, [noteStats]);
 
   const exportSheetNode = exportMenuOpen ? (
@@ -458,8 +460,8 @@ export function ReportPage({
       />
 
       {/* 顶栏：透明悬浮，极简规范 */}
-      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none bg-transparent safe-pt">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+      <header ref={headerRef} className="absolute top-0 inset-x-0 z-20 pointer-events-none bg-transparent safe-pt">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 pt-2.5 pb-3 lg:pt-3.5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 relative w-full lg:gap-5">
             <div className="flex items-center gap-2 shrink-0">
               {drillMajor && tab === 'bill' && (
@@ -673,8 +675,8 @@ export function ReportPage({
       {/* 主看板内容区：全屏高度穿透到顶栏与底部 4 角色导航后方 */}
       <div
         className={`h-full overflow-y-auto ${
-          isBillDrill ? 'pt-[72px] pb-8' : 'pt-[118px] pb-[98px]'
-        } lg:pt-[78px] lg:pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}
+          isBillDrill ? 'pb-8' : 'pb-[98px]'
+        } pt-[var(--header-height,118px)] lg:pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}
       >
         <div
           className={`w-full mx-auto px-4 lg:px-8 space-y-4 lg:space-y-6 ${
@@ -688,7 +690,7 @@ export function ReportPage({
             /* ========== 账单大类下钻（Stitch v2 17：黄底汇总卡 + 周度趋势柱状图 + 分类明细） ========== */
             <div className="space-y-4 lg:space-y-6">
               <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-stretch">
-                <section className="lg:col-span-5 bg-[#F5C431] rounded-3xl p-6 flex flex-col justify-between gap-5 shadow-xs">
+                <section className="lg:col-span-5 summary-card">
                   <div className="flex items-center justify-between text-xs font-semibold text-[#1E293B]">
                     <span>
                       {compactTimeLabel} · {activeMajorObj.majorCategory}
@@ -758,7 +760,7 @@ export function ReportPage({
                       key={b.id}
                       type="button"
                       onClick={() => setEditingBill(b)}
-                      className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-3 active:opacity-70 transition-colors"
+                      className="record-row w-full text-left rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-3 active:opacity-70 transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <CategoryBadge
@@ -803,12 +805,11 @@ export function ReportPage({
             <div className="space-y-4 lg:space-y-6">
               <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-stretch">
                 {/* 鹅黄英雄主卡 + 内联支出/收入胶囊切换 */}
-                <section className="lg:col-span-5 bg-[#F5C431] rounded-3xl p-6 flex flex-col justify-between gap-6 shadow-xs">
+                <section className="lg:col-span-5 summary-card">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-[#1E293B]">
-                      <ClayIcon name="ledger" size={24} />
                       <span className="text-xs font-semibold">
-                        {compactTimeLabel} · 总{flowType === 'expense' ? '支出' : '收入'}
+                        总{flowType === 'expense' ? '支出' : '收入'}
                       </span>
                     </div>
                     <div className="flex gap-0.5 bg-white/55 p-0.5 rounded-full">
@@ -1015,7 +1016,7 @@ export function ReportPage({
                         key={b.id}
                         type="button"
                         onClick={() => setEditingBill(b)}
-                        className="w-full text-left py-3 px-2 -mx-2 rounded-xl hover:bg-[#F8F9FB] flex items-center justify-between gap-3 active:opacity-70 transition-colors"
+                        className="record-row w-full text-left rounded-xl hover:bg-[#F8F9FB] flex items-center justify-between gap-3 active:opacity-70 transition-colors"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <CategoryBadge
@@ -1026,8 +1027,8 @@ export function ReportPage({
                             rounded="full"
                           />
                           <div className="min-w-0">
-                            <div className="text-sm font-semibold text-[#1E293B] truncate">{b.note || b.minor_category}</div>
-                            <div className="text-xs text-[#5B677B] mt-0.5 tabular-nums">
+                            <div className="record-title truncate">{b.note || b.minor_category}</div>
+                            <div className="record-meta mt-0.5">
                               {b.bill_date} · {b.minor_category}
                             </div>
                             {b.tags && b.tags.split(',').filter(Boolean).length > 0 && (
@@ -1037,7 +1038,7 @@ export function ReportPage({
                                   .filter(Boolean)
                                   .slice(0, 4)
                                   .map((t) => (
-                                    <span key={t} className="text-[11px] text-[#5B677B] bg-[#F1F4F9] rounded-full px-2 py-0.5 leading-tight">
+                                    <span key={t} className="record-tag">
                                       #{t}
                                     </span>
                                   ))}
@@ -1046,7 +1047,7 @@ export function ReportPage({
                           </div>
                         </div>
                         <span
-                          className={`text-sm font-bold tabular-nums shrink-0 ${
+                          className={`text-[17px] font-semibold tabular-nums shrink-0 ${
                             b.amount === null
                               ? 'text-[#A56A07]'
                               : b.flow_type === 'income'
@@ -1066,12 +1067,9 @@ export function ReportPage({
         ) : tab === 'task' && taskStats ? (
           /* ========== 习惯统计看板（Stitch v2 18） ========== */
           <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
-            <section className="lg:col-span-5 bg-[#F5C431] rounded-3xl p-6 shadow-xs flex flex-col justify-between gap-5">
+            <section className="lg:col-span-5 summary-card">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#1E293B]">本月习惯完成率</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-white/75 text-[#713F12] text-[11px] font-bold tabular-nums">
-                  {taskStats.activeCount} 个进行中
-                </span>
+                <span className="text-xs font-semibold text-[#1E293B]">习惯完成率</span>
               </div>
               <p className="text-[38px] font-bold text-[#1E293B] tabular-nums tracking-tight leading-none">
                 {taskStats.overallCompletionRate.toFixed(1)}%
@@ -1146,11 +1144,11 @@ export function ReportPage({
                             tags: c.tags || '',
                           })
                         }
-                        className="w-full text-left space-y-2 active:opacity-75 transition"
+                        className="record-row w-full text-left space-y-2 active:opacity-75 transition"
                       >
                         <div className="flex items-center justify-between gap-2 text-sm">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-bold text-[#1E293B] truncate">{c.name}</span>
+                            <span className="record-title truncate">{c.name}</span>
                             <span className="px-2 py-0.5 rounded-full bg-[#F1F4F9] text-[#5B677B] text-[10px] font-semibold shrink-0">
                               {freqText}
                             </span>
@@ -1180,12 +1178,9 @@ export function ReportPage({
         ) : tab === 'todo' && todoStats ? (
           /* ========== 待办统计看板（Stitch v2 19） ========== */
           <div className="space-y-4 lg:space-y-6">
-            <section className="bg-[#F5C431] rounded-3xl p-6 shadow-xs space-y-4">
+            <section className="summary-card">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#1E293B]">本月待办完成率</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-white/75 text-[#713F12] text-[11px] font-bold tabular-nums">
-                  共 {todoStats.totalCount} 项
-                </span>
+                <span className="text-xs font-semibold text-[#1E293B]">待办完成率</span>
               </div>
               <p className="text-[38px] font-bold text-[#1E293B] tabular-nums tracking-tight leading-none">
                 {todoStats.completionRate.toFixed(1)}%
@@ -1227,7 +1222,7 @@ export function ReportPage({
                         <button
                           type="button"
                           onClick={() => setExpandedDate(open ? null : d.date)}
-                          className="w-full py-2.5 flex items-center justify-between text-sm hover:opacity-80 transition"
+                          className="record-row w-full flex items-center justify-between text-sm hover:opacity-80 transition"
                         >
                           <div className="flex items-center gap-2 font-semibold text-[#1E293B] tabular-nums">
                             {open ? (
@@ -1299,15 +1294,12 @@ export function ReportPage({
         ) : tab === 'note' && noteStats ? (
           /* ========== 笔记统计看板（Stitch v2 20） ========== */
           <div className="space-y-4 lg:space-y-6">
-            <section className="bg-[#F5C431] rounded-3xl p-6 shadow-xs space-y-4">
+            <section className="summary-card">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#1E293B]">本月灵感笔记</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-white/75 text-[#713F12] text-[11px] font-bold tabular-nums">
-                  {noteMeta.uniqueTagCount} 个标签
-                </span>
+                <span className="text-xs font-semibold text-[#1E293B]">笔记</span>
               </div>
               <p className="text-[38px] font-bold text-[#1E293B] tabular-nums tracking-tight leading-none">
-                {noteStats.pureNoteCount} <span className="text-lg font-bold">篇</span>
+                {noteStats.pureNoteCount} <span className="text-lg leading-none font-bold">篇</span>
               </p>
               <div className="pt-3 border-t border-black/10 flex items-center gap-5 text-xs font-medium text-[#1E293B]/85 tabular-nums">
                 <span>累计 {noteMeta.charCount.toLocaleString('zh-CN')} 字</span>
@@ -1322,7 +1314,7 @@ export function ReportPage({
                 type="search"
                 value={noteSearch}
                 onChange={(e) => setNoteSearch(e.target.value)}
-                placeholder="搜索笔记内容、标签或日期…"
+                aria-label="搜索笔记"
                 className="flex-1 min-w-0 bg-transparent text-sm text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none"
               />
               {noteSearch && (
@@ -1386,10 +1378,10 @@ export function ReportPage({
                         key={item.id}
                         type="button"
                         onClick={() => setEditingNote(item)}
-                        className="w-full text-left bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs space-y-2.5 hover:border-[#F5C431]/70 transition"
+                        className="w-full text-left record-card space-y-2 hover:border-[#F5C431]/70 transition"
                       >
-                        <div className="text-sm text-[#1E293B] leading-relaxed break-words">{item.content}</div>
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="record-title leading-relaxed break-words">{item.content}</div>
+                        <div className="flex flex-col items-start gap-1.5">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {item.tags &&
                               item.tags
@@ -1397,12 +1389,12 @@ export function ReportPage({
                                 .filter(Boolean)
                                 .slice(0, 4)
                                 .map((t) => (
-                                  <span key={t} className="px-2.5 py-0.5 rounded-full bg-[#F1F4F9] text-[11px] font-medium text-[#5B677B]">
+                                  <span key={t} className="record-tag">
                                     #{t}
                                   </span>
                                 ))}
                           </div>
-                          <span className="text-[11px] text-[#94A3B8] tabular-nums">{day.date.slice(5)}</span>
+                          <span className="record-meta">{day.date.slice(5)}</span>
                         </div>
                       </button>
                     ))}

@@ -10,6 +10,12 @@ import {
 import { ClayX } from './ClayGlyph';
 import { ClayIcon } from './Pickers';
 
+function stamp(value?: number | string) {
+  if (!value) return '时间暂缺';
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? '时间暂缺' : date.toLocaleString('zh-CN', { hour12: false });
+}
+
 interface Props {
   open: boolean;
   apiBase: string;
@@ -35,6 +41,7 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
 
   const runCheck = async () => {
     setChecking(true);
+    setRemote(null);
     setError('');
     try {
       const [local, latest] = await Promise.all([
@@ -75,18 +82,14 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
   if (!open) return null;
 
   const hasNewVersion = Boolean(
-    remote?.available &&
+    nativeAndroid && localInfo && remote?.available &&
       remote.downloadUrl &&
       (!localInfo || remote.versionCode > localInfo.versionCode),
   );
 
   const handleInstall = async () => {
     if (!remote?.downloadUrl || downloading) return;
-    if (!nativeAndroid) {
-      window.open(remote.downloadUrl, '_blank', 'noopener,noreferrer');
-      onToast('已打开安装包下载');
-      return;
-    }
+    if (!nativeAndroid) return;
     setDownloading(true);
     setProgress(0);
     try {
@@ -113,7 +116,7 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-3xl bg-white border border-[#E8ECF2] shadow-2xl p-6 space-y-4"
+        className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl bg-white border border-[#E8ECF2] shadow-2xl p-6 space-y-4"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
@@ -127,7 +130,7 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
                   ? `v${remote.versionName}${remote.sizeBytes ? ` · ${formatBytes(remote.sizeBytes)}` : ''}`
                   : localInfo
                     ? `当前 v${localInfo.versionName} (build ${localInfo.versionCode})`
-                    : 'Web 自动同步最新版'}
+                    : nativeAndroid ? 'Android' : `Web v${import.meta.env.VITE_WEB_VERSION}`}
               </div>
             </div>
           </div>
@@ -141,30 +144,47 @@ export function AppUpdateModal({ open, apiBase, onClose, onToast }: Props) {
           </button>
         </div>
 
-        <div className="rounded-2xl bg-[#F8F9FB] border border-[#E8ECF2] p-4 text-xs space-y-1.5">
-          {checking ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-[#5B677B]">
-              <ClayIcon name="ui_refresh" size={18} className="animate-spin" />
-              <span>正在检查最新版本…</span>
-            </div>
-          ) : error ? (
-            <div className="text-[#D83D3D] py-1">{error}</div>
-          ) : !remote?.available ? (
-            <div className="text-[#5B677B] py-1 space-y-1">
-              <div className="font-bold text-[#1E293B]">前端已自动保持最新</div>
-              <div>{remote?.notes || '当前暂无可直连下载的新版 APK 安装包。'}</div>
-            </div>
-          ) : hasNewVersion ? (
-            <div className="text-[#5B677B] leading-relaxed whitespace-pre-wrap">
-              {remote.notes || '包含新图标、习惯更名与最新交互体验优化。'}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 py-1 text-[#0C875E] font-semibold">
-              <ClayIcon name="ui_check" size={20} />
-              <span>已是最新版本（build {localInfo?.versionCode || remote.versionCode}）</span>
-            </div>
-          )}
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs text-slate-500">
+          <div className="min-w-0 break-words">
+            {nativeAndroid ? '当前安装版本' : '当前 Web 构建'}
+            <strong className="block text-base text-slate-800 my-1">{nativeAndroid ? localInfo?.versionName || '未知' : import.meta.env.VITE_WEB_VERSION}</strong>
+            {stamp(nativeAndroid ? localInfo?.installedAt : import.meta.env.VITE_BUILD_TIME)}
+          </div>
+          <span aria-hidden className="text-xl">{hasNewVersion ? '→' : '·'}</span>
+          <div className="rounded-xl p-2 bg-amber-50 min-w-0 break-words">
+            最新 Android 发布
+            <strong className="block text-base text-amber-900 my-1">{checking ? '查询中' : remote?.available ? remote.versionName : '暂无信息'}</strong>
+            {stamp(remote?.publishedAt)}
+          </div>
         </div>
+        {(nativeAndroid || checking || error) && (
+          <div className="rounded-2xl bg-[#F8F9FB] border border-[#E8ECF2] p-4 text-xs space-y-1.5">
+            {checking ? (
+              <div className="flex items-center justify-center gap-2 py-3 text-[#5B677B]">
+                <ClayIcon name="ui_refresh" size={18} className="animate-spin" />
+                <span>正在检查最新版本…</span>
+              </div>
+            ) : error ? (
+              <div className="text-[#D83D3D] py-1">{error}</div>
+            ) : !remote?.available ? (
+              <div className="text-[#5B677B] py-1 space-y-1">
+                <div className="font-bold text-[#1E293B]">暂无可用的安装包信息</div>
+                <div>{remote?.notes || '当前暂无可直连下载的新版 APK 安装包。'}</div>
+              </div>
+            ) : !localInfo ? (
+              <div>未能读取本机版本，请重新检查。</div>
+            ) : hasNewVersion ? (
+              <div className="text-[#5B677B] leading-relaxed whitespace-pre-wrap">
+                {remote.notes || '暂无更新说明。'}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 py-1 text-[#0C875E] font-semibold">
+                <ClayIcon name="ui_check" size={20} />
+                <span>已是最新版本（build {localInfo?.versionCode || remote.versionCode}）</span>
+              </div>
+            )}
+          </div>
+        )}
 
         {downloading && (
           <div className="space-y-1.5">

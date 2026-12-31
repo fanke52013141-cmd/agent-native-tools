@@ -148,7 +148,7 @@ export function ProfilePage({
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs text-[#5B677B] tabular-nums">
                 {hasApkUpdate && <span className="w-2 h-2 rounded-full bg-[#0C875E]" />}
-                <span>{localInfo ? `v${localInfo.versionName}` : 'Web 最新'}</span>
+                <span>{localInfo ? `v${localInfo.versionName}` : isAndroidNative() ? 'Android' : `Web ${import.meta.env.VITE_WEB_VERSION}`}</span>
                 <ClayChevronRight className="w-4 h-4 text-[#94A3B8]" />
               </span>
             </button>
