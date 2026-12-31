@@ -71,9 +71,9 @@ body,
 }
 
 /* Stitch v6 全套 3D 黏土萌系角色图标：柔融白/浅灰底色，彻底消除方框边界 */
+/* 全部黏土角色与图标已转为真透明背景 WebP/PNG，无需 mix-blend-mode 融合滤镜 */
 .mascot-blend {
-  mix-blend-mode: multiply;
-  filter: brightness(1.04) contrast(1.04);
+  /* retained as no-op for compatibility */
 }
 
 @keyframes aiLifeWaveDrift {

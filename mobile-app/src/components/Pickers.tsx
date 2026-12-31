@@ -296,7 +296,7 @@ export function BrandMark({ size = 36, blend = true }: { size?: number; blend?: 
       width={size}
       height={size}
       style={{ width: size, height: size }}
-      className={`shrink-0 object-contain select-none rounded-[22%] ${blend ? 'mascot-blend' : ''}`}
+      className="shrink-0 object-contain select-none rounded-[22%]"
       draggable={false}
     />
   );
@@ -315,7 +315,7 @@ export function MascotHero({ size = 132 }: { size?: number }) {
         width={size}
         height={size}
         style={{ width: size, height: size }}
-        className="object-contain mascot-blend"
+        className="object-contain"
         draggable={false}
       />
     </div>
@@ -372,12 +372,12 @@ export function ClayIcon({
 }) {
   return (
     <img
-      src={`./clay/${name}.jpg`}
+      src={`./clay/${name}.webp`}
       alt={alt}
       width={size}
       height={size}
       style={{ width: size, height: size }}
-      className={`shrink-0 object-contain select-none mascot-blend ${className}`}
+      className={`shrink-0 object-contain select-none ${className}`}
       draggable={false}
     />
   );

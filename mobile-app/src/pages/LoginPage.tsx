@@ -131,7 +131,7 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
               <button
                 type="button"
                 onClick={() => setShowPwd((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full mix-blend-multiply hover:opacity-80 transition"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:opacity-80 transition"
                 aria-label="切换密码显示"
               >
                 {showPwd ? <ClayIcon name="ui_eye_off" size={20} /> : <ClayIcon name="ui_eye" size={20} />}
