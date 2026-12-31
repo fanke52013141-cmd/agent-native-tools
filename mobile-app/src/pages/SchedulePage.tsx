@@ -4,8 +4,6 @@ import {
   ClayChevronRight,
   ClayCircle,
   ClayPlus,
-  ClayTodoListIcon,
-  ClayViewToken,
 } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import { EmptyState } from '../components/EmptyState';
@@ -19,9 +17,11 @@ import {
 } from '../components/EditDrawers';
 import { ClayIcon, DatePillInput } from '../components/Pickers';
 import { ApiClient, buildClientTime, ChatContextHint } from '../lib/api';
+import { readCache, writeCache } from '../lib/cache';
 
 interface Props {
   api: ApiClient;
+  username?: string;
   refreshKey: number;
   isActive?: boolean;
   hasReminderDot?: boolean;
@@ -152,6 +152,7 @@ function formatWeekLabel(ymd: string): string {
 /** 日程工作台：支持按「月 / 周 / 日」查看，保留即将到期优先、+1/补打卡防误触与扁平 divide-y 卡片风格 */
 export function SchedulePage({
   api,
+  username = '',
   refreshKey,
   isActive = true,
   hasReminderDot = false,
@@ -215,16 +216,33 @@ export function SchedulePage({
     });
   }, [registerBackHandler]);
 
-  const load = async (dateVal = selectedDate, mode = viewMode) => {
+  const lastFetchRef = useRef<{ key: string; refreshKey: number; ts: number }>({ key: '', refreshKey: -1, ts: 0 });
+
+  const load = async (dateVal = selectedDate, mode = viewMode, force = false) => {
+    const cacheKey = `schedule:${dateVal}|${mode}`;
+    const cached = readCache<Awaited<ReturnType<ApiClient['getScheduleView']>>>(username, cacheKey);
+    if (cached) {
+      setData(cached);
+    }
+    const now = Date.now();
+    const isFresh =
+      !force &&
+      lastFetchRef.current.key === cacheKey &&
+      lastFetchRef.current.refreshKey === refreshKey &&
+      now - lastFetchRef.current.ts < 30_000;
+    if (isFresh && cached) return;
+
     const seq = ++reqSeqRef.current;
-    setLoading(true);
+    if (!cached) setLoading(true);
     try {
       const res = await api.getScheduleView(dateVal, mode);
       if (seq === reqSeqRef.current) {
         setData(res);
+        writeCache(username, cacheKey, res);
+        lastFetchRef.current = { key: cacheKey, refreshKey, ts: Date.now() };
       }
     } catch (err) {
-      if (seq === reqSeqRef.current) {
+      if (seq === reqSeqRef.current && !cached) {
         onToast(err instanceof Error ? err.message : '加载失败');
       }
     } finally {
@@ -541,8 +559,8 @@ export function SchedulePage({
           <div className="flex items-center justify-between gap-3 w-full lg:w-auto lg:flex-1 lg:justify-start lg:gap-5">
             <h1 className="text-[22px] lg:text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
 
-            {/* 可爱立体黏土按键：日 / 周 / 月（移动端右上角 / 桌面端标题右侧） */}
-            <div className="inline-flex items-center gap-1 ml-auto lg:ml-0 shrink-0">
+            {/* 日 / 周 / 月 极简柔灰胶囊切换器（与页面内其余分段器风格 100% 统一） */}
+            <div className="inline-flex items-center gap-0.5 bg-[#F1F4F9] p-1 rounded-full ml-auto lg:ml-0 shrink-0">
               {(
                 [
                   ['day', '日'],
@@ -558,9 +576,11 @@ export function SchedulePage({
                     onClick={() => switchMode(id)}
                     aria-label={`${label}视图`}
                     aria-pressed={active}
-                    className="inline-flex items-center justify-center rounded-xl active:scale-90 transition-transform"
+                    className={`w-9 h-7 rounded-full text-[13px] inline-flex items-center justify-center transition-all active:scale-95 ${
+                      active ? 'bg-white text-[#1E293B] font-bold shadow-xs' : 'text-[#64748B] font-medium hover:text-[#1E293B]'
+                    }`}
                   >
-                    <ClayViewToken mode={id} active={active} />
+                    {label}
                   </button>
                 );
               })}
@@ -811,7 +831,7 @@ export function SchedulePage({
                 <section className={`space-y-3 ${overdueTodos.length === 0 && visibleTodos.length === 0 ? 'flex-1 flex flex-col' : ''}`}>
                   <div className="flex items-center justify-between px-0.5">
                     <div className="flex items-center gap-2">
-                      <ClayTodoListIcon size={24} />
+                      <ClayIcon name="ui_checklist" size={26} />
                       <h2 className="text-sm font-bold text-[#1E293B]">待办清单</h2>
                     </div>
                     <div className="flex items-center gap-1.5">

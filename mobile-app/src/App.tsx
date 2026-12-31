@@ -9,6 +9,7 @@ import { BrandMark, ClayIcon, ClayIconName } from './components/Pickers';
 import { ReminderModal } from './components/ReminderModal';
 import { StrongReminderSettingsModal } from './components/StrongReminderSettingsModal';
 import { ApiClient, buildClientTime, ChatContextHint, DueReminder } from './lib/api';
+import { clearUserCache } from './lib/cache';
 import { fetchLatestAppVersion, getLocalAppInfo, isUpdaterSupported } from './lib/appUpdater';
 import { setLoggerAuth } from './lib/logger';
 import { syncNativeReminderNotifications } from './lib/notifications';
@@ -348,6 +349,7 @@ export default function App() {
   const handleLogout = async () => {
     await clearAuthSession();
     await clearStrongReminderAuth();
+    clearUserCache();
     dismissedReminderIdsRef.current.clear();
     setToken('');
     setDueReminders([]);
@@ -499,6 +501,7 @@ export default function App() {
         <div className={activeTab === 'schedule' ? 'h-full' : 'hidden'}>
           <SchedulePage
             api={api}
+            username={username}
             refreshKey={refreshKey}
             isActive={activeTab === 'schedule'}
             hasReminderDot={dueReminders.length > 0}
@@ -514,6 +517,7 @@ export default function App() {
         <div className={activeTab === 'report' ? 'h-full' : 'hidden'}>
           <ReportPage
             api={api}
+            username={username}
             refreshKey={refreshKey}
             isActive={activeTab === 'report'}
             hasReminderDot={dueReminders.length > 0}

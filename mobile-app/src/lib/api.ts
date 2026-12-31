@@ -114,70 +114,92 @@ export class ApiClient {
     return `${cleanBase}${path}`;
   }
 
-  private async request<T>(path: string, init?: RequestInit & { timeoutMs?: number; skipAuthIntercept?: boolean }): Promise<T> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...(init?.headers as Record<string, string> | undefined),
-    };
-    if (this.token) {
-      headers.Authorization = `Bearer ${this.token}`;
-    }
+  private async request<T>(
+    path: string,
+    init?: RequestInit & { timeoutMs?: number; skipAuthIntercept?: boolean; noRetry?: boolean },
+  ): Promise<T> {
+    const method = (init?.method || 'GET').toUpperCase();
+    const canRetryGet = method === 'GET' && !init?.noRetry && !path.startsWith('/api/logs');
+    const maxAttempts = canRetryGet ? 2 : 1;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), init?.timeoutMs || 28_000);
-
-    let resp: Response;
-    try {
-      resp = await fetch(this.buildUrl(path), {
-        ...init,
-        headers,
-        signal: controller.signal,
-      });
-    } catch (err) {
-      clearTimeout(timer);
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        if (!path.startsWith('/api/logs')) {
-          clientLogger.error('api_timeout', new Error(`Timeout: ${path}`), { path, method: init?.method || 'GET' });
-        }
-        throw new Error('网络响应超时，请稍后重试');
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(init?.headers as Record<string, string> | undefined),
+      };
+      if (this.token) {
+        headers.Authorization = `Bearer ${this.token}`;
       }
-      if (!path.startsWith('/api/logs')) {
-        clientLogger.error('api_network_error', err, { path, method: init?.method || 'GET' });
-      }
-      throw new Error('无法连接服务器，请检查网络或服务地址');
-    } finally {
-      clearTimeout(timer);
-    }
 
-    // 滑动无感续期：服务端下发新 Token 时自动持久化更新
-    const renewed = resp.headers.get('X-Renewed-Token');
-    if (renewed && this.options.onTokenRenewed) {
-      this.token = renewed;
-      this.options.onTokenRenewed(renewed);
-    }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), init?.timeoutMs || (canRetryGet ? 18_000 : 28_000));
 
-    // 全局 401 拦截：彻底消灭登录过期后假死空白页！
-    if (resp.status === 401 && !init?.skipAuthIntercept && path !== '/api/auth/login') {
-      this.options.onUnauthorized?.();
-      throw new Error('登录已过期，请重新登录');
-    }
-
-    const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; message?: string; latest?: Record<string, unknown> } & T;
-    if (resp.status === 409) {
-      throw new ApiConflictError(data.message || '数据刚被更新，请核对最新内容', data.latest);
-    }
-    if (!resp.ok || data.ok === false) {
-      if (resp.status >= 500 && !path.startsWith('/api/logs')) {
-        clientLogger.error('api_server_error', new Error(data.message || `HTTP ${resp.status}`), {
-          path,
-          method: init?.method || 'GET',
-          status: resp.status,
-          requestId: resp.headers.get('X-Request-Id') || '',
+      let resp: Response;
+      try {
+        resp = await fetch(this.buildUrl(path), {
+          ...init,
+          headers,
+          signal: controller.signal,
         });
+      } catch (err) {
+        clearTimeout(timer);
+        const isLast = attempt >= maxAttempts;
+        if (!isLast) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          if (!path.startsWith('/api/logs')) {
+            clientLogger.error('api_timeout', new Error(`Timeout: ${path}`), { path, method, attempts: attempt });
+          }
+          throw new Error('网络响应超时，请稍后重试');
+        }
+        if (!path.startsWith('/api/logs')) {
+          clientLogger.error('api_network_error', err, { path, method, attempts: attempt });
+        }
+        throw new Error('无法连接服务器，请检查网络或服务地址');
+      } finally {
+        clearTimeout(timer);
       }
-      throw new Error(data.message || `请求失败 (${resp.status})`);
+
+      // 上游 502/503/504 临时波动时，只读 GET 自动轻重试一次
+      if (canRetryGet && attempt < maxAttempts && (resp.status === 502 || resp.status === 503 || resp.status === 504)) {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+
+      // 滑动无感续期：服务端下发新 Token 时自动持久化更新
+      const renewed = resp.headers.get('X-Renewed-Token');
+      if (renewed && this.options.onTokenRenewed) {
+        this.token = renewed;
+        this.options.onTokenRenewed(renewed);
+      }
+
+      // 全局 401 拦截：彻底消灭登录过期后假死空白页！
+      if (resp.status === 401 && !init?.skipAuthIntercept && path !== '/api/auth/login') {
+        this.options.onUnauthorized?.();
+        throw new Error('登录已过期，请重新登录');
+      }
+
+      const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; message?: string; latest?: Record<string, unknown> } & T;
+      if (resp.status === 409) {
+        throw new ApiConflictError(data.message || '数据刚被更新，请核对最新内容', data.latest);
+      }
+      if (!resp.ok || data.ok === false) {
+        if (resp.status >= 500 && !path.startsWith('/api/logs')) {
+          clientLogger.error('api_server_error', new Error(data.message || `HTTP ${resp.status}`), {
+            path,
+            method,
+            status: resp.status,
+            requestId: resp.headers.get('X-Request-Id') || '',
+          });
+        }
+        throw new Error(data.message || `请求失败 (${resp.status})`);
+      }
+      return data;
     }
-    return data;
+
+    throw new Error('网络响应超时，请稍后重试');
   }
 
   async checkHealth(): Promise<{ ok: boolean; version?: string; model?: string }> {

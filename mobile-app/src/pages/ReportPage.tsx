@@ -25,10 +25,12 @@ import {
 } from '../components/EditDrawers';
 import { ClayIcon, DatePillInput } from '../components/Pickers';
 import { ApiClient, buildClientTime, TimeQuery } from '../lib/api';
+import { readCache, writeCache } from '../lib/cache';
 import { downloadDirectReportExcel } from '../lib/download';
 
 interface Props {
   api: ApiClient;
+  username?: string;
   refreshKey: number;
   isActive?: boolean;
   hasReminderDot?: boolean;
@@ -54,6 +56,7 @@ function shiftMonth(ym: string, delta: number): string {
 /** 严格对齐 Stitch 优化版看板页：极简单行顶栏（日期胶囊 + 导出图标 + AI 图标）+ 鹅黄英雄主卡 + 极简环形图与分类排行 */
 export function ReportPage({
   api,
+  username = '',
   refreshKey,
   isActive = true,
   hasReminderDot = false,
@@ -170,34 +173,97 @@ export function ReportPage({
     return `${customStart.slice(5)}~${customEnd.slice(5)}`;
   }, [timeMode, selectedMonth, selectedYear, customStart, customEnd]);
 
-  const loadBoard = async () => {
+  const tabFetchMetaRef = useRef<Record<string, { refreshKey: number; ts: number }>>({});
+
+  const loadActiveTab = async (targetTab: BoardTab = tab) => {
+    const scopeKey = `${targetTab}|${timeQuery.period}|${timeQuery.start || ''}|${timeQuery.end || ''}|${targetTab === 'bill' ? flowType : ''}`;
+    const cacheKey = `report:${scopeKey}`;
+
+    // 先从本地缓存 0ms 瞬时展示
+    let hasCached = false;
+    if (targetTab === 'bill') {
+      const c = readCache<{
+        stats: Awaited<ReturnType<ApiClient['getBillStats']>>;
+        snap: Awaited<ReturnType<ApiClient['queryAnalytics']>> | null;
+      }>(username, cacheKey);
+      if (c?.stats) {
+        setBillStats(c.stats);
+        setBillSnap(c.snap);
+        hasCached = true;
+      }
+    } else if (targetTab === 'task') {
+      const c = readCache<Awaited<ReturnType<ApiClient['getTaskStats']>>>(username, cacheKey);
+      if (c) {
+        setTaskStats(c);
+        hasCached = true;
+      }
+    } else if (targetTab === 'todo') {
+      const c = readCache<Awaited<ReturnType<ApiClient['getTodoStats']>>>(username, cacheKey);
+      if (c) {
+        setTodoStats(c);
+        hasCached = true;
+      }
+    } else if (targetTab === 'note') {
+      const c = readCache<Awaited<ReturnType<ApiClient['getNoteStats']>>>(username, cacheKey);
+      if (c) {
+        setNoteStats(c);
+        hasCached = true;
+      }
+    }
+
+    // 30 秒内且无数据变更时直接复用，告别重复请求卡顿
+    const meta = tabFetchMetaRef.current[scopeKey];
+    if (hasCached && meta && meta.refreshKey === refreshKey && Date.now() - meta.ts < 30_000) {
+      setLoading(false);
+      return;
+    }
+
     const seq = ++reqSeqRef.current;
-    setLoading(true);
+    if (!hasCached) setLoading(true);
     try {
-      const [b, t, td, n, snap] = await Promise.all([
-        api.getBillStats(timeQuery, flowType),
-        api.getTaskStats(timeQuery),
-        api.getTodoStats(timeQuery),
-        api.getNoteStats(timeQuery),
-        api
-          .queryAnalytics({
-            domain: 'bill',
-            period: timeMode === 'custom' ? 'custom' : timeMode === 'year' ? String(selectedYear) : selectedMonth,
-            startDate: timeMode === 'custom' ? customStart : undefined,
-            endDate: timeMode === 'custom' ? customEnd : undefined,
-            flowType,
-          })
-          .catch(() => null),
-      ]);
-      if (seq === reqSeqRef.current) {
-        setBillStats(b);
-        setBillSnap(snap);
-        setTaskStats(t);
-        setTodoStats(td);
-        setNoteStats(n);
+      if (targetTab === 'bill') {
+        const [b, snap] = await Promise.all([
+          api.getBillStats(timeQuery, flowType),
+          api
+            .queryAnalytics({
+              domain: 'bill',
+              period: timeMode === 'custom' ? 'custom' : timeMode === 'year' ? String(selectedYear) : selectedMonth,
+              startDate: timeMode === 'custom' ? customStart : undefined,
+              endDate: timeMode === 'custom' ? customEnd : undefined,
+              flowType,
+            })
+            .catch(() => null),
+        ]);
+        if (seq === reqSeqRef.current) {
+          setBillStats(b);
+          setBillSnap(snap);
+          writeCache(username, cacheKey, { stats: b, snap });
+          tabFetchMetaRef.current[scopeKey] = { refreshKey, ts: Date.now() };
+        }
+      } else if (targetTab === 'task') {
+        const t = await api.getTaskStats(timeQuery);
+        if (seq === reqSeqRef.current) {
+          setTaskStats(t);
+          writeCache(username, cacheKey, t);
+          tabFetchMetaRef.current[scopeKey] = { refreshKey, ts: Date.now() };
+        }
+      } else if (targetTab === 'todo') {
+        const td = await api.getTodoStats(timeQuery);
+        if (seq === reqSeqRef.current) {
+          setTodoStats(td);
+          writeCache(username, cacheKey, td);
+          tabFetchMetaRef.current[scopeKey] = { refreshKey, ts: Date.now() };
+        }
+      } else if (targetTab === 'note') {
+        const n = await api.getNoteStats(timeQuery);
+        if (seq === reqSeqRef.current) {
+          setNoteStats(n);
+          writeCache(username, cacheKey, n);
+          tabFetchMetaRef.current[scopeKey] = { refreshKey, ts: Date.now() };
+        }
       }
     } catch (err) {
-      if (seq === reqSeqRef.current) {
+      if (seq === reqSeqRef.current && !hasCached) {
         onToast(err instanceof Error ? err.message : '加载失败');
       }
     } finally {
@@ -220,9 +286,9 @@ export function ReportPage({
     }
     if (isActive) {
       hasLoadedOnceRef.current = true;
-      loadBoard();
+      loadActiveTab(tab);
     }
-  }, [isActive, timeQuery.period, timeQuery.start, timeQuery.end, flowType, refreshKey]);
+  }, [isActive, tab, timeQuery.period, timeQuery.start, timeQuery.end, flowType, refreshKey]);
 
   const handleExportChoice = async (mode: 'current' | 'all' | 'backup') => {
     setExportMenuOpen(false);

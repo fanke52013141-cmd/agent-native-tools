@@ -16,6 +16,7 @@ import {
 import { MarkdownText } from '../components/MarkdownText';
 import { ClayIcon, ClayIconName } from '../components/Pickers';
 import { AgentCard, ApiClient, buildClientTime, ChatContextHint, ChatMessageItem, DueReminder } from '../lib/api';
+import { readCache, writeCache } from '../lib/cache';
 import { cancelStrongReminder } from '../lib/strongReminders';
 
 const QUICK_PROMPT_CARDS: Array<{ tag: string; clay: ClayIconName; tagClass: string; label: string; prompt: string }> = [
@@ -153,6 +154,7 @@ interface Props {
 
 export function ChatPage({
   api,
+  username,
   refreshKey,
   dueReminders,
   hasApkUpdate = false,
@@ -170,13 +172,23 @@ export function ChatPage({
   onToast,
   registerBackHandler,
 }: Props) {
-  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
-  const [hasMore, setHasMore] = useState(false);
+  const cachedChat = useMemo(
+    () =>
+      readCache<{
+        messages: ChatMessageItem[];
+        hasMore: boolean;
+        baseline: { todayExpense: number; weekExpense: number; monthExpense: number };
+      }>(username, 'chat_history'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [messages, setMessages] = useState<ChatMessageItem[]>(cachedChat?.messages || []);
+  const [hasMore, setHasMore] = useState(cachedChat?.hasMore || false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [baseline, setBaseline] = useState({ todayExpense: 0, weekExpense: 0, monthExpense: 0 });
+  const [baseline, setBaseline] = useState(cachedChat?.baseline || { todayExpense: 0, weekExpense: 0, monthExpense: 0 });
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [loadingInit, setLoadingInit] = useState(true);
+  const [loadingInit, setLoadingInit] = useState(!cachedChat);
   const [copiedMsgId, setCopiedMsgId] = useState<number | null>(null);
   const [inputMultiline, setInputMultiline] = useState(false);
   const [rollbackPreview, setRollbackPreview] = useState<Awaited<ReturnType<ApiClient['previewRollback']>> | null>(null);
@@ -247,16 +259,35 @@ export function ChatPage({
       setHasMore(res.hasMore);
       setBaseline(res.baseline);
       onBaselineChange?.(res.baseline);
+      writeCache(username, 'chat_history', {
+        messages: res.messages.slice(-30),
+        hasMore: res.hasMore,
+        baseline: res.baseline,
+      });
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '加载失败');
+      if (!cachedChat) {
+        onToast(err instanceof Error ? err.message : '加载失败');
+      }
     } finally {
       setLoadingInit(false);
     }
   };
 
   useEffect(() => {
+    if (cachedChat?.baseline) {
+      onBaselineChange?.(cachedChat.baseline);
+    }
     loadHistory();
   }, []);
+
+  useEffect(() => {
+    if (loadingInit || messages.length === 0) return;
+    writeCache(username, 'chat_history', {
+      messages: messages.slice(-30),
+      hasMore,
+      baseline,
+    });
+  }, [messages, hasMore, baseline, loadingInit, username]);
 
   useEffect(() => {
     if (lastRefreshKeyRef.current === refreshKey) return;
