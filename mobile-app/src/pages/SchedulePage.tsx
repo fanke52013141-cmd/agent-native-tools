@@ -852,8 +852,7 @@ export function SchedulePage({
                       <button
                         type="button"
                         onClick={() => {
-                          const label = actionTargetDate === today ? '今天待办：' : `${actionTargetDate} 待办：`;
-                          onPrefillAssistant(label, {
+                          onPrefillAssistant('添加待办：', {
                             selectedDate: actionTargetDate,
                             source: 'schedule',
                             prefillType: 'todo',
@@ -1002,7 +1001,7 @@ export function SchedulePage({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onPrefillAssistant('建个每周 3 次的习惯：')}
+                        onClick={() => onPrefillAssistant('添加习惯：')}
                         className="w-7 h-7 rounded-full flex items-center justify-center text-[#5B677B] hover:bg-[#F1F4F9] hover:text-[#1E293B] transition-colors"
                         aria-label="新建习惯"
                         title="新建习惯"
@@ -1119,9 +1118,11 @@ export function SchedulePage({
                     <button
                       type="button"
                       onClick={() =>
-                        onPrefillAssistant(
-                          actionTargetDate === today ? '记笔记：' : `${actionTargetDate} 记笔记：`,
-                        )
+                        onPrefillAssistant('添加笔记：', {
+                          selectedDate: actionTargetDate,
+                          source: 'schedule',
+                          prefillType: 'note',
+                        })
                       }
                       className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
                       aria-label="新增笔记"
