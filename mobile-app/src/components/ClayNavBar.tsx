@@ -35,7 +35,7 @@ export function ClayBottomNav({
   return (
     <nav
       aria-label="页面切换"
-      className={`lg:hidden shrink-0 bg-white/95 backdrop-blur border-t border-[#E8ECF2]/80 px-4 pt-2 pb-2 safe-pb select-none ${className}`}
+      className={`lg:hidden shrink-0 bg-[#F8F9FB] border-t border-transparent px-4 pt-2 pb-2 safe-pb select-none ${className}`}
     >
       <div className="max-w-md mx-auto flex items-end justify-around h-[60px]">
         {BOTTOM_ITEMS.map((item) => {
