@@ -1,21 +1,35 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #ffd84d;
-  --color-primary-hover: #d9b841;
-  --color-on-primary: #000000;
-  --color-secondary: #645f3f;
-  --color-accent: #f59e0b;
-  --color-surface: #ffffff;
-  --color-surface-dim: #f8fafc;
-  --color-surface-container: #f1f5f9;
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-muted: #94a3b8;
-  --color-border: #e2e8f0;
-  --color-border-subtle: #f1f5f9;
-  --color-error: #ef4444;
-  --color-success: #10b981;
+  --color-primary: #F5C431;
+  --color-primary-hover: #EAB308;
+  --color-primary-container: #FEF7DC;
+  --color-on-primary: #1E293B;
+  --color-on-primary-container: #713F12;
+  --color-secondary: #6366F1;
+  --color-secondary-container: #EEF2FF;
+  --color-on-secondary-container: #3730A3;
+  --color-accent: #FB923C;
+  --color-neutral: #1E293B;
+  --color-surface: #FFFFFF;
+  --color-surface-dim: #F8F9FB;
+  --color-surface-container: #F1F4F9;
+  --color-background: #F8F9FB;
+  --color-text-primary: #1E293B;
+  --color-text-secondary: #5B677B;
+  --color-text-muted: #94A3B8;
+  --color-border: #E8ECF2;
+  --color-outline: #E2E8F0;
+  --color-border-subtle: #F1F4F9;
+  --color-error: #D83D3D;
+  --color-error-container: #FEF2F2;
+  --color-on-error-container: #B91C1C;
+  --color-success: #0C875E;
+  --color-success-container: #ECFDF5;
+  --color-on-success-container: #047857;
+  --color-warning: #A56A07;
+  --color-warning-container: #FFFBEB;
+  --color-on-warning-container: #B45309;
 }
 
 :root {
@@ -30,14 +44,14 @@ body,
   height: 100dvh;
   margin: 0;
   padding: 0;
-  background-color: #f8fafc;
-  color: #0f172a;
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background-color: #F8F9FB;
+  color: #1E293B;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 
 .safe-pt {
-  padding-top: max(14px, var(--safe-top));
+  padding-top: max(12px, var(--safe-top));
 }
 
 .safe-pb {
@@ -54,6 +68,12 @@ body,
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* 新版 3D 黏土小便签吉祥物：柔融浅灰背景，避免白底出现方框边界 */
+.mascot-blend {
+  mix-blend-mode: multiply;
+  filter: brightness(1.06) contrast(1.03);
 }
 
 @keyframes aiLifeWaveDrift {
@@ -73,24 +93,24 @@ body,
   animation: aiLifeWaveDrift 4.6s linear infinite reverse;
 }
 
-/* #14 高对比度文本选中高亮（彻底解决黄底气泡长按选词看不清的问题） */
+/* 高对比度文本选中高亮 */
 .bubble-user::selection,
 .bubble-user *::selection {
-  background-color: #0f172a;
-  color: #ffffff;
+  background-color: #1E293B;
+  color: #FFFFFF;
 }
 
 .bubble-assistant::selection,
 .bubble-assistant *::selection {
-  background-color: rgba(255, 216, 77, 0.72);
-  color: #0f172a;
+  background-color: rgba(245, 196, 49, 0.72);
+  color: #1E293B;
 }
 
-/* #22 移动端原生线性页面推入动效 */
+/* 移动端原生线性页面推入动效 */
 @keyframes subpageSlideIn {
   from {
-    transform: translateX(28px);
-    opacity: 0.7;
+    transform: translateX(24px);
+    opacity: 0.78;
   }
   to {
     transform: translateX(0);

@@ -51,7 +51,7 @@ function stripInternalLogMarkers(text: string): string {
 }
 
 function looksLikeHallucinatedAction(text: string): boolean {
-  return /(已记下|已记录|已创建|任务卡已创建|已打卡|打卡完成|打卡成功|已更新|已修改|已删除|已添加到|提醒已设|已设置提醒|已勾选|已顺延|已归档|已恢复|已找到|共找到|为你找到|已收集|查到\s*\d+|合计\s*¥)/.test(
+  return /(已记下|已记录|已创建|任务卡已创建|习惯已创建|已打卡|打卡完成|打卡成功|已更新|已修改|已删除|已添加到|提醒已设|已设置提醒|已勾选|已顺延|已归档|已恢复|已找到|共找到|为你找到|已收集|查到\s*\d+|合计\s*¥)/.test(
     text,
   );
 }
@@ -72,7 +72,7 @@ function isDirectSearchOrExportCommand(userMessage: string): boolean {
 }
 
 function looksLikeToolIntent(userMessage: string): boolean {
-  return /(搜一下|搜索|找一下|查找|带.+标签|#\S+|超过\s*\d+|高于\s*\d+|低于\s*\d+|花了多少|多少钱|花了\s*\d+|块|元|提醒我|建个.+任务|任务卡|打卡|待办|导出|用户反馈|提个?建议|反馈个?问题|报个?\s*bug)/i.test(
+  return /(搜一下|搜索|找一下|查找|带.+标签|#\S+|超过\s*\d+|高于\s*\d+|低于\s*\d+|花了多少|多少钱|花了\s*\d+|块|元|提醒我|建个.+(任务|习惯)|任务卡|习惯|打卡|待办|导出|用户反馈|提个?建议|反馈个?问题|报个?\s*bug)/i.test(
     userMessage,
   );
 }

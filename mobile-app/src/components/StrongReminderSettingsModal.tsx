@@ -85,30 +85,30 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[2px] flex items-center justify-center p-5">
+    <div onClick={onClose} className="fixed inset-0 z-[90] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-center justify-center p-5">
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-white shadow-xl border border-[#e2e8f0] overflow-hidden"
+        className="w-full max-w-sm rounded-3xl bg-white shadow-2xl border border-[#E8ECF2] overflow-hidden"
       >
-        <div className="px-5 py-4 bg-[#f8fafc] border-b border-[#f1f5f9] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-full bg-[#ffd84d] text-black flex items-center justify-center">
+        <div className="px-5 py-4 bg-[#F8F9FB] border-b border-[#F1F4F9] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center">
               <BellRing className="w-4 h-4" />
             </span>
-            <span className="text-base font-bold text-[#0f172a]">系统强提醒设置</span>
+            <span className="text-base font-bold text-[#1E293B]">系统强提醒设置</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="w-8 h-8 rounded-full hover:bg-[#f1f5f9] flex items-center justify-center text-[#475569]"
+            className="w-8 h-8 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] flex items-center justify-center text-[#5B677B]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
-          <div className="rounded-xl border border-[#f1f5f9] divide-y divide-[#f1f5f9] bg-white overflow-hidden">
+          <div className="rounded-2xl border border-[#E8ECF2] divide-y divide-[#F1F4F9] bg-white overflow-hidden">
             {ITEMS.map((it) => {
               const ok = status ? status[it.key] : false;
               return (
@@ -116,28 +116,28 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
                   key={it.key}
                   type="button"
                   onClick={() => handleOpen(it.target)}
-                  className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition"
+                  className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F8F9FB] active:bg-[#F1F4F9] transition"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-[#0f172a]">{it.title}</span>
+                      <span className="text-sm font-semibold text-[#1E293B]">{it.title}</span>
                       {ok ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#10b981] shrink-0" />
+                        <CheckCircle2 className="w-4 h-4 text-[#0C875E] shrink-0" />
                       ) : (
-                        <AlertCircle className="w-4 h-4 text-[#f59e0b] shrink-0" />
+                        <AlertCircle className="w-4 h-4 text-[#A56A07] shrink-0" />
                       )}
                     </div>
-                    <div className="text-xs text-[#64748b] mt-0.5 leading-snug">{it.desc}</div>
+                    <div className="text-xs text-[#5B677B] mt-0.5 leading-snug">{it.desc}</div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                        ok ? 'bg-[#d1fae5] text-[#047857]' : 'bg-[#fef3c7] text-[#92400e]'
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                        ok ? 'bg-[#ECFDF5] text-[#047857]' : 'bg-[#FEF7DC] text-[#713F12]'
                       }`}
                     >
                       {status ? (ok ? '已开启' : '去开启') : '检测中'}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[#94a3b8]" />
+                    <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
                   </div>
                 </button>
               );
@@ -148,17 +148,17 @@ export function StrongReminderSettingsModal({ open, onClose, onToast }: Props) {
             type="button"
             disabled={testing}
             onClick={handleTest}
-            className="w-full py-3 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-bold active:scale-[0.99] transition disabled:opacity-60"
+            className="w-full py-3 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-sm font-bold active:scale-[0.99] transition disabled:opacity-60"
           >
             {testing ? '已预约 5 秒后响铃…' : '5 秒后测试强提醒'}
           </button>
 
-          <p className="text-[11px] text-[#64748b] leading-relaxed">
+          <p className="text-[11px] text-[#5B677B] leading-relaxed">
             国产机型（小米 / 华为 / OPPO / vivo）若锁屏不弹出，请再点击{' '}
             <button
               type="button"
               onClick={() => handleOpen('appDetails')}
-              className="text-[#0f172a] font-semibold underline underline-offset-2"
+              className="text-[#1E293B] font-semibold underline underline-offset-2"
             >
               应用详情
             </button>{' '}

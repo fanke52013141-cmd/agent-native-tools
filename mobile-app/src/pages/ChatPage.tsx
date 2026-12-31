@@ -1,5 +1,5 @@
 import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowUp, Bell, BellRing, Check, ChevronUp, Copy, Loader2, LogOut, Plus, RotateCcw, User } from 'lucide-react';
+import { ArrowUp, Bell, Check, ChevronUp, Copy, Loader2, LogOut, Plus, RotateCcw, Undo2, User } from 'lucide-react';
 import { AgentCardView } from '../components/AgentCardView';
 import { CompositeResultCard } from '../components/CompositeResultCard';
 import {
@@ -13,17 +13,16 @@ import {
   TodoEditDrawer,
 } from '../components/EditDrawers';
 import { MarkdownText } from '../components/MarkdownText';
-import { BrandMark } from '../components/Pickers';
+import { BrandMark, MascotHero } from '../components/Pickers';
 import { AgentCard, ApiClient, buildClientTime, ChatContextHint, ChatMessageItem, DueReminder } from '../lib/api';
-import { cancelStrongReminder, isAndroidNative } from '../lib/strongReminders';
+import { cancelStrongReminder } from '../lib/strongReminders';
+import { ProfilePage } from './ProfilePage';
 
-const QUICK_EXAMPLES = [
-  '早上吃了一个包子花了5块',
-  '买青菜和鸡蛋花了42.5',
-  '明天9点提醒我交房租',
-  '建个每周健身3次的任务卡',
-  '搜一下我最近买咖啡花了多少钱',
-  '分析一下本月的消费情况',
+const QUICK_PROMPT_CARDS = [
+  { tag: '记账', tagClass: 'bg-[#FEF7DC] text-[#A56A07]', label: '早饭 5 元', prompt: '早上吃了一个包子花了5块' },
+  { tag: '待办', tagClass: 'bg-[#EEF2FF] text-[#6366F1]', label: '9 点交房租', prompt: '明天9点提醒我交房租' },
+  { tag: '习惯', tagClass: 'bg-[#ECFDF5] text-[#0C875E]', label: '每周健身 3 次', prompt: '建个每周健身3次的习惯' },
+  { tag: '洞察', tagClass: 'bg-[#FFFBEB] text-[#B45309]', label: '本月消费', prompt: '分析一下本月的消费情况' },
 ];
 
 function isPureWriteConfirmation(content: string, cards: AgentCard[]): boolean {
@@ -33,7 +32,7 @@ function isPureWriteConfirmation(content: string, cards: AgentCard[]): boolean {
   const lines = content.split('\n').map((s) => s.trim()).filter(Boolean);
   if (lines.length === 0) return true;
   return lines.every((l) =>
-    /^(已记下|已记录|已更新|已删除|已添加到|提醒已设|任务卡已创建|已打卡|已勾选|已改回|已顺延|已归档|已恢复|已转为|【)/.test(l),
+    /^(已记下|已记录|已记\s*\d+\s*项|已处理\s*\d+\s*项|已更新|已删除|已添加到|提醒已设|任务卡已创建|习惯已创建|已打卡|已勾选|已改回|已顺延|已归档|已恢复|已转为|【)/.test(l),
   );
 }
 
@@ -119,12 +118,12 @@ function formatRollbackSummaryItems(s: {
   if (s.todosCreated) parts.push(`删除新增待办 ${s.todosCreated} 项`);
   if (s.todosModified) parts.push(`还原待办状态 ${s.todosModified} 项`);
   if (s.todosDeleted) parts.push(`恢复已删待办 ${s.todosDeleted} 项`);
-  if (s.notesCreated) parts.push(`删除新增记事/提醒 ${s.notesCreated} 条`);
-  if (s.notesModified) parts.push(`还原记事/提醒 ${s.notesModified} 条`);
-  if (s.notesDeleted) parts.push(`恢复已删记事/提醒 ${s.notesDeleted} 条`);
-  if (s.tasksCreated) parts.push(`删除新建任务卡 ${s.tasksCreated} 张`);
-  if (s.tasksModified) parts.push(`还原任务卡修改 ${s.tasksModified} 张`);
-  if (s.tasksDeleted) parts.push(`恢复已删任务卡 ${s.tasksDeleted} 张`);
+  if (s.notesCreated) parts.push(`删除新增笔记 ${s.notesCreated} 条`);
+  if (s.notesModified) parts.push(`还原笔记修改 ${s.notesModified} 条`);
+  if (s.notesDeleted) parts.push(`恢复已删笔记 ${s.notesDeleted} 条`);
+  if (s.tasksCreated) parts.push(`删除新建习惯 ${s.tasksCreated} 个`);
+  if (s.tasksModified) parts.push(`还原习惯修改 ${s.tasksModified} 个`);
+  if (s.tasksDeleted) parts.push(`恢复已删习惯 ${s.tasksDeleted} 个`);
   if (s.checkinsCreated) parts.push(`撤销打卡 ${s.checkinsCreated} 次`);
   if (s.checkinsUndone) parts.push(`恢复打卡 ${s.checkinsUndone} 次`);
   if (s.feedbacksCreated) parts.push(`撤回反馈 ${s.feedbacksCreated} 条`);
@@ -136,6 +135,7 @@ interface Props {
   username: string;
   refreshKey: number;
   dueReminders: DueReminder[];
+  hasApkUpdate?: boolean;
   pendingCommand: string | null;
   draftPrefill: string | null;
   draftContext?: ChatContextHint | null;
@@ -143,6 +143,7 @@ interface Props {
   onConsumeDraftPrefill: () => void;
   onClearDraftContext?: () => void;
   onOpenReminders: () => void;
+  onCompleteReminder?: (id: number) => Promise<void>;
   onOpenReminderSettings?: () => void;
   onOpenAppUpdate?: () => void;
   onLogout: () => void;
@@ -158,6 +159,7 @@ export function ChatPage({
   username,
   refreshKey,
   dueReminders,
+  hasApkUpdate = false,
   pendingCommand,
   draftPrefill,
   draftContext,
@@ -165,6 +167,7 @@ export function ChatPage({
   onConsumeDraftPrefill,
   onClearDraftContext,
   onOpenReminders,
+  onCompleteReminder,
   onOpenReminderSettings,
   onOpenAppUpdate,
   onLogout,
@@ -613,21 +616,20 @@ export function ChatPage({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#f8fafc]">
-      {/* 顶栏：统一三页紧凑精致高度与字号 */}
-      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-[#f1f5f9] safe-pt z-10">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
+    <div className="flex flex-col h-full bg-[#F8F9FB]">
+      {/* 顶栏：灵感极简风格 */}
+      <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="lg:hidden shrink-0">
-              <BrandMark size={26} />
+              <BrandMark size={30} />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-[19px] font-bold text-[#0f172a] tracking-tight truncate leading-none">
-                <span className="lg:hidden">助手</span>
-                <span className="hidden lg:inline">助手</span>
+            <div className="flex items-baseline gap-2.5 min-w-0">
+              <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight truncate leading-none">
+                灵感
               </h1>
-              <p className="hidden lg:block text-[11px] text-[#475569] leading-tight mt-1 tabular-nums">
-                今日支出 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
+              <p className="hidden lg:inline text-xs text-[#5B677B] tabular-nums">
+                今日 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             </div>
           </div>
@@ -641,114 +643,65 @@ export function ChatPage({
             }}
             aria-label="快速输入"
             title="聚焦输入框"
-            className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
+            className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#E8ECF2] text-[#5B677B] hover:text-[#1E293B] shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-1.5 relative lg:hidden">
-          <button
-            type="button"
-            onClick={onOpenReminders}
-            className="relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
-            aria-label="提醒通知"
-          >
-            <Bell className="w-4 h-4" />
-            {dueReminders.length > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#ef4444]" />
-            )}
-          </button>
+          <div className="flex items-center gap-2 relative lg:hidden">
+            <button
+              type="button"
+              onClick={onOpenReminders}
+              className="relative inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] text-[#5B677B] hover:text-[#1E293B] shadow-xs transition-colors"
+              aria-label="提醒通知"
+            >
+              <Bell className="w-4 h-4" />
+              {dueReminders.length > 0 && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#D83D3D] ring-2 ring-white" />
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setAccountMenuOpen((v) => !v)}
-            className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] text-[#475569] hover:text-[#0f172a] shadow-xs transition-colors"
-            aria-label="个人中心"
-          >
-            <User className="w-4 h-4" />
-          </button>
-
-          {accountMenuOpen && (
-            <>
-              <div onClick={() => setAccountMenuOpen(false)} className="fixed inset-0 z-30" />
-              <div className="absolute right-0 top-10 z-40 w-52 rounded-xl bg-white border border-[#e2e8f0] shadow-xl p-2 space-y-1">
-                <div className="px-3 py-2 border-b border-[#f1f5f9]">
-                  <div className="text-sm font-semibold text-[#0f172a] truncate">{username || '用户'}</div>
-                  <div className="text-xs text-[#475569] mt-1 tabular-nums">
-                    今日 ¥{baseline.todayExpense.toFixed(2)} · 本月 ¥{baseline.monthExpense.toFixed(2)}
-                  </div>
-                </div>
-                {onOpenAppUpdate && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      onOpenAppUpdate();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#f8fafc] text-xs font-semibold text-[#0f172a] flex items-center gap-2"
-                  >
-                    <ArrowDownToLine className="w-3.5 h-3.5 text-[#059669]" />
-                    检查更新
-                  </button>
-                )}
-                {isAndroidNative() && onOpenReminderSettings && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      onOpenReminderSettings();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#f8fafc] text-xs font-semibold text-[#0f172a] flex items-center gap-2"
-                  >
-                    <BellRing className="w-3.5 h-3.5 text-[#f59e0b]" />
-                    系统强提醒设置
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccountMenuOpen(false);
-                    setLogoutConfirmOpen(true);
-                  }}
-                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#fef2f2] text-xs font-semibold text-[#dc2626] flex items-center gap-2"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  退出登录
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={() => setAccountMenuOpen(true)}
+              className="relative inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] text-[#5B677B] hover:text-[#1E293B] shadow-xs transition-colors"
+              aria-label="个人中心"
+            >
+              <User className="w-4 h-4" />
+              {hasApkUpdate && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#0C875E] ring-2 ring-white" />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* 对话与记录流（与日程/看板统一左右边距与阅读宽度） */}
+      {/* 对话与记录流 */}
       <div ref={scrollBoxRef} className="flex-1 overflow-y-auto py-3">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 h-full">
         {loadingInit ? (
-          <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
+          <div className="py-16 text-center text-xs text-[#94A3B8]">加载中…</div>
         ) : messages.length === 0 ? (
-          <div className="py-4">
-            <div className="rounded-xl bg-white border border-[#f1f5f9] p-6 shadow-sm">
-              <div className="text-base font-bold text-[#0f172a]">记一笔，或吩咐一件事</div>
-              <p className="text-sm text-[#475569] mt-1 leading-relaxed">
-                一句话完成记账、记事设提醒、建待办与任务卡；点下方示例填入试试。
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {QUICK_EXAMPLES.map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    onClick={() => {
-                      setInput(ex);
-                      textareaRef.current?.focus();
-                    }}
-                    className="text-left text-xs px-3 py-1.5 rounded-full bg-[#f8fafc] hover:bg-[#ffd84d]/30 text-[#0f172a] font-medium border border-[#e2e8f0] active:scale-95 transition"
-                  >
-                    {ex}
-                  </button>
-                ))}
-              </div>
+          <div className="min-h-full flex flex-col items-center justify-center py-6 max-w-md mx-auto">
+            <MascotHero size={136} />
+            <h2 className="text-[22px] font-bold text-[#1E293B] tracking-tight mt-2 mb-6">说点什么</h2>
+            <div className="w-full grid grid-cols-2 gap-3">
+              {QUICK_PROMPT_CARDS.map((card) => (
+                <button
+                  key={card.tag}
+                  type="button"
+                  onClick={() => {
+                    setInput(card.prompt);
+                    textareaRef.current?.focus();
+                  }}
+                  className="text-left rounded-2xl bg-white border border-[#E8ECF2] hover:border-[#F5C431] p-4 shadow-xs active:scale-[0.98] transition space-y-2"
+                >
+                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${card.tagClass}`}>
+                    {card.tag}
+                  </span>
+                  <div className="text-[14px] font-semibold text-[#1E293B] leading-snug">{card.label}</div>
+                </button>
+              ))}
             </div>
           </div>
         ) : (
@@ -759,7 +712,7 @@ export function ChatPage({
                   type="button"
                   disabled={loadingMore}
                   onClick={handleLoadOlder}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#e2e8f0] text-xs text-[#475569] shadow-xs active:scale-95 transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#E8ECF2] text-xs text-[#5B677B] shadow-xs active:scale-95 transition disabled:opacity-50"
                 >
                   <ChevronUp className="w-3.5 h-3.5" />
                   {loadingMore ? '加载中…' : '查看更早记录'}
@@ -774,7 +727,7 @@ export function ChatPage({
                 <Fragment key={m.id}>
                   {showDateDivider && (
                     <div className="flex justify-center">
-                      <span className="px-3 py-0.5 rounded-full bg-[#f1f5f9] text-[11px] font-medium text-[#475569] tabular-nums">
+                      <span className="px-3 py-0.5 rounded-full bg-[#F1F4F9] text-[11px] font-medium text-[#5B677B] tabular-nums">
                         {formatDateDivider(m.sessionDate, ct.date)}
                       </span>
                     </div>
@@ -800,23 +753,23 @@ export function ChatPage({
                               style={{ WebkitTouchCallout: 'default', WebkitUserSelect: 'text', userSelect: 'text' }}
                               className={
                                 m.role === 'user'
-                                  ? 'bubble-user max-w-[85%] lg:max-w-[70%] bg-[#ffd84d] text-black rounded-2xl px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap break-words shadow-xs select-text'
+                                  ? 'bubble-user max-w-[85%] lg:max-w-[70%] bg-[#F5C431] text-[#1E293B] rounded-2xl rounded-tr-md px-4 py-2.5 text-[15px] font-medium leading-relaxed whitespace-pre-wrap break-words shadow-xs select-text'
                                   : m.failed
-                                    ? 'bubble-assistant bg-[#fef2f2] text-[#dc2626] border border-[#fecaca] rounded-2xl px-4 py-3 text-sm leading-relaxed select-text break-words'
-                                    : 'bubble-assistant bg-white text-[#0f172a] border border-[#f1f5f9] rounded-2xl p-4 shadow-xs select-text break-words'
+                                    ? 'bubble-assistant bg-[#FEF2F2] text-[#D83D3D] border border-[#FECACA] rounded-2xl px-4 py-3 text-sm leading-relaxed select-text break-words'
+                                    : 'bubble-assistant bg-white text-[#1E293B] border border-[#E8ECF2] rounded-2xl p-4 shadow-xs select-text break-words'
                               }
                             >
                               {m.role === 'assistant' && !m.failed ? <MarkdownText content={m.content} /> : m.content}
                               {m.failed && m.retryPrompt && (
-                                <div className="mt-2.5 pt-2.5 border-t border-[#fecaca] flex items-center gap-2.5">
+                                <div className="mt-2.5 pt-2.5 border-t border-[#FECACA] flex items-center gap-2.5">
                                   <button
                                     type="button"
                                     disabled={sending}
                                     onClick={() => sendText(m.retryPrompt!, m.id, m.requestId)}
-                                    className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#ef4444] text-white active:scale-95 transition disabled:opacity-50"
+                                    className="inline-flex items-center gap-1 text-xs font-bold px-3.5 py-1.5 rounded-full bg-[#D83D3D] text-white active:scale-95 transition disabled:opacity-50"
                                   >
                                     <RotateCcw className="w-3 h-3" />
-                                    重试发送
+                                    重试
                                   </button>
                                   <button
                                     type="button"
@@ -824,30 +777,30 @@ export function ChatPage({
                                       setInput(m.retryPrompt!);
                                       textareaRef.current?.focus();
                                     }}
-                                    className="text-xs font-medium text-[#dc2626] underline"
+                                    className="text-xs font-medium text-[#B91C1C] underline"
                                   >
                                     改写内容
                                   </button>
                                 </div>
                               )}
                               {!m.failed && m.requestStatus === 'partial' && m.requestId && (
-                                <div className="mt-2.5 pt-2.5 border-t border-[#f1f5f9] flex items-center justify-between gap-2">
-                                  <span className="text-xs text-[#f59e0b] font-medium">
-                                    部分已完成 · {(m.actions || []).filter((a) => a.status === 'failed').length} 项待重试
+                                <div className="mt-2.5 pt-2.5 border-t border-[#F1F4F9] flex items-center justify-between gap-2">
+                                  <span className="text-xs text-[#D83D3D] font-medium">
+                                    {(m.actions || []).filter((a) => a.status === 'failed').length} 项未能识别
                                   </span>
                                   <button
                                     type="button"
                                     disabled={sending}
                                     onClick={() => handleRetryPartial(m)}
-                                    className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#ffd84d] text-black active:scale-95 transition disabled:opacity-50"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] active:scale-95 transition disabled:opacity-50"
                                   >
                                     <RotateCcw className="w-3 h-3" />
-                                    仅重试失败项
+                                    重试
                                   </button>
                                 </div>
                               )}
                               {!m.failed && m.requestStatus === 'incomplete' && (
-                                <div className="mt-2 text-xs text-[#f59e0b]">本批因内容过长未写入，请拆分后继续发送。</div>
+                                <div className="mt-2 text-xs text-[#A56A07]">本批因内容过长未写入，请拆分后继续发送。</div>
                               )}
                             </div>
                           )}
@@ -857,12 +810,12 @@ export function ChatPage({
                               <button
                                 type="button"
                                 onClick={() => handleCopyMessage(m.id, m.content)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-[#64748b] hover:text-[#0f172a] hover:bg-[#e2e8f0]/60 active:scale-95 transition"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-[#5B677B] hover:text-[#1E293B] hover:bg-[#E8ECF2]/70 active:scale-95 transition"
                                 aria-label="复制消息"
                                 title="复制"
                               >
                                 {copiedMsgId === m.id ? (
-                                  <Check className="w-3 h-3 text-[#059669] stroke-[2.5]" />
+                                  <Check className="w-3 h-3 text-[#0C875E] stroke-[2.5]" />
                                 ) : (
                                   <Copy className="w-3 h-3" />
                                 )}
@@ -872,16 +825,16 @@ export function ChatPage({
                                 type="button"
                                 disabled={sending || previewLoadingId !== null}
                                 onClick={() => handleOpenRollback(m.id)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-[#64748b] hover:text-[#dc2626] hover:bg-[#fef2f2] active:scale-95 transition disabled:opacity-40"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-[#5B677B] hover:text-[#D83D3D] hover:bg-[#FEF2F2] active:scale-95 transition disabled:opacity-40"
                                 aria-label="回溯到此处"
-                                title="回溯并重新编辑"
+                                title="撤回并重新编辑"
                               >
                                 {previewLoadingId === m.id ? (
                                   <Loader2 className="w-3 h-3 animate-spin" />
                                 ) : (
-                                  <RotateCcw className="w-3 h-3" />
+                                  <Undo2 className="w-3 h-3" />
                                 )}
-                                <span>回溯</span>
+                                <span>撤回</span>
                               </button>
                             </div>
                           )}
@@ -927,8 +880,8 @@ export function ChatPage({
 
         {sending && (
           <div className="flex items-start">
-            <div className="inline-flex items-center gap-2 rounded-xl bg-white border border-[#f1f5f9] px-4 py-3 text-xs text-[#475569] shadow-sm">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f59e0b]" />
+            <div className="inline-flex items-center gap-2 rounded-2xl bg-white border border-[#E8ECF2] px-4 py-3 text-xs text-[#5B677B] shadow-xs">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F5C431]" />
               正在处理…
             </div>
           </div>
@@ -937,11 +890,11 @@ export function ChatPage({
         </div>
       </div>
 
-      {/* #10 自适应圆角输入栏：按真实渲染高度切换圆角（单行胶囊 / 多行 rounded-2xl），最多 3 行内部滚动不切字 */}
-      <form onSubmit={handleSubmit} className="shrink-0 bg-[#f8fafc]/95 backdrop-blur pt-2 pb-3 lg:pb-5 border-t border-[#f1f5f9]/70">
+      {/* 自适应圆角输入栏：单行胶囊 / 多行 rounded-2xl，最多 3 行内部滚动 */}
+      <form onSubmit={handleSubmit} className="shrink-0 bg-[#F8F9FB] pt-2 pb-2 lg:pb-5">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
           <div
-            className={`bg-white border border-[#e2e8f0] focus-within:border-[#0f172a] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${
+            className={`bg-white border border-[#E8ECF2] focus-within:border-[#F5C431] pl-4 pr-1.5 lg:pl-5 lg:pr-2 py-1.5 shadow-sm flex items-end gap-2 transition-colors overflow-hidden ${
               inputMultiline ? 'rounded-2xl' : 'rounded-full'
             }`}
           >
@@ -957,58 +910,72 @@ export function ChatPage({
                 composingRef.current = false;
               }}
               onKeyDown={(e) => {
-                // 手机触控端回车默认换行、点击发送提交；桌面端回车提交、Shift+Enter 换行
                 if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
                   e.preventDefault();
                   sendText(input);
                 }
               }}
               placeholder=""
-              className="flex-1 min-w-0 w-full bg-transparent resize-none text-[15px] text-[#0f172a] focus:outline-none max-h-[74px] overflow-y-auto overflow-x-hidden break-all py-1 leading-[22px]"
+              className="flex-1 min-w-0 w-full bg-transparent resize-none text-[15px] text-[#1E293B] focus:outline-none max-h-[74px] overflow-y-auto overflow-x-hidden break-all py-1 leading-[22px]"
             />
             <button
               type="submit"
               disabled={!input.trim() || sending}
-              className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shrink-0 mb-[1px] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] active:scale-95 transition"
+              className="w-9 h-9 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] flex items-center justify-center shrink-0 mb-[1px] disabled:bg-[#F5C431]/75 disabled:text-[#1E293B]/45 active:scale-95 transition"
               aria-label="发送"
             >
               <ArrowUp className="w-4 h-4 stroke-[2.5]" />
             </button>
           </div>
-          <p className="hidden lg:block text-center text-[11px] text-[#475569] mt-2">
-            Enter 发送 · Shift + Enter 换行
-          </p>
         </div>
       </form>
 
-      {/* 回溯二次确认弹窗 */}
+      {/* 独立全屏个人中心与提醒页（Stitch v2 09） */}
+      <ProfilePage
+        open={accountMenuOpen}
+        username={username}
+        baseline={baseline}
+        dueReminders={dueReminders}
+        hasApkUpdate={hasApkUpdate}
+        onClose={() => setAccountMenuOpen(false)}
+        onOpenReminders={onOpenReminders}
+        onCompleteReminder={onCompleteReminder}
+        onOpenAppUpdate={() => onOpenAppUpdate?.()}
+        onOpenReminderSettings={onOpenReminderSettings}
+        onRequestLogout={() => setLogoutConfirmOpen(true)}
+      />
+
+      {/* 回溯二次确认弹窗（Stitch v2 21 · #02） */}
       {rollbackPreview && (
         <div
           onClick={() => !rollingBack && setRollbackPreview(null)}
-          className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[2px] flex items-center justify-center p-6"
+          className="fixed inset-0 z-[90] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-center justify-center p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white border border-[#e2e8f0] p-5 shadow-xl space-y-4"
+            className="w-full max-w-sm rounded-3xl bg-white border border-[#E8ECF2] p-6 shadow-2xl space-y-4"
           >
-            <div>
-              <div className="text-base font-bold text-[#0f172a]">确认回溯到这条消息？</div>
-              <p className="text-xs text-[#64748b] mt-1 leading-relaxed">
-                将撤销这条消息<strong className="text-[#0f172a]">自身及之后共 {rollbackPreview.roundCount} 轮对话</strong>的全部操作，并将原消息放回输入框供你编辑。
+            <div className="text-center space-y-2">
+              <div className="w-12 h-12 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center mx-auto">
+                <Undo2 className="w-5 h-5" />
+              </div>
+              <div className="text-[17px] font-bold text-[#1E293B]">回溯到此处？</div>
+              <p className="text-xs text-[#5B677B] leading-relaxed">
+                将撤回自身及之后共 <strong className="text-[#1E293B]">{rollbackPreview.roundCount} 轮</strong>对话与记录
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3 text-xs space-y-1.5">
-              <div className="text-[#475569] line-clamp-2">“{rollbackPreview.targetContent}”</div>
-              <div className="pt-1.5 border-t border-[#e2e8f0]/70 space-y-1 text-[#0f172a]">
+            <div className="rounded-2xl bg-[#F8F9FB] border border-[#E8ECF2] p-3.5 text-xs space-y-1.5">
+              <div className="text-[#5B677B] line-clamp-2">“{rollbackPreview.targetContent}”</div>
+              <div className="pt-1.5 border-t border-[#E8ECF2] space-y-1 text-[#1E293B]">
                 {(() => {
                   const items = formatRollbackSummaryItems(rollbackPreview.summary);
                   if (items.length === 0) {
-                    return <div className="text-[#64748b]">仅撤回对话记录，无数据库写入需要撤销。</div>;
+                    return <div className="text-[#5B677B]">仅撤回对话记录，无数据库写入需要撤销。</div>;
                   }
                   return items.map((line) => (
                     <div key={line} className="flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#ef4444] shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#F5C431] shrink-0" />
                       <span>{line}</span>
                     </div>
                   ));
@@ -1017,17 +984,17 @@ export function ChatPage({
             </div>
 
             {rollbackPreview.summary.warnings.length > 0 && (
-              <div className="rounded-xl bg-[#fff7ed] border border-[#fed7aa] px-3 py-2 text-[11px] text-[#c2410c] leading-relaxed">
+              <div className="rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2 text-[11px] text-[#B45309] leading-relaxed">
                 {rollbackPreview.summary.warnings.join(' ')}
               </div>
             )}
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 pt-1">
               <button
                 type="button"
                 disabled={rollingBack}
                 onClick={() => setRollbackPreview(null)}
-                className="flex-1 py-2.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-full bg-[#F1F4F9] text-[#1E293B] text-sm font-semibold hover:bg-[#E2E8F0] transition disabled:opacity-50"
               >
                 取消
               </button>
@@ -1035,35 +1002,38 @@ export function ChatPage({
                 type="button"
                 disabled={rollingBack}
                 onClick={handleConfirmRollback}
-                className="flex-1 py-2.5 rounded-full bg-[#ef4444] hover:bg-[#dc2626] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition disabled:opacity-60"
+                className="flex-1 py-2.5 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-sm font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition disabled:opacity-60"
               >
                 {rollingBack && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {rollingBack ? '正在回溯…' : '确认回溯'}
+                {rollingBack ? '回溯中…' : '确认'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 退出登录二次确认弹窗 */}
+      {/* 退出登录二次确认弹窗（Stitch v2 21 · #03） */}
       {logoutConfirmOpen && (
         <div
           onClick={() => setLogoutConfirmOpen(false)}
-          className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[2px] flex items-center justify-center p-6"
+          className="fixed inset-0 z-[90] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-center justify-center p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xs rounded-2xl bg-white border border-[#e2e8f0] p-6 shadow-xl space-y-4"
+            className="w-full max-w-xs rounded-3xl bg-white border border-[#E8ECF2] p-6 shadow-2xl text-center space-y-5"
           >
+            <div className="w-12 h-12 rounded-full bg-[#FEF2F2] text-[#D83D3D] flex items-center justify-center mx-auto">
+              <LogOut className="w-5 h-5" />
+            </div>
             <div>
-              <div className="text-base font-bold text-[#0f172a]">确认退出登录？</div>
-              <p className="text-xs text-[#475569] mt-1.5">退出后需要重新输入账号密码，云端数据不会丢失。</p>
+              <div className="text-[17px] font-bold text-[#1E293B]">退出登录？</div>
+              <p className="text-xs text-[#5B677B] mt-1.5">本地未同步数据将保留，云端数据不会丢失</p>
             </div>
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setLogoutConfirmOpen(false)}
-                className="flex-1 py-2.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold"
+                className="flex-1 py-2.5 rounded-full bg-[#F1F4F9] text-[#1E293B] text-sm font-semibold hover:bg-[#E2E8F0] transition"
               >
                 取消
               </button>
@@ -1073,9 +1043,9 @@ export function ChatPage({
                   setLogoutConfirmOpen(false);
                   onLogout();
                 }}
-                className="flex-1 py-2.5 rounded-full bg-[#ef4444] text-white text-xs font-semibold"
+                className="flex-1 py-2.5 rounded-full bg-[#D83D3D] hover:bg-[#B91C1C] text-white text-sm font-bold transition"
               >
-                退出登录
+                退出
               </button>
             </div>
           </div>

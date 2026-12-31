@@ -566,7 +566,7 @@ export async function executeRollback(db: D1Database, targetMessageId: number) {
             .run();
           revertedActions += 1;
         } else {
-          warnings.push('一条旧版任务卡修改无改前快照，已保留当前值');
+          warnings.push('一条旧版习惯修改无改前快照，已保留当前值');
         }
       }
     } catch {

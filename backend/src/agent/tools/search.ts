@@ -341,7 +341,7 @@ export async function toolSearchRecords(
 
     if (taskRows.length > 0) {
       totalMatched += taskRows.length;
-      summaryLines.push(`找到 **${taskRows.length} 张**任务卡：`);
+      summaryLines.push(`找到 **${taskRows.length} 个**习惯：`);
       for (const tc of taskRows.slice(0, 4)) {
         const cycleLabel = `${tc.cycle_type === 'daily' ? '每天' : tc.cycle_type === 'weekly' ? '每周' : '每月'} ${tc.target_count} 次`;
         const spanText =
@@ -352,12 +352,12 @@ export async function toolSearchRecords(
           tc.status === 'archived' && tc.result_label
             ? ` · ${tc.result_label}${tc.final_rate !== null ? `(${Number(tc.final_rate).toFixed(0)}%)` : ''}`
             : '';
-        summaryLines.push(`- **${tc.name}**（打卡：${cycleLabel} · 任务周期：${spanText}${gradeText}）`);
+        summaryLines.push(`- **${tc.name}**（打卡：${cycleLabel} · 周期：${spanText}${gradeText}）`);
         if (cards.length < 6) {
           cards.push({
             type: 'task_card',
             title: tc.name,
-            subtitle: [tc.description || `打卡：${cycleLabel}`, `任务周期：${spanText}`].filter(Boolean).join(' · '),
+            subtitle: [tc.description || `打卡：${cycleLabel}`, `周期：${spanText}`].filter(Boolean).join(' · '),
             statusTag: tc.status === 'archived' ? (tc.result_label || '已归档') : '进行中',
             badgeColor: tc.status === 'archived' ? 'slate' : 'amber',
             data: {

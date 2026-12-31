@@ -512,7 +512,7 @@ export async function createTaskCardRecord(
 
   const name = params.name.trim().slice(0, 40);
   if (!name) {
-    return { ok: false, status: 400, errorCode: 'missing_name', message: '请告诉我任务卡的名称和周期（每天/每周/每月）。' };
+    return { ok: false, status: 400, errorCode: 'missing_name', message: '请告诉我习惯的名称和周期（每天/每周/每月）。' };
   }
 
   // T03: 严格校验仅支持 daily / weekly / monthly，绝不把 yearly 静默回退成 weekly！
@@ -522,7 +522,7 @@ export async function createTaskCardRecord(
       ok: false,
       status: 400,
       errorCode: 'unsupported_cycle',
-      message: '任务卡仅支持「每天 / 每周 / 每月」三种打卡周期，暂不支持按年或其他周期。请改选日/周/月目标。',
+      message: '习惯仅支持「每天 / 每周 / 每月」三种打卡周期，暂不支持按年或其他周期。请改选日/周/月目标。',
     };
   }
 
@@ -687,7 +687,7 @@ export async function checkinTaskCardRecord(
     .bind(params.taskCardId)
     .first<{ id: number; name: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number; status: string; created_at: string }>();
 
-  if (!card) return { ok: false, status: 404, errorCode: 'task_not_found', message: '任务卡不存在' };
+  if (!card) return { ok: false, status: 404, errorCode: 'task_not_found', message: '习惯不存在' };
   if (card.status === 'archived') return { ok: false, status: 400, errorCode: 'task_archived', message: '任务已归档，请先恢复后再打卡' };
 
   const rule = await resolveTaskRuleForDate(db, card, params.checkinDate);
@@ -789,16 +789,16 @@ export async function updateTaskCardRecord(
       created_at: string;
     }>();
 
-  if (!existing) return { ok: false, status: 404, errorCode: 'task_not_found', message: '任务卡不存在' };
+  if (!existing) return { ok: false, status: 404, errorCode: 'task_not_found', message: '习惯不存在' };
   if (params.expectedVersion !== undefined && params.expectedVersion !== existing.version) {
-    return { ok: false, conflict: true, status: 409, errorCode: 'version_conflict', message: '任务卡刚被更新过，请刷新后再保存', latest: existing };
+    return { ok: false, conflict: true, status: 409, errorCode: 'version_conflict', message: '习惯刚被更新过，请刷新后再保存', latest: existing };
   }
 
   let nextCycle = existing.cycle_type;
   if (params.cycleType !== undefined) {
     const ctRaw = String(params.cycleType).trim().toLowerCase();
     if (ctRaw !== 'daily' && ctRaw !== 'weekly' && ctRaw !== 'monthly') {
-      return { ok: false, status: 400, errorCode: 'unsupported_cycle', message: '任务卡仅支持「每天 / 每周 / 每月」三种打卡周期' };
+      return { ok: false, status: 400, errorCode: 'unsupported_cycle', message: '习惯仅支持「每天 / 每周 / 每月」三种打卡周期' };
     }
     nextCycle = ctRaw;
   }

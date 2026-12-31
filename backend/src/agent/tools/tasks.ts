@@ -75,7 +75,7 @@ export async function toolCreateTaskCard(
       toolName: 'create_task_card',
       success: false,
       compactSummary: `[创建任务卡失败: ${res.errorCode || 'invalid'}]`,
-      directReply: res.message || '请告诉我要创建的任务名称与周期（每天/每周/每月）。',
+      directReply: res.message || '请告诉我要创建的习惯名称与周期（每天/每周/每月）。',
       llmPayload: { error: res.errorCode || 'invalid_task', message: res.message },
     };
   }
@@ -116,8 +116,8 @@ export async function toolCreateTaskCard(
       ? `[新建任务卡 T${card.id}: ${card.name} (${ruleLabel}${spanLabel ? ' ' + spanLabel : ''}) 并完成今日打卡 ${doneCount}/${card.target_count}]`
       : `[新建任务卡 T${card.id}: ${card.name} (${ruleLabel}${spanLabel ? ' ' + spanLabel : ''})]`,
     directReply: checkinToday
-      ? `任务卡已创建：【${card.name}】（${ruleLabel}${spanLabel ? `，${spanLabel}` : ''}），并已完成今日打卡（${doneCount}/${card.target_count}）${tagText ? `（${tagText}）` : ''}。`
-      : `任务卡已创建：【${card.name}】（${ruleLabel}${spanLabel ? `，${spanLabel}` : ''}）${tagText ? `（${tagText}）` : ''}。`,
+      ? `习惯已创建：【${card.name}】（${ruleLabel}${spanLabel ? `，${spanLabel}` : ''}），并已完成今日打卡（${doneCount}/${card.target_count}）${tagText ? `（${tagText}）` : ''}。`
+      : `习惯已创建：【${card.name}】（${ruleLabel}${spanLabel ? `，${spanLabel}` : ''}）${tagText ? `（${tagText}）` : ''}。`,
     llmPayload: { id: card.id, name: card.name, description: card.description, cycleType: card.cycle_type, targetCount: card.target_count, startDate: card.start_date, endDate: card.end_date, doneCount, tags: parseTags(card.tags) },
   };
 }
@@ -139,7 +139,7 @@ export async function toolCheckinTaskCard(
       toolName: 'checkin_task_card',
       success: false,
       compactSummary: '[任务打卡失败: 未找到任务卡]',
-      directReply: '没找到对应的任务卡，请确认任务名称。',
+      directReply: '没找到对应的习惯，请确认习惯名称。',
       llmPayload: { error: 'task_not_found' },
     };
   }
@@ -150,7 +150,7 @@ export async function toolCheckinTaskCard(
       toolName: 'checkin_task_card',
       success: false,
       compactSummary: `[打卡失败: 任务卡 T${card.id} 已归档]`,
-      directReply: `任务卡【${card.name}】已归档，如需继续打卡请先恢复它。`,
+      directReply: `习惯【${card.name}】已归档，如需继续打卡请先恢复它。`,
       llmPayload: { error: 'task_archived', id: card.id, name: card.name },
     };
   }
@@ -270,7 +270,7 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
       toolName: 'update_or_archive_task_card',
       success: false,
       compactSummary: '[任务卡维护失败: 未找到]',
-      directReply: '没找到对应的任务卡。',
+      directReply: '没找到对应的习惯。',
       llmPayload: { error: 'task_not_found' },
     };
   }
@@ -306,7 +306,7 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
       toolName: 'update_or_archive_task_card',
       success: true,
       compactSummary: `[已删除任务卡 T${card.id} ${card.name}]`,
-      directReply: `已删除任务卡【${card.name}】及打卡记录。`,
+      directReply: `已删除习惯【${card.name}】及打卡记录。`,
       llmPayload: { deletedId: card.id },
     };
   }
@@ -344,7 +344,7 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
       toolName: 'update_or_archive_task_card',
       success: false,
       compactSummary: `[改任务卡失败: ${updRes.errorCode || 'invalid'}]`,
-      directReply: updRes.message || '修改任务卡失败。',
+      directReply: updRes.message || '修改习惯失败。',
       llmPayload: { error: updRes.errorCode || 'update_failed', message: updRes.message },
     };
   }
@@ -381,7 +381,7 @@ export async function toolUpdateOrArchiveTaskCard(env: Env, args: Record<string,
       },
     ],
     compactSummary: `[改任务卡 T${card.id}: ${next.name} ${cycleZh(next.cycle_type)}${next.target_count}次]`,
-    directReply: `已更新任务卡：【${next.name}】（${cycleZh(next.cycle_type)} ${next.target_count} 次，下周期 ${next.effectiveFrom} 起生效，历史周期保持原目标）。`,
+    directReply: `已更新习惯：【${next.name}】（${cycleZh(next.cycle_type)} ${next.target_count} 次，下周期 ${next.effectiveFrom} 起生效，历史周期保持原目标）。`,
     llmPayload: { id: card.id, nextName: next.name, nextDesc: next.description, nextCycle: next.cycle_type, nextTarget: next.target_count, effectiveFrom: next.effectiveFrom },
   };
 }
@@ -405,7 +405,7 @@ export async function toolQueryTaskCardsStats(
     cards: [
       {
         type: 'stats',
-        title: `${range.label} 任务统计`,
+        title: `${range.label} 习惯统计`,
         subtitle: `活跃 ${stats.activeCount} 项 · 打卡 ${stats.totalPeriodCheckins} 次`,
         statusTag: `${stats.overallCompletionRate.toFixed(1)}%`,
         badgeColor: stats.overallCompletionRate >= 80 ? 'emerald' : 'amber',
@@ -418,7 +418,7 @@ export async function toolQueryTaskCardsStats(
       },
     ],
     compactSummary: `[查任务 ${range.label}: 活跃${stats.activeCount}, 打卡${stats.totalPeriodCheckins}次, 完成率${stats.overallCompletionRate.toFixed(1)}%]`,
-    directReply: `${range.label}活跃任务 ${stats.activeCount} 项，打卡 ${stats.totalPeriodCheckins} 次，综合完成率 ${stats.overallCompletionRate.toFixed(1)}%。`,
+    directReply: `${range.label}进行中习惯 ${stats.activeCount} 个，打卡 ${stats.totalPeriodCheckins} 次，综合完成率 ${stats.overallCompletionRate.toFixed(1)}%。`,
     needsLlmSynthesis: true,
     llmPayload: {
       period: range.label,

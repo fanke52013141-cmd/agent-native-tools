@@ -6,7 +6,6 @@ import {
   Download,
   FileSpreadsheet,
   MessageSquareWarning,
-  Pencil,
   Receipt,
   Sparkles,
   StickyNote,
@@ -22,22 +21,22 @@ function CardIcon({ type, isIncome }: { type: AgentCard['type']; isIncome?: bool
   const cls = 'w-[18px] h-[18px] shrink-0';
   switch (type) {
     case 'bill':
-      return <Receipt className={`${cls} ${isIncome ? 'text-[#10b981]' : 'text-[#f59e0b]'}`} />;
+      return <Receipt className={`${cls} ${isIncome ? 'text-[#0C875E]' : 'text-[#A56A07]'}`} />;
     case 'reminder':
-      return <Bell className={`${cls} text-[#f59e0b]`} />;
+      return <Bell className={`${cls} text-[#A56A07]`} />;
     case 'note':
-      return <StickyNote className={`${cls} text-[#475569]`} />;
+      return <StickyNote className={`${cls} text-[#5B677B]`} />;
     case 'todo':
-      return <CheckCircle2 className={`${cls} text-[#10b981]`} />;
+      return <CheckCircle2 className={`${cls} text-[#6366F1]`} />;
     case 'task_card':
     case 'checkin':
-      return <Target className={`${cls} text-[#d97706] stroke-[2.2]`} />;
+      return <Target className={`${cls} text-[#0C875E] stroke-[2.2]`} />;
     case 'export':
-      return <FileSpreadsheet className={`${cls} text-[#10b981]`} />;
+      return <FileSpreadsheet className={`${cls} text-[#0C875E]`} />;
     case 'feedback':
-      return <MessageSquareWarning className={`${cls} text-[#ea580c] stroke-[2.2]`} />;
+      return <MessageSquareWarning className={`${cls} text-[#FB923C] stroke-[2.2]`} />;
     default:
-      return <Sparkles className={`${cls} text-[#f59e0b]`} />;
+      return <Sparkles className={`${cls} text-[#A56A07]`} />;
   }
 }
 
@@ -50,7 +49,7 @@ function parseCheckinRatio(card: AgentCard): { done: number; target: number } | 
   return null;
 }
 
-/** 严格对齐 Stitch 优化版助手主页的极简无色条纯白卡片 */
+/** 对齐 Stitch v2 05 · 灵感结果卡片：圆角白底 + 柔粉彩徽章 + 整行可点编辑 + 去重复铅笔图标 */
 export function AgentCardView({
   card,
   api,
@@ -152,28 +151,30 @@ export function AgentCardView({
   return (
     <article
       onClick={isEditable ? triggerCardEdit : undefined}
-      className={`mt-2 bg-white border border-[#f1f5f9] rounded-xl px-3.5 py-2.5 shadow-sm ${
+      className={`mt-2 bg-white border border-[#E8ECF2] rounded-2xl px-4 py-3 shadow-xs ${
         isEditable ? 'cursor-pointer active:scale-[0.99] transition' : ''
       } ${isDeleted ? 'opacity-55' : ''}`}
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
           {card.type === 'bill' ? (
             <CategoryBadge
               majorCategory={String(card.data.majorCategory || '')}
               minorCategory={String(card.data.minorCategory || '')}
               flowType={card.data.flowType === 'income' ? 'income' : 'expense'}
-              size={36}
+              size={38}
               rounded="full"
             />
           ) : (
             <span
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+              className={`w-9.5 h-9.5 rounded-full flex items-center justify-center shrink-0 ${
                 card.type === 'task_card' || card.type === 'checkin'
-                  ? 'bg-[#fef3c7]'
-                  : card.type === 'feedback'
-                    ? 'bg-[#fff7ed]'
-                    : 'bg-[#f8fafc]'
+                  ? 'bg-[#ECFDF5]'
+                  : card.type === 'todo'
+                    ? 'bg-[#EEF2FF]'
+                    : card.type === 'feedback'
+                      ? 'bg-[#FFFBEB]'
+                      : 'bg-[#FEF7DC]'
               }`}
             >
               <CardIcon type={card.type} isIncome={card.data.flowType === 'income'} />
@@ -181,14 +182,14 @@ export function AgentCardView({
           )}
           <div className="min-w-0">
             <div
-              className={`text-sm font-semibold text-[#0f172a] leading-tight ${
+              className={`text-sm font-semibold text-[#1E293B] leading-tight ${
                 card.type === 'note' || card.type === 'reminder' || card.type === 'feedback' ? 'line-clamp-3 leading-snug' : 'truncate'
               }`}
             >
               {card.title}
             </div>
             {card.subtitle && card.type !== 'feedback' && (
-              <div className="text-xs text-[#475569] mt-0.5 truncate leading-tight">{card.subtitle}</div>
+              <div className="text-xs text-[#5B677B] mt-0.5 truncate leading-tight">{card.subtitle}</div>
             )}
           </div>
         </div>
@@ -196,7 +197,7 @@ export function AgentCardView({
         <div className="flex items-center gap-2 shrink-0">
           {card.type === 'feedback' ? (
             <span
-              className="w-7 h-7 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0"
+              className="w-7 h-7 rounded-full bg-[#ECFDF5] text-[#0C875E] flex items-center justify-center shrink-0"
               aria-label="已收集"
               title="已收集"
             >
@@ -206,46 +207,39 @@ export function AgentCardView({
             (() => {
               const ratio = parseCheckinRatio(card);
               if (ratio) {
-                return <WaterWaveOrb done={ratio.done} target={ratio.target} size={42} />;
+                return <WaterWaveOrb done={ratio.done} target={ratio.target} size={40} />;
               }
               return (
                 <div className="flex items-center gap-1.5">
-                  {card.statusTag && <span className="text-xs font-semibold text-[#475569] tabular-nums">{card.statusTag}</span>}
-                  <span className="w-8 h-8 rounded-full bg-[#ecfdf5] flex items-center justify-center text-[#10b981]">
+                  {card.statusTag && <span className="text-xs font-semibold text-[#5B677B] tabular-nums">{card.statusTag}</span>}
+                  <span className="w-8 h-8 rounded-full bg-[#ECFDF5] flex items-center justify-center text-[#0C875E]">
                     <CheckCircle2 className="w-5 h-5" />
                   </span>
                 </div>
               );
             })()
           ) : (
-            <>
-              {card.statusTag && (
-                <span
-                  className={`text-sm font-semibold tabular-nums ${
-                    isDeleted
-                      ? 'text-[#94a3b8] line-through'
-                      : card.data.flowType === 'income'
-                        ? 'text-[#10b981]'
-                        : card.statusTag.includes('待补')
-                          ? 'text-[#f59e0b]'
-                          : 'text-[#0f172a]'
-                  }`}
-                >
-                  {card.statusTag}
-                </span>
-              )}
-              {isEditable && (
-                <span className="w-8 h-8 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569]">
-                  <Pencil className="w-4 h-4" />
-                </span>
-              )}
-            </>
+            card.statusTag && (
+              <span
+                className={`text-sm font-bold tabular-nums ${
+                  isDeleted
+                    ? 'text-[#94A3B8] line-through'
+                    : card.data.flowType === 'income'
+                      ? 'text-[#0C875E]'
+                      : card.statusTag.includes('待补')
+                        ? 'text-[#A56A07]'
+                        : 'text-[#1E293B]'
+                }`}
+              >
+                {card.statusTag}
+              </span>
+            )
           )}
         </div>
       </div>
 
       {todoItems.length > 0 && (
-        <div className="mt-3 pt-3 border-t border-[#f1f5f9] space-y-2">
+        <div className="mt-3 pt-3 border-t border-[#F1F4F9] space-y-2">
           {todoItems.map((item) => {
             const done = toggledMap[item.id] ?? (item.status === 'completed' || card.data.completed === true);
             return (
@@ -264,7 +258,7 @@ export function AgentCardView({
                   }}
                   className="shrink-0"
                 >
-                  {done ? <CheckCircle2 className="w-4.5 h-4.5 text-[#10b981]" /> : <Circle className="w-4.5 h-4.5 text-[#cbd5e1]" />}
+                  {done ? <CheckCircle2 className="w-4.5 h-4.5 text-[#0C875E]" /> : <Circle className="w-4.5 h-4.5 text-[#CBD5E1]" />}
                 </button>
                 <button
                   type="button"
@@ -277,11 +271,10 @@ export function AgentCardView({
                       tags: Array.isArray(item.tags) ? item.tags.join(',') : item.tags || '',
                     });
                   }}
-                  className={`flex-1 text-left truncate ${done ? 'line-through text-[#94a3b8]' : 'text-[#0f172a] font-medium'}`}
+                  className={`flex-1 text-left truncate ${done ? 'line-through text-[#94A3B8]' : 'text-[#1E293B] font-medium'}`}
                 >
                   {item.title}
                 </button>
-                <Pencil className="w-3.5 h-3.5 text-[#94a3b8] shrink-0" />
               </div>
             );
           })}
@@ -289,8 +282,8 @@ export function AgentCardView({
       )}
 
       {card.type === 'export' && (
-        <div className="mt-3 pt-3 border-t border-[#f1f5f9] flex items-center justify-between gap-2">
-          <span className="text-xs text-[#475569]">分类汇总 + 原始明细</span>
+        <div className="mt-3 pt-3 border-t border-[#F1F4F9] flex items-center justify-between gap-2">
+          <span className="text-xs text-[#5B677B]">分类汇总 + 原始明细</span>
           <button
             type="button"
             disabled={downloading}
@@ -298,10 +291,10 @@ export function AgentCardView({
               e.stopPropagation();
               handleDownload();
             }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-xs font-semibold px-3.5 py-1.5 active:scale-95 transition disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold px-3.5 py-1.5 active:scale-95 transition disabled:opacity-60"
           >
             <Download className="w-3.5 h-3.5" />
-            {downloading ? '下载中…' : '下载 Excel'}
+            {downloading ? '下载中…' : '下载报告'}
           </button>
         </div>
       )}

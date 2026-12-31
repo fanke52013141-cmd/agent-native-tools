@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
-  ArrowUpDown,
   Bell,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -14,15 +14,15 @@ import {
   FileSpreadsheet,
   FolderArchive,
   Layers,
-  LayoutGrid,
   RotateCcw,
-  SlidersHorizontal,
   Sparkles,
   StickyNote,
   Wallet,
+  X,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { CategoryBadge } from '../components/CategoryIcon';
-import { getCategoryColor, ProgressRing } from '../components/Charts';
+import { getCategoryColor, WeeklyBarChart } from '../components/Charts';
 import {
   BillEditDrawer,
   EditableBill,
@@ -277,7 +277,7 @@ export function ReportPage({
       return;
     }
 
-    const domainName = tab === 'task' ? '任务卡执行' : tab === 'todo' ? '每日待办' : '记事与提醒';
+    const domainName = tab === 'task' ? '习惯执行' : tab === 'todo' ? '每日待办' : '笔记';
     onRequestAiAnalysis(`请基于 ${rangePrompt} 的「${domainName}」数据，给我一份简明深入的分析报告和改进建议`);
   };
 
@@ -305,15 +305,136 @@ export function ReportPage({
       ? billStats.items.filter((i) => i.major_category === drillMajor && (!drillMinor || i.minor_category === drillMinor))
       : [];
 
-  const tabNameMap: Record<BoardTab, string> = { bill: '账单', task: '任务', todo: '待办', note: '笔记' };
+  const tabNameMap: Record<BoardTab, string> = { bill: '账单', task: '习惯', todo: '待办', note: '笔记' };
+
+  const compactTimeLabel =
+    timeMode === 'month'
+      ? selectedMonth.replace('-', '.')
+      : timeMode === 'year'
+        ? `${selectedYear}年`
+        : `${customStart.slice(5)}–${customEnd.slice(5)}`;
+
+  const drillWeeklyBars = useMemo(() => {
+    const sums = [0, 0, 0, 0];
+    for (const item of filteredDrillItems) {
+      if (!item.amount || !item.bill_date) continue;
+      const day = Number(item.bill_date.slice(8, 10)) || 1;
+      const wk = Math.min(3, Math.floor((day - 1) / 7));
+      sums[wk] += item.amount;
+    }
+    return sums.map((v, i) => ({ label: `第${i + 1}周`, value: Math.round(v) }));
+  }, [filteredDrillItems]);
+
+  const todoWeeklyBars = useMemo(() => {
+    const sums = [0, 0, 0, 0];
+    for (const dayRow of todoStats?.dailyBreakdown || []) {
+      const day = Number(dayRow.date.slice(8, 10)) || 1;
+      const wk = Math.min(3, Math.floor((day - 1) / 7));
+      sums[wk] += dayRow.completed;
+    }
+    return sums.map((v, i) => ({ label: `第${i + 1}周`, value: v }));
+  }, [todoStats]);
+
+  const noteMeta = useMemo(() => {
+    const tagMap = new Map<string, number>();
+    let charCount = 0;
+    for (const day of noteStats?.dailyBreakdown || []) {
+      for (const item of day.items) {
+        charCount += (item.content || '').replace(/\s+/g, '').length;
+        if (item.tags) {
+          for (const raw of item.tags.split(',')) {
+            const t = raw.trim();
+            if (t) tagMap.set(t, (tagMap.get(t) || 0) + 1);
+          }
+        }
+      }
+    }
+    const hotTags = Array.from(tagMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8);
+    return { hotTags, uniqueTagCount: tagMap.size, charCount };
+  }, [noteStats]);
+
+  const exportSheetNode = exportMenuOpen ? (
+    <div
+      onClick={() => setExportMenuOpen(false)}
+      className="fixed inset-0 z-[100] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-end lg:items-center justify-center lg:p-6"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full lg:max-w-lg bg-white rounded-t-3xl lg:rounded-3xl border border-[#E8ECF2] shadow-2xl p-5 space-y-4 safe-pb"
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center">
+              <Download className="w-4 h-4 stroke-[2.2]" />
+            </span>
+            <span className="text-[16px] font-bold text-[#1E293B]">导出数据报表</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExportMenuOpen(false)}
+            className="w-8 h-8 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] flex items-center justify-center text-[#5B677B]"
+            aria-label="关闭"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => handleExportChoice('current')}
+            className="text-left p-3.5 rounded-2xl bg-[#F8F9FB] hover:bg-[#FEF7DC]/55 border border-[#E8ECF2] flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 transition"
+          >
+            <span className="w-9 h-9 rounded-full bg-[#ECFDF5] text-[#0C875E] flex items-center justify-center shrink-0">
+              <FileSpreadsheet className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#1E293B]">导出当前「{tabNameMap[tab]}」</div>
+              <div className="text-[11px] text-[#5B677B] mt-0.5">分类汇总 + 原始明细</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportChoice('all')}
+            className="text-left p-3.5 rounded-2xl bg-[#F8F9FB] hover:bg-[#FEF7DC]/55 border border-[#E8ECF2] flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 transition"
+          >
+            <span className="w-9 h-9 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center shrink-0">
+              <Layers className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#1E293B]">全部板块综合表</div>
+              <div className="text-[11px] text-[#5B677B] mt-0.5">账单/习惯/待办/笔记分表</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportChoice('backup')}
+            className="text-left p-3.5 rounded-2xl bg-[#F8F9FB] hover:bg-[#FEF7DC]/55 border border-[#E8ECF2] flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 transition"
+          >
+            <span className="w-9 h-9 rounded-full bg-[#EEF2FF] text-[#6366F1] flex items-center justify-center shrink-0">
+              <FolderArchive className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#1E293B]">全量历史备份</div>
+              <div className="text-[11px] text-[#5B677B] mt-0.5">所有历史数据一次打包</div>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   return (
-    <div className="flex flex-col h-full relative bg-[#f8fafc]">
-      {/* 顶栏：统一三页紧凑精致高度与字号 */}
-      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-[#f1f5f9] safe-pt z-10">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+    <div className="flex flex-col h-full relative bg-[#F8F9FB]">
+      {/* 顶栏：Stitch v2 03 / 12 极简规范 */}
+      <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 relative w-full lg:gap-5">
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 shrink-0">
               {drillMajor && tab === 'bill' && (
                 <button
                   type="button"
@@ -322,39 +443,29 @@ export function ReportPage({
                     setDrillMinor(null);
                   }}
                   aria-label="返回看板"
-                  className="hidden lg:inline-flex w-8 h-8 rounded-full bg-white border border-[#f1f5f9] items-center justify-center text-[#475569] hover:text-[#0f172a] shadow-sm transition-colors"
+                  className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] inline-flex items-center justify-center text-[#1E293B] hover:bg-[#F1F4F9] shadow-xs transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
               )}
-              <div className="flex items-baseline gap-2.5">
-                <h1 className="text-[19px] font-bold text-[#0f172a] tracking-tight leading-none shrink-0">
-                  {drillMajor && tab === 'bill' ? (
-                    <>
-                      <span className="lg:hidden">看板</span>
-                      <span className="hidden lg:inline">
-                        {drillMajor}
-                        {drillMinor ? ` · ${drillMinor}` : ''}
-                      </span>
-                    </>
-                  ) : (
-                    '看板'
-                  )}
-                </h1>
-                {!(drillMajor && tab === 'bill') && (
-                  <span className="hidden lg:inline text-sm text-[#475569] font-medium">
-                    {tab === 'bill' ? '账单总览' : tab === 'task' ? '任务' : tab === 'todo' ? '待办统计' : '笔记统计'}
-                  </span>
+              <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">
+                {drillMajor && tab === 'bill' ? (
+                  <>
+                    {drillMajor}
+                    {drillMinor ? ` · ${drillMinor}` : ''}
+                  </>
+                ) : (
+                  '看板'
                 )}
-              </div>
+              </h1>
             </div>
 
             {/* 桌面端四板块胶囊条 */}
             {!(drillMajor && tab === 'bill') && (
-              <div className="hidden lg:grid grid-cols-4 gap-1 bg-[#f1f5f9] p-1 rounded-full w-[268px]">
+              <div className="hidden lg:grid grid-cols-4 gap-1 bg-[#F1F4F9] p-1 rounded-full w-[272px]">
                 {[
                   { id: 'bill', label: '账单' },
-                  { id: 'task', label: '任务' },
+                  { id: 'task', label: '习惯' },
                   { id: 'todo', label: '待办' },
                   { id: 'note', label: '笔记' },
                 ].map((item) => (
@@ -367,7 +478,7 @@ export function ReportPage({
                       setDrillMinor(null);
                     }}
                     className={`py-1 text-xs font-semibold rounded-full transition ${
-                      tab === item.id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569] hover:text-[#0f172a]'
+                      tab === item.id ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B] hover:text-[#1E293B]'
                     }`}
                   >
                     {item.label}
@@ -377,201 +488,150 @@ export function ReportPage({
             )}
 
             <div className="flex items-center gap-2 ml-auto shrink-0">
-            {/* 时间胶囊：左右翻页，点中间切按月/按年/自定义 */}
-            <div className="flex items-center gap-0.5 bg-white border border-[#f1f5f9] rounded-full px-1.5 py-1 shadow-sm">
-              {timeMode !== 'custom' && (
+              {/* 时间胶囊 */}
+              <div className="flex items-center gap-0.5 bg-white border border-[#E8ECF2] rounded-full px-1.5 py-1 shadow-xs">
+                {timeMode !== 'custom' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      timeMode === 'month' ? setSelectedMonth((m) => shiftMonth(m, -1)) : setSelectedYear((y) => y - 1)
+                    }
+                    className="w-6 h-6 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B]"
+                    aria-label="上一周期"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() =>
-                    timeMode === 'month' ? setSelectedMonth((m) => shiftMonth(m, -1)) : setSelectedYear((y) => y - 1)
-                  }
-                  className="w-6 h-6 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569]"
-                  aria-label="上一周期"
+                  onClick={() => setTimeMenuOpen((v) => !v)}
+                  className="text-xs font-bold text-[#1E293B] tabular-nums px-1.5 py-0.5 inline-flex items-center gap-0.5"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>{compactTimeLabel}</span>
+                  <ChevronDown className="w-3 h-3 text-[#94A3B8]" />
                 </button>
-              )}
+                {timeMode !== 'custom' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      timeMode === 'month' ? setSelectedMonth((m) => shiftMonth(m, 1)) : setSelectedYear((y) => y + 1)
+                    }
+                    className="w-6 h-6 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B]"
+                    aria-label="下一周期"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* AI 洞察快捷圆按钮 */}
               <button
                 type="button"
-                onClick={() => setTimeMenuOpen((v) => !v)}
-                className="text-xs font-semibold text-[#0f172a] tabular-nums px-1.5 py-0.5 inline-flex items-center gap-0.5"
+                onClick={handleAiAnalyze}
+                aria-label="AI 智能分析"
+                title="AI 智能洞察"
+                className="w-9 h-9 rounded-full bg-[#FEF7DC] hover:bg-[#F5C431] text-[#713F12] flex items-center justify-center border border-[#FDE8A2] shadow-xs active:scale-95 transition"
               >
-                <span>{timeDisplayLabel}</span>
-                <ChevronDown className="w-3 h-3 text-[#94a3b8]" />
+                <Sparkles className="w-4 h-4" />
               </button>
-              {timeMode !== 'custom' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    timeMode === 'month' ? setSelectedMonth((m) => shiftMonth(m, 1)) : setSelectedYear((y) => y + 1)
-                  }
-                  className="w-6 h-6 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569]"
-                  aria-label="下一周期"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
 
-            {/* 导出报表圆形图标 */}
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={() => {
-                setTimeMenuOpen(false);
-                setExportMenuOpen((v) => !v);
-              }}
-              aria-label="导出报表"
-              className="w-9 h-9 rounded-full bg-white border border-[#f1f5f9] hover:bg-[#f1f5f9] flex items-center justify-center text-[#475569] shadow-xs transition-colors disabled:opacity-50"
-            >
-              <Download className="w-4 h-4" />
-            </button>
-
-            {/* AI 智能分析鹅黄圆形图标 */}
-            <button
-              type="button"
-              onClick={handleAiAnalyze}
-              aria-label="AI 智能分析"
-              className="w-9 h-9 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black flex items-center justify-center shadow-xs active:scale-95 transition"
-            >
-              <Sparkles className="w-4 h-4" />
-            </button>
-
-            {/* 时间维度弹出层 */}
-            {timeMenuOpen && (
-              <>
-                <div onClick={() => setTimeMenuOpen(false)} className="fixed inset-0 z-30" />
-                <div className="absolute right-0 top-11 z-40 w-60 rounded-xl bg-white border border-[#e2e8f0] shadow-xl p-3 space-y-2.5">
-                  <div className="grid grid-cols-3 gap-1 bg-[#f1f5f9] p-1 rounded-full">
+              {/* 时间维度弹出菜单（Stitch v2 21 · #06） */}
+              {timeMenuOpen && (
+                <>
+                  <div onClick={() => setTimeMenuOpen(false)} className="fixed inset-0 z-30" />
+                  <div className="absolute right-0 top-11 z-40 w-60 rounded-2xl bg-white border border-[#E8ECF2] shadow-2xl p-2 space-y-1">
                     {(
                       [
-                        ['month', '按月'],
-                        ['year', '按年'],
-                        ['custom', '自定义'],
+                        ['month', '按月统计'],
+                        ['year', '按年统计'],
+                        ['custom', '自定义范围'],
                       ] as const
-                    ).map(([k, label]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => {
-                          setTimeMode(k);
-                          if (k !== 'custom') setTimeMenuOpen(false);
-                        }}
-                        className={`py-1 text-xs font-semibold rounded-full transition ${
-                          timeMode === k ? 'bg-[#ffd84d] text-black' : 'text-[#475569]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  {timeMode === 'custom' && (
-                    <div className="space-y-2 pt-1">
-                      <div className="grid grid-cols-2 gap-2">
-                        <DatePillInput
-                          value={customStart}
-                          onChange={(v) => {
-                            setCustomStart(v);
-                            if (v > customEnd) setCustomEnd(v);
+                    ).map(([k, label]) => {
+                      const active = timeMode === k;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => {
+                            setTimeMode(k);
+                            if (k !== 'custom') setTimeMenuOpen(false);
                           }}
-                          compact
-                          className="px-2.5 py-1.5 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-xs"
-                        />
-                        <DatePillInput
-                          value={customEnd}
-                          onChange={(v) => {
-                            setCustomEnd(v);
-                            if (v < customStart) setCustomStart(v);
-                          }}
-                          compact
-                          className="px-2.5 py-1.5 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-xs"
-                        />
+                          className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                            active ? 'bg-[#FEF7DC] text-[#713F12]' : 'text-[#1E293B] hover:bg-[#F8F9FB]'
+                          }`}
+                        >
+                          <span>{label}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-[#A56A07]" />}
+                        </button>
+                      );
+                    })}
+                    {timeMode === 'custom' && (
+                      <div className="space-y-2 p-2 pt-2 border-t border-[#F1F4F9]">
+                        <div className="grid grid-cols-2 gap-2">
+                          <DatePillInput
+                            value={customStart}
+                            onChange={(v) => {
+                              setCustomStart(v);
+                              if (v > customEnd) setCustomEnd(v);
+                            }}
+                            compact
+                            className="px-2.5 py-1.5 rounded-full bg-[#F1F4F9] text-xs"
+                          />
+                          <DatePillInput
+                            value={customEnd}
+                            onChange={(v) => {
+                              setCustomEnd(v);
+                              if (v < customStart) setCustomStart(v);
+                            }}
+                            compact
+                            className="px-2.5 py-1.5 rounded-full bg-[#F1F4F9] text-xs"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTimeMenuOpen(false)}
+                          className="w-full py-2 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold"
+                        >
+                          确定
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setTimeMenuOpen(false)}
-                        className="w-full py-1.5 rounded-full bg-[#0f172a] text-white text-xs font-semibold"
-                      >
-                        确认范围
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-
-            {/* 导出选项弹出层 */}
-            {exportMenuOpen && (
-              <>
-                <div onClick={() => setExportMenuOpen(false)} className="fixed inset-0 z-30" />
-                <div className="absolute right-0 top-11 z-40 w-52 rounded-xl bg-white border border-[#e2e8f0] shadow-xl p-1.5 space-y-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleExportChoice('current')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#f8fafc] flex items-center gap-2 text-xs text-[#0f172a] font-semibold"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#10b981] shrink-0" />
-                    <div>
-                      <div>导出当前「{tabNameMap[tab]}」</div>
-                      <div className="text-[10px] text-[#475569] font-normal">分类汇总 + 原始明细</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportChoice('all')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#f8fafc] flex items-center gap-2 text-xs text-[#0f172a] font-semibold"
-                  >
-                    <Layers className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" />
-                    <div>
-                      <div>导出全部板块综合表</div>
-                      <div className="text-[10px] text-[#475569] font-normal">账单/任务/待办/记事分表</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportChoice('backup')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#f8fafc] flex items-center gap-2 text-xs text-[#0f172a] font-semibold border-t border-[#f1f5f9] mt-0.5 pt-2"
-                  >
-                    <FolderArchive className="w-3.5 h-3.5 text-[#475569] shrink-0" />
-                    <div>
-                      <div>导出全量历史备份</div>
-                      <div className="text-[10px] text-[#475569] font-normal">所有历史数据一次打包</div>
-                    </div>
-                  </button>
-                </div>
-              </>
-            )}
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* 移动端轻盈四板块胶囊条 */}
-        <div className="grid grid-cols-4 gap-1 bg-[#f1f5f9] p-1 rounded-full lg:hidden">
-          {[
-            { id: 'bill', label: '账单' },
-            { id: 'task', label: '任务' },
-            { id: 'todo', label: '待办' },
-            { id: 'note', label: '笔记' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setTab(item.id as BoardTab);
-                setDrillMajor(null);
-                setDrillMinor(null);
-              }}
-              className={`py-1 text-xs font-semibold rounded-full transition ${
-                tab === item.id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+          {/* 移动端四板块胶囊条 */}
+          {!(drillMajor && tab === 'bill') && (
+            <div className="grid grid-cols-4 gap-1 bg-[#F1F4F9] p-1 rounded-full lg:hidden">
+              {[
+                { id: 'bill', label: '账单' },
+                { id: 'task', label: '习惯' },
+                { id: 'todo', label: '待办' },
+                { id: 'note', label: '笔记' },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(item.id as BoardTab);
+                    setDrillMajor(null);
+                    setDrillMinor(null);
+                  }}
+                  className={`py-1.5 text-[13px] font-semibold rounded-full transition ${
+                    tab === item.id ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
-      {/* 主看板内容区（按 Stitch 优化版控制各视图舒适阅读宽度） */}
+      {/* 主看板内容区 */}
       <div className={`flex-1 overflow-y-auto py-3 lg:py-6 pb-8 transition-opacity ${loading && billStats ? 'opacity-65' : 'opacity-100'}`}>
         <div
           className={`w-full mx-auto px-4 lg:px-8 space-y-4 lg:space-y-6 ${
@@ -579,100 +639,76 @@ export function ReportPage({
           }`}
         >
         {loading && !billStats ? (
-          <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
+          <div className="py-16 text-center text-xs text-[#94A3B8]">加载中…</div>
         ) : tab === 'bill' && billStats ? (
           drillMajor && activeMajorObj ? (
-            /* ========== 账单大类下钻（Stitch 优化版：5:7 主卡+小类排行 + 通栏明细） ========== */
-            <div className="space-y-5 lg:space-y-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setDrillMajor(null);
-                  setDrillMinor(null);
-                }}
-                className="lg:hidden inline-flex items-center gap-1.5 text-sm font-bold text-[#0f172a]"
-              >
-                <ArrowLeft className="w-4 h-4 text-[#475569]" />
-                <span>
-                  {activeMajorObj.majorCategory}
-                  {drillMinor ? ` · ${drillMinor}` : ''}
-                </span>
-              </button>
-
-              <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-stretch">
-                <section className="lg:col-span-5 bg-[#ffd84d] rounded-xl p-6 flex flex-col justify-between gap-5">
-                  <div className="flex items-center justify-between text-xs font-medium text-black">
+            /* ========== 账单大类下钻（Stitch v2 17：黄底汇总卡 + 周度趋势柱状图 + 分类明细） ========== */
+            <div className="space-y-4 lg:space-y-6">
+              <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-stretch">
+                <section className="lg:col-span-5 bg-[#F5C431] rounded-3xl p-6 flex flex-col justify-between gap-5 shadow-xs">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#1E293B]">
                     <span>
-                      {timeDisplayLabel} · {activeMajorObj.majorCategory}
+                      {compactTimeLabel} · {activeMajorObj.majorCategory}
                     </span>
-                    <span className="tabular-nums font-semibold">占比 {activeMajorObj.ratio.toFixed(1)}%</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/75 text-[#713F12] tabular-nums font-bold">
+                      占总支出 {activeMajorObj.ratio.toFixed(0)}%
+                    </span>
                   </div>
-                  <p className="text-[36px] font-bold text-black tabular-nums tracking-tight leading-none">
-                    ¥{activeMajorObj.amount.toFixed(2)}
+                  <p className="text-[36px] font-bold text-[#1E293B] tabular-nums tracking-tight leading-none">
+                    ¥{activeMajorObj.amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
-                  <div className="pt-3.5 border-t border-black/10 text-xs font-medium text-black tabular-nums">
-                    共 {activeMajorObj.minors.length} 个子类 · {drillMinor ? `当前筛选：${drillMinor}` : `共 ${activeMajorObj.count} 笔`}
+                  <div className="pt-3 border-t border-black/10 text-xs font-medium text-[#1E293B]/80 tabular-nums">
+                    共 {activeMajorObj.count} 笔 · {activeMajorObj.minors.length} 个子类
                   </div>
                 </section>
 
-                <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-4">
+                <article className="lg:col-span-7 bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-base font-bold text-[#0f172a]">小类排行</span>
-                    {drillMinor && (
-                      <button
-                        type="button"
-                        onClick={() => setDrillMinor(null)}
-                        aria-label="重置筛选"
-                        title="查看全部小类"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs text-[#475569] hover:bg-[#f1f5f9] font-medium transition-colors"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        全部小类
-                      </button>
-                    )}
+                    <h2 className="text-[15px] font-bold text-[#1E293B]">周度趋势</h2>
+                    <span className="text-xs text-[#5B677B] tabular-nums">{compactTimeLabel}</span>
                   </div>
-                  <div className="space-y-3.5">
-                    {activeMajorObj.minors.map((sub, subIdx) => {
+                  <WeeklyBarChart bars={drillWeeklyBars} formatValue={(v) => `¥${v}`} />
+                </article>
+              </div>
+
+              {/* 小类筛选胶囊 + 明细 */}
+              <article className="bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[15px] font-bold text-[#1E293B]">分类明细</h2>
+                    <span className="text-xs text-[#5B677B] tabular-nums">{filteredDrillItems.length} 笔</span>
+                  </div>
+                  {drillMinor && (
+                    <button
+                      type="button"
+                      onClick={() => setDrillMinor(null)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs text-[#5B677B] bg-[#F1F4F9] font-semibold"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      全部小类
+                    </button>
+                  )}
+                </div>
+
+                {activeMajorObj.minors.length > 1 && (
+                  <div className="flex items-center gap-1.5 flex-wrap pb-1">
+                    {activeMajorObj.minors.map((sub) => {
                       const selected = drillMinor === sub.minorCategory;
-                      const subColor = getCategoryColor(subIdx + activeMajorIdx, flowType);
                       return (
                         <button
                           key={sub.minorCategory}
                           type="button"
                           onClick={() => setDrillMinor(selected ? null : sub.minorCategory)}
-                          className={`w-full text-left space-y-1.5 rounded-lg px-2 py-1 -mx-2 transition ${
-                            selected ? 'bg-[#f8fafc]' : 'hover:bg-[#f8fafc]/70'
+                          className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                            selected ? 'bg-[#F5C431] text-[#1E293B]' : 'bg-[#F1F4F9] text-[#5B677B] hover:text-[#1E293B]'
                           }`}
                         >
-                          <div className="flex items-center justify-between text-sm">
-                            <span className="inline-flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: subColor }} />
-                              <span className={selected ? 'font-semibold text-[#0f172a]' : 'font-medium text-[#0f172a]'}>
-                                {sub.minorCategory}
-                              </span>
-                            </span>
-                            <span className="font-semibold text-[#0f172a] tabular-nums">
-                              ¥{sub.amount.toFixed(2)}{' '}
-                              <span className="text-xs text-[#475569] font-normal ml-1">{sub.ratioOfMajor.toFixed(1)}%</span>
-                            </span>
-                          </div>
-                          <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
-                            <div
-                              className="h-full rounded-full"
-                              style={{ width: `${Math.min(100, sub.ratioOfMajor)}%`, backgroundColor: subColor }}
-                            />
-                          </div>
+                          {sub.minorCategory} ¥{sub.amount.toFixed(0)}
                         </button>
                       );
                     })}
                   </div>
-                </article>
-              </div>
-
-              <article className="bg-white border border-[#f1f5f9] rounded-xl p-6">
-                <div className="text-base font-bold text-[#0f172a] mb-3">
-                  {drillMinor || drillMajor}明细（{filteredDrillItems.length}）
-                </div>
+                )}
                 <div className="divide-y divide-[#f1f5f9]">
                   {filteredDrillItems.map((b) => (
                     <button
@@ -720,35 +756,47 @@ export function ReportPage({
               </article>
             </div>
           ) : (
-            /* ========== Stitch 优化版账单主视图：桌面端 5:7 主卡+分类排行 + 通栏流水 ========== */
-            <div className="space-y-5 lg:space-y-6">
-              <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-stretch">
-                {/* 鹅黄英雄主卡 */}
-                <section className="lg:col-span-5 bg-[#ffd84d] rounded-xl p-6 flex flex-col justify-between gap-6">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-black">
-                      <Wallet className="w-[18px] h-[18px]" />
-                      <span className="text-sm font-medium">
-                        {timeDisplayLabel} · {flowType === 'expense' ? '支出' : '收入'}
+            /* ========== Stitch v2 03 / 12 账单总览 ========== */
+            <div className="space-y-4 lg:space-y-6">
+              <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-stretch">
+                {/* 鹅黄英雄主卡 + 内联支出/收入胶囊切换 */}
+                <section className="lg:col-span-5 bg-[#F5C431] rounded-3xl p-6 flex flex-col justify-between gap-6 shadow-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[#1E293B]">
+                      <Wallet className="w-[17px] h-[17px]" />
+                      <span className="text-xs font-semibold">
+                        {compactTimeLabel} · 总{flowType === 'expense' ? '支出' : '收入'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setFlowType((f) => (f === 'expense' ? 'income' : 'expense'))}
-                      aria-label="切换收支视图"
-                      className="w-8 h-8 rounded-full bg-white/85 hover:bg-white text-black flex items-center justify-center transition-colors"
-                    >
-                      <ArrowUpDown className="w-4 h-4" />
-                    </button>
+                    <div className="flex gap-0.5 bg-white/55 p-0.5 rounded-full">
+                      <button
+                        type="button"
+                        onClick={() => setFlowType('expense')}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                          flowType === 'expense' ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#1E293B]/65'
+                        }`}
+                      >
+                        支出
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFlowType('income')}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                          flowType === 'income' ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#1E293B]/65'
+                        }`}
+                      >
+                        收入
+                      </button>
+                    </div>
                   </div>
 
-                  <p className="text-[36px] font-bold text-black tabular-nums tracking-tight leading-none">
+                  <p className="text-[36px] font-bold text-[#1E293B] tabular-nums tracking-tight leading-none">
                     ¥{billStats.totalAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
 
-                  <div className="grid grid-cols-2 gap-4 pt-3.5 border-t border-black/10 text-xs font-medium text-black tabular-nums">
-                    <div>日均 ¥{billStats.dailyAverage.toFixed(2)}</div>
-                    <div>
+                  <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-black/10 text-xs font-medium text-[#1E293B]/85 tabular-nums">
+                    <span>日均 ¥{billStats.dailyAverage.toFixed(2)}</span>
+                    <span>
                       {billSnap?.status === 'ready' && billSnap.comparisons?.previous?.deltaFen !== undefined
                         ? `较上期 ${billSnap.comparisons.previous.deltaFen >= 0 ? '+' : ''}¥${(billSnap.comparisons.previous.deltaFen / 100).toFixed(0)}${
                             billSnap.comparisons.previous.changeBp !== null && billSnap.comparisons.previous.changeBp !== undefined
@@ -756,35 +804,58 @@ export function ReportPage({
                               : ''
                           }`
                         : `${flowType === 'expense' ? '收入' : '支出'} ¥${billStats.otherFlowTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                    </div>
+                    </span>
                   </div>
                 </section>
 
-                {/* 桌面端直接与主卡并排的分类排行卡片 */}
+                {/* 分类排行卡片（右上角集成下载图标 + 排行/流水胶囊切换） */}
                 <article
                   className={`${
                     billViewMode === 'ranking' ? 'block' : 'hidden lg:block'
-                  } lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-4`}
+                  } lg:col-span-7 bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-4`}
                 >
-                  <header className="flex items-center justify-between">
+                  <header className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <LayoutGrid className="w-[18px] h-[18px] text-[#475569]" />
-                      <h2 className="text-base font-bold text-[#0f172a]">分类排行</h2>
+                      <h2 className="text-[15px] font-bold text-[#1E293B]">分类排行</h2>
+                      <button
+                        type="button"
+                        disabled={exporting}
+                        onClick={() => {
+                          setTimeMenuOpen(false);
+                          setExportMenuOpen(true);
+                        }}
+                        aria-label="导出报表"
+                        className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setBillViewMode('timeline')}
-                      className="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      看流水
-                    </button>
+                    <div className="lg:hidden flex gap-0.5 bg-[#F1F4F9] p-0.5 rounded-full">
+                      <button
+                        type="button"
+                        onClick={() => setBillViewMode('ranking')}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                          billViewMode === 'ranking' ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
+                        }`}
+                      >
+                        排行
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBillViewMode('timeline')}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                          billViewMode === 'timeline' ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
+                        }`}
+                      >
+                        流水
+                      </button>
+                    </div>
                   </header>
 
                   {billStats.majors.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-[#94a3b8]">暂无数据</div>
+                    <div className="py-8 text-center text-xs text-[#94A3B8]">暂无数据</div>
                   ) : (
-                    <div className="space-y-3.5">
+                    <div className="space-y-4">
                       {billStats.majors.map((m, idx) => {
                         const color = getCategoryColor(idx, flowType);
                         return (
@@ -792,19 +863,19 @@ export function ReportPage({
                             key={m.majorCategory}
                             type="button"
                             onClick={() => setDrillMajor(m.majorCategory)}
-                            className="w-full text-left space-y-1.5 active:opacity-75 hover:opacity-85 transition"
+                            className="w-full text-left space-y-2 active:opacity-75 hover:opacity-85 transition"
                           >
                             <div className="flex items-center justify-between text-sm">
                               <div className="flex items-center gap-2.5">
-                                <CategoryBadge majorCategory={m.majorCategory} flowType={flowType} size={28} rounded="lg" />
-                                <span className="font-medium text-[#0f172a]">{m.majorCategory}</span>
-                                <span className="text-xs text-[#94a3b8]">{m.count}笔</span>
+                                <CategoryBadge majorCategory={m.majorCategory} flowType={flowType} size={32} rounded="full" />
+                                <span className="font-semibold text-[#1E293B]">{m.majorCategory}</span>
+                                <span className="text-xs text-[#94A3B8]">{m.count}笔</span>
                               </div>
-                              <span className="font-semibold text-[#0f172a] tabular-nums">
+                              <span className="font-bold text-[#1E293B] tabular-nums">
                                 ¥{m.amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </span>
                             </div>
-                            <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                            <div className="w-full h-1.5 bg-[#F1F4F9] rounded-full overflow-hidden">
                               <div
                                 className="h-full rounded-full transition-all"
                                 style={{ width: `${Math.max(4, Math.min(100, m.ratio))}%`, backgroundColor: color }}
@@ -818,12 +889,12 @@ export function ReportPage({
                 </article>
               </div>
 
-              {/* 轻量待补金额提醒（仅当有待补账单时出现） */}
+              {/* 轻量待补金额提醒 */}
               {billStats.pendingAmountCount > 0 && (
-                <div className="bg-white border border-[#e2e8f0] rounded-xl p-4 space-y-2.5">
+                <div className="bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#0f172a]">
-                      <AlertCircle className="w-4 h-4 text-[#f59e0b] shrink-0" />
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
+                      <AlertCircle className="w-4 h-4 text-[#A56A07] shrink-0" />
                       <span>有 {billStats.pendingAmountCount} 笔账单待补金额</span>
                     </div>
                     <button
@@ -835,13 +906,13 @@ export function ReportPage({
                           setShowPendingList((v) => !v);
                         }
                       }}
-                      className="px-3 py-1 rounded-full bg-[#ffd84d] text-black text-xs font-semibold active:scale-95 transition"
+                      className="px-3.5 py-1.5 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold active:scale-95 transition"
                     >
                       {billStats.pendingItems.length === 1 ? '去补填' : showPendingList ? '收起' : '去补填'}
                     </button>
                   </div>
                   {showPendingList && (
-                    <div className="divide-y divide-[#f1f5f9] pt-1">
+                    <div className="divide-y divide-[#F1F4F9] pt-1">
                       {billStats.pendingItems.map((pb) => (
                         <button
                           key={pb.id}
@@ -849,8 +920,8 @@ export function ReportPage({
                           onClick={() => setEditingBill(pb)}
                           className="w-full text-left py-2 flex items-center justify-between gap-2 text-xs"
                         >
-                          <span className="font-medium text-[#0f172a] truncate">{pb.note || pb.minor_category}</span>
-                          <span className="text-[#f59e0b] font-semibold shrink-0">补填 →</span>
+                          <span className="font-medium text-[#1E293B] truncate">{pb.note || pb.minor_category}</span>
+                          <span className="text-[#A56A07] font-bold shrink-0">补填 →</span>
                         </button>
                       ))}
                     </div>
@@ -858,50 +929,62 @@ export function ReportPage({
                 </div>
               )}
 
-              {/* 通栏全部流水卡片（桌面端始终展开；移动端通过“看流水”切换） */}
+              {/* 全部流水卡片 */}
               <article
                 className={`${
                   billViewMode === 'timeline' ? 'block' : 'hidden lg:block'
-                } bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-4`}
+                } bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-4`}
               >
                 <header className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Calendar className="w-[18px] h-[18px] text-[#475569] hidden lg:block" />
-                    <h2 className="text-base font-bold text-[#0f172a]">全部流水（{billStats.items.length}）</h2>
+                    <h2 className="text-[15px] font-bold text-[#1E293B]">全部流水</h2>
+                    <span className="text-xs text-[#5B677B] tabular-nums">{billStats.items.length} 笔</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setBillViewMode('ranking')}
-                    className="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-[#475569] hover:text-[#0f172a] px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#f1f5f9]"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    看排行
-                  </button>
+                  <div className="lg:hidden flex gap-0.5 bg-[#F1F4F9] p-0.5 rounded-full">
+                    <button
+                      type="button"
+                      onClick={() => setBillViewMode('ranking')}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                        billViewMode === 'ranking' ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
+                      }`}
+                    >
+                      排行
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBillViewMode('timeline')}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                        billViewMode === 'timeline' ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
+                      }`}
+                    >
+                      流水
+                    </button>
+                  </div>
                 </header>
 
                 {billStats.items.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-[#94a3b8]">暂无流水</div>
+                  <div className="py-8 text-center text-xs text-[#94A3B8]">暂无流水</div>
                 ) : (
-                  <div className="divide-y divide-[#f1f5f9]">
+                  <div className="divide-y divide-[#F1F4F9]">
                     {billStats.items.map((b) => (
                       <button
                         key={b.id}
                         type="button"
                         onClick={() => setEditingBill(b)}
-                        className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-center justify-between gap-3 active:opacity-70 transition-colors"
+                        className="w-full text-left py-3 px-2 -mx-2 rounded-xl hover:bg-[#F8F9FB] flex items-center justify-between gap-3 active:opacity-70 transition-colors"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <CategoryBadge
                             majorCategory={b.major_category}
                             minorCategory={b.minor_category}
                             flowType={b.flow_type}
-                            size={34}
+                            size={36}
                             rounded="full"
                           />
                           <div className="min-w-0">
-                            <div className="text-sm font-medium text-[#0f172a] truncate">{b.note || b.minor_category}</div>
-                            <div className="text-xs text-[#475569] mt-0.5 tabular-nums">
-                              {b.bill_date} · {b.major_category}/{b.minor_category}
+                            <div className="text-sm font-semibold text-[#1E293B] truncate">{b.note || b.minor_category}</div>
+                            <div className="text-xs text-[#5B677B] mt-0.5 tabular-nums">
+                              {b.bill_date} · {b.minor_category}
                             </div>
                             {b.tags && b.tags.split(',').filter(Boolean).length > 0 && (
                               <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
@@ -910,7 +993,7 @@ export function ReportPage({
                                   .filter(Boolean)
                                   .slice(0, 4)
                                   .map((t) => (
-                                    <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5 leading-tight">
+                                    <span key={t} className="text-[11px] text-[#5B677B] bg-[#F1F4F9] rounded-full px-2 py-0.5 leading-tight">
                                       #{t}
                                     </span>
                                   ))}
@@ -918,19 +1001,17 @@ export function ReportPage({
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`text-sm font-semibold tabular-nums ${
-                              b.amount === null
-                                ? 'text-[#f59e0b]'
-                                : b.flow_type === 'income'
-                                  ? 'text-[#10b981]'
-                                  : 'text-[#0f172a]'
-                            }`}
-                          >
-                            {b.amount === null ? '待补' : `${b.flow_type === 'income' ? '+' : '-'}¥${b.amount.toFixed(2)}`}
-                          </span>
-                        </div>
+                        <span
+                          className={`text-sm font-bold tabular-nums shrink-0 ${
+                            b.amount === null
+                              ? 'text-[#A56A07]'
+                              : b.flow_type === 'income'
+                                ? 'text-[#0C875E]'
+                                : 'text-[#1E293B]'
+                          }`}
+                        >
+                          {b.amount === null ? '待补' : `${b.flow_type === 'income' ? '+' : '-'}¥${b.amount.toFixed(2)}`}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -939,55 +1020,66 @@ export function ReportPage({
             </div>
           )
         ) : tab === 'task' && taskStats ? (
-          /* ========== 任务板块看板（Stitch 优化版：5:7 双栏） ========== */
-          <div className="space-y-5 lg:grid lg:grid-cols-12 lg:gap-8 lg:space-y-0 lg:items-start">
-            <section className="lg:col-span-5 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm flex items-center gap-6">
-              <ProgressRing percent={taskStats.overallCompletionRate} label="综合达成" size={88} />
-              <div className="flex-1 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-4">
-                  <div className="text-xs text-[#475569]">活跃任务</div>
-                  <div className="text-xl font-bold text-[#0f172a] mt-1.5 tabular-nums">{taskStats.activeCount}</div>
-                </div>
-                <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-4">
-                  <div className="text-xs text-[#475569]">周期打卡</div>
-                  <div className="text-xl font-bold text-[#0f172a] mt-1.5 tabular-nums">{taskStats.totalPeriodCheckins} 次</div>
-                </div>
+          /* ========== 习惯统计看板（Stitch v2 18） ========== */
+          <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0 lg:items-start">
+            <section className="lg:col-span-5 bg-[#F5C431] rounded-3xl p-6 shadow-xs flex flex-col justify-between gap-5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#1E293B]">本月习惯完成率</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/75 text-[#713F12] text-[11px] font-bold tabular-nums">
+                  {taskStats.activeCount} 个进行中
+                </span>
+              </div>
+              <p className="text-[38px] font-bold text-[#1E293B] tabular-nums tracking-tight leading-none">
+                {taskStats.overallCompletionRate.toFixed(1)}%
+              </p>
+              <div className="pt-3 border-t border-black/10 flex items-center justify-between text-xs font-medium text-[#1E293B]/85 tabular-nums">
+                <span>总打卡 {taskStats.totalPeriodCheckins} 次</span>
+                <span>共 {taskStats.cards.length} 个习惯</span>
               </div>
             </section>
 
-            <article className="lg:col-span-7 bg-white border border-[#f1f5f9] rounded-xl p-6 shadow-sm space-y-5">
+            <article className="lg:col-span-7 bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-[#0f172a]">任务完成率</h2>
-                <span className="text-xs text-[#94a3b8]">点按修改</span>
+                <h2 className="text-[15px] font-bold text-[#1E293B]">习惯完成榜</h2>
+                <button
+                  type="button"
+                  onClick={() => setExportMenuOpen(true)}
+                  aria-label="导出习惯报表"
+                  className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
               </div>
               {taskStats.cards.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#94a3b8]">暂无任务数据</div>
+                <div className="py-8 text-center text-xs text-[#94A3B8]">暂无习惯数据</div>
               ) : (
                 <div className="space-y-4">
-                  {taskStats.cards.map((c, idx) => {
+                  {taskStats.cards.map((c) => {
                     const isArchived = c.status === 'archived';
                     const rateVal = isArchived ? (c.finalRate ?? c.completionRate) : c.completionRate;
                     const gradeLabel =
                       isArchived ? c.resultLabel || (rateVal >= 100 ? '优秀' : rateVal > 90 ? '完成' : '失败') : null;
                     const gradeStyle =
                       gradeLabel === '优秀'
-                        ? 'bg-[#ecfdf5] text-[#059669]'
+                        ? 'bg-[#ECFDF5] text-[#047857]'
                         : gradeLabel === '完成'
-                          ? 'bg-[#eff6ff] text-[#2563eb]'
-                          : 'bg-[#fef2f2] text-[#dc2626]';
+                          ? 'bg-[#EEF2FF] text-[#3730A3]'
+                          : 'bg-[#FEF2F2] text-[#B91C1C]';
                     const color = isArchived
                       ? gradeLabel === '优秀'
-                        ? '#10b981'
+                        ? '#0C875E'
                         : gradeLabel === '完成'
-                          ? '#3b82f6'
-                          : '#ef4444'
-                      : c.completionRate >= 100
-                        ? '#10b981'
-                        : getCategoryColor(idx, 'expense');
-                    const spanLabel =
-                      c.startDate || c.endDate
-                        ? `${c.startDate ? c.startDate.slice(5) : ''} ~ ${c.endDate ? c.endDate.slice(5) : '长期'}`
-                        : '';
+                          ? '#6366F1'
+                          : '#D83D3D'
+                      : rateVal >= 100
+                        ? '#0C875E'
+                        : '#F5C431';
+                    const freqText =
+                      c.cycleType === 'daily'
+                        ? `每日${c.targetCount}次`
+                        : c.cycleType === 'weekly'
+                          ? `每周${c.targetCount}次`
+                          : `每月${c.targetCount}次`;
                     return (
                       <button
                         key={c.id}
@@ -1007,27 +1099,25 @@ export function ReportPage({
                             tags: c.tags || '',
                           })
                         }
-                        className="w-full text-left space-y-1.5 active:opacity-75 transition"
+                        className="w-full text-left space-y-2 active:opacity-75 transition"
                       >
                         <div className="flex items-center justify-between gap-2 text-sm">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-medium text-[#0f172a] truncate">{c.name}</span>
+                            <span className="font-bold text-[#1E293B] truncate">{c.name}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#F1F4F9] text-[#5B677B] text-[10px] font-semibold shrink-0">
+                              {freqText}
+                            </span>
                             {gradeLabel && (
-                              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${gradeStyle}`}>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${gradeStyle}`}>
                                 {gradeLabel}
                               </span>
                             )}
-                            {spanLabel && (
-                              <span className="text-[11px] text-[#94a3b8] tabular-nums shrink-0 hidden sm:inline">
-                                {spanLabel}
-                              </span>
-                            )}
                           </div>
-                          <span className="text-xs tabular-nums text-[#475569] shrink-0">
-                            {c.periodCheckins}/{c.periodTarget} · <strong className="text-[#0f172a]">{rateVal.toFixed(0)}%</strong>
+                          <span className={`text-xs font-bold tabular-nums shrink-0 ${rateVal >= 100 ? 'text-[#0C875E]' : 'text-[#1E293B]'}`}>
+                            {rateVal.toFixed(rateVal % 1 === 0 ? 0 : 1)}%
                           </span>
                         </div>
-                        <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                        <div className="w-full h-1.5 bg-[#F1F4F9] rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all"
                             style={{ width: `${Math.max(4, Math.min(100, rateVal))}%`, backgroundColor: color }}
@@ -1041,42 +1131,48 @@ export function ReportPage({
             </article>
           </div>
         ) : tab === 'todo' && todoStats ? (
-          /* ========== 待办板块看板（Stitch 优化版：3 列 KPI 条 + 平铺 divide-y 每日清单） ========== */
-          <div className="space-y-5 lg:space-y-6">
-            <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-5">
-              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center gap-4">
-                <ProgressRing percent={todoStats.completionRate} label="" color="#10b981" size={64} strokeWidth={7} />
-                <div>
-                  <div className="text-xs text-[#475569]">完成率</div>
-                  <div className="text-sm font-semibold text-[#0f172a] mt-0.5">{timeDisplayLabel}待办</div>
-                </div>
-              </div>
-              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-[#475569]">已完成</div>
-                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{todoStats.completedCount}</div>
-                </div>
-                <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
-                  <CheckCircle2 className="w-5 h-5" />
+          /* ========== 待办统计看板（Stitch v2 19） ========== */
+          <div className="space-y-4 lg:space-y-6">
+            <section className="bg-[#F5C431] rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#1E293B]">本月待办完成率</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/75 text-[#713F12] text-[11px] font-bold tabular-nums">
+                  共 {todoStats.totalCount} 项
                 </span>
               </div>
-              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-[#475569]">待完成</div>
-                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{todoStats.pendingCount}</div>
-                </div>
-                <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
-                  <Circle className="w-5 h-5" />
-                </span>
+              <p className="text-[38px] font-bold text-[#1E293B] tabular-nums tracking-tight leading-none">
+                {todoStats.completionRate.toFixed(1)}%
+              </p>
+              <div className="pt-3 border-t border-black/10 flex items-center gap-5 text-xs font-medium text-[#1E293B]/85 tabular-nums">
+                <span>已完成 {todoStats.completedCount} 项</span>
+                <span>进行中 {todoStats.pendingCount} 项</span>
               </div>
             </section>
 
-            <article className="bg-white border border-[#f1f5f9] rounded-xl p-6">
-              <h2 className="text-base font-bold text-[#0f172a] mb-4">每日完成状态</h2>
+            <article className="bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[15px] font-bold text-[#1E293B]">周度完成数</h2>
+                <span className="text-xs text-[#5B677B] tabular-nums">{compactTimeLabel}</span>
+              </div>
+              <WeeklyBarChart bars={todoWeeklyBars} />
+            </article>
+
+            <article className="bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[15px] font-bold text-[#1E293B]">每日完成明细</h2>
+                <button
+                  type="button"
+                  onClick={() => setExportMenuOpen(true)}
+                  aria-label="导出待办报表"
+                  className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+              </div>
               {todoStats.dailyBreakdown.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#94a3b8]">暂无待办数据</div>
+                <div className="py-8 text-center text-xs text-[#94A3B8]">暂无待办数据</div>
               ) : (
-                <div className="divide-y divide-[#f1f5f9]">
+                <div className="divide-y divide-[#F1F4F9]">
                   {todoStats.dailyBreakdown.map((d) => {
                     const open = expandedDate === d.date;
                     return (
@@ -1086,21 +1182,21 @@ export function ReportPage({
                           onClick={() => setExpandedDate(open ? null : d.date)}
                           className="w-full py-2.5 flex items-center justify-between text-sm hover:opacity-80 transition"
                         >
-                          <div className="flex items-center gap-2 font-semibold text-[#0f172a] tabular-nums">
+                          <div className="flex items-center gap-2 font-semibold text-[#1E293B] tabular-nums">
                             {open ? (
-                              <ChevronDown className="w-[18px] h-[18px] text-[#475569]" />
+                              <ChevronDown className="w-[18px] h-[18px] text-[#5B677B]" />
                             ) : (
-                              <ChevronRight className="w-[18px] h-[18px] text-[#475569]" />
+                              <ChevronRight className="w-[18px] h-[18px] text-[#5B677B]" />
                             )}
                             <span>{d.date}</span>
                           </div>
                           <div className="flex items-center gap-2.5 tabular-nums">
-                            <span className="text-xs text-[#475569]">
+                            <span className="text-xs text-[#5B677B]">
                               {d.completed}/{d.total}
                             </span>
                             <span
-                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                                d.allDone ? 'bg-[#d1fae5] text-[#047857]' : 'bg-[#f1f5f9] text-[#0f172a]'
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                d.allDone ? 'bg-[#ECFDF5] text-[#047857]' : 'bg-[#F1F4F9] text-[#1E293B]'
                               }`}
                             >
                               {d.allDone ? '全清' : `${d.completionRate.toFixed(0)}%`}
@@ -1121,9 +1217,9 @@ export function ReportPage({
                                     aria-label="切换完成"
                                   >
                                     {item.status === 'completed' ? (
-                                      <CheckCircle2 className="w-[18px] h-[18px] text-[#475569]" />
+                                      <CheckCircle2 className="w-[18px] h-[18px] text-[#0C875E]" />
                                     ) : (
-                                      <Circle className="w-[18px] h-[18px] text-[#e2e8f0]" />
+                                      <Circle className="w-[18px] h-[18px] text-[#CBD5E1]" />
                                     )}
                                   </button>
                                   <button
@@ -1131,11 +1227,11 @@ export function ReportPage({
                                     onClick={() => setEditingTodo(item)}
                                     className="flex-1 min-w-0 text-left flex items-center justify-between gap-2"
                                   >
-                                    <span className={`truncate ${item.status === 'completed' ? 'line-through text-[#475569]' : 'text-[#0f172a]'}`}>
+                                    <span className={`truncate ${item.status === 'completed' ? 'line-through text-[#94A3B8]' : 'text-[#1E293B]'}`}>
                                       {item.title}
                                     </span>
                                     {item.remind_at && (
-                                      <span className="text-[11px] text-[#d97706] tabular-nums inline-flex items-center gap-1 shrink-0">
+                                      <span className="text-[11px] text-[#A56A07] tabular-nums inline-flex items-center gap-1 shrink-0">
                                         <Bell className="w-3 h-3" />
                                         {item.remind_at.slice(11)}
                                       </span>
@@ -1154,73 +1250,114 @@ export function ReportPage({
             </article>
           </div>
         ) : tab === 'note' && noteStats ? (
-          /* ========== 笔记板块看板（纯粹记录，无提醒指标） ========== */
-          <div className="space-y-5 lg:space-y-6">
-            <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-5">
-              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-[#475569]">笔记总数</div>
-                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{noteStats.pureNoteCount}</div>
-                </div>
-                <span className="w-10 h-10 rounded-full bg-[#eff6ff] flex items-center justify-center text-[#2563eb]">
-                  <StickyNote className="w-5 h-5" />
+          /* ========== 笔记统计看板（Stitch v2 20） ========== */
+          <div className="space-y-4 lg:space-y-6">
+            <section className="bg-[#F5C431] rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#1E293B]">本月灵感笔记</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/75 text-[#713F12] text-[11px] font-bold tabular-nums">
+                  {noteMeta.uniqueTagCount} 个标签
                 </span>
               </div>
-              <div className="bg-white border border-[#f1f5f9] rounded-xl p-5 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-[#475569]">记录天数</div>
-                  <div className="text-[28px] font-bold text-[#0f172a] tabular-nums mt-1 leading-none">{noteStats.dailyBreakdown.length}</div>
-                </div>
-                <span className="w-10 h-10 rounded-full bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
-                  <Calendar className="w-5 h-5" />
-                </span>
+              <p className="text-[38px] font-bold text-[#1E293B] tabular-nums tracking-tight leading-none">
+                {noteStats.pureNoteCount} <span className="text-lg font-bold">篇</span>
+              </p>
+              <div className="pt-3 border-t border-black/10 flex items-center gap-5 text-xs font-medium text-[#1E293B]/85 tabular-nums">
+                <span>累计 {noteMeta.charCount.toLocaleString('zh-CN')} 字</span>
+                <span>记录 {noteStats.dailyBreakdown.length} 天</span>
               </div>
             </section>
 
-            <article className="bg-white border border-[#f1f5f9] rounded-xl p-6 space-y-5">
-              <h2 className="text-base font-bold text-[#0f172a]">笔记分布（{noteStats.pureNoteCount}）</h2>
+            {noteMeta.hotTags.length > 0 && (
+              <article className="bg-white border border-[#E8ECF2] rounded-2xl p-5 shadow-xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[15px] font-bold text-[#1E293B]">热门标签</h2>
+                  <button
+                    type="button"
+                    onClick={() => setExportMenuOpen(true)}
+                    aria-label="导出笔记报表"
+                    className="w-7 h-7 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#5B677B] flex items-center justify-center transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {noteMeta.hotTags.map(([tag, cnt], idx) => {
+                    const styles = [
+                      'bg-[#FEF7DC] text-[#713F12]',
+                      'bg-[#EEF2FF] text-[#3730A3]',
+                      'bg-[#ECFDF5] text-[#047857]',
+                      'bg-[#F1F4F9] text-[#5B677B]',
+                    ];
+                    return (
+                      <span
+                        key={tag}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold tabular-nums ${styles[idx % styles.length]}`}
+                      >
+                        #{tag} · {cnt}
+                      </span>
+                    );
+                  })}
+                </div>
+              </article>
+            )}
+
+            <article className="space-y-3">
+              <div className="flex items-center justify-between px-0.5">
+                <h2 className="text-[15px] font-bold text-[#1E293B]">最近笔记</h2>
+                {noteMeta.hotTags.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setExportMenuOpen(true)}
+                    aria-label="导出笔记报表"
+                    className="w-7 h-7 rounded-full bg-[#F1F4F9] text-[#5B677B] flex items-center justify-center"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
               {noteStats.dailyBreakdown.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#94a3b8]">暂无笔记</div>
+                <div className="bg-white border border-[#E8ECF2] rounded-2xl py-8 text-center text-xs text-[#94A3B8]">
+                  暂无笔记
+                </div>
               ) : (
-                noteStats.dailyBreakdown.map((day) => (
-                  <div key={day.date} className="space-y-2 pb-4 border-b border-[#f1f5f9] last:border-none last:pb-0">
-                    <div className="text-xs font-semibold text-[#475569] tabular-nums">{day.date}</div>
-                    <div className="divide-y divide-[#f1f5f9]">
-                      {day.items.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setEditingNote(item)}
-                          className="w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] flex items-start gap-3.5 transition-colors"
-                        >
-                          <StickyNote className="w-[18px] h-[18px] text-[#475569] mt-0.5 shrink-0" />
-                          <div className="flex-1 min-w-0 space-y-1">
-                            <div className="text-sm text-[#0f172a] leading-relaxed break-words">{item.content}</div>
-                            {item.tags && item.tags.split(',').filter(Boolean).length > 0 && (
-                              <div className="pt-0.5 flex items-center gap-1.5 flex-wrap">
-                                {item.tags
-                                  .split(',')
-                                  .filter(Boolean)
-                                  .slice(0, 4)
-                                  .map((t) => (
-                                    <span key={t} className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[11px] text-[#475569] leading-tight">
-                                      #{t}
-                                    </span>
-                                  ))}
-                              </div>
-                            )}
+                <div className="space-y-3">
+                  {noteStats.dailyBreakdown.flatMap((day) =>
+                    day.items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setEditingNote(item)}
+                        className="w-full text-left bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs space-y-2.5 hover:border-[#F5C431]/70 transition"
+                      >
+                        <div className="text-sm text-[#1E293B] leading-relaxed break-words">{item.content}</div>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {item.tags &&
+                              item.tags
+                                .split(',')
+                                .filter(Boolean)
+                                .slice(0, 4)
+                                .map((t) => (
+                                  <span key={t} className="px-2.5 py-0.5 rounded-full bg-[#F1F4F9] text-[11px] font-medium text-[#5B677B]">
+                                    #{t}
+                                  </span>
+                                ))}
                           </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))
+                          <span className="text-[11px] text-[#94A3B8] tabular-nums">{day.date.slice(5)}</span>
+                        </div>
+                      </button>
+                    )),
+                  )}
+                </div>
               )}
             </article>
           </div>
         ) : null}
         </div>
       </div>
+
+      {exportSheetNode && typeof document !== 'undefined' ? createPortal(exportSheetNode, document.body) : null}
 
       {/* 四大板块轻编辑抽屉 */}
       <BillEditDrawer

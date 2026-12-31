@@ -5,7 +5,7 @@ import { DatePillInput, TimePillInput, ToggleSwitch } from './Pickers';
 
 type UndoableDelete = (entity: 'bill' | 'todo' | 'note' | 'task', id: number, label: string) => void;
 
-/** #22 原生线性子页面容器：移动端全屏右滑推入（顶栏 ← 返回 + 标题 + 操作），桌面端居中卡片弹窗 */
+/** 原生线性子页面容器：z-[70] 确保永远位于习惯详情页（z-50）之上 */
 function SubpageShell({
   title,
   onClose,
@@ -22,31 +22,31 @@ function SubpageShell({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#f8fafc] lg:bg-[#0f172a]/35 lg:backdrop-blur-[1px] flex lg:items-center lg:justify-center lg:p-6"
+      className="fixed inset-0 z-[70] bg-[#F8F9FB] lg:bg-[#1E293B]/35 lg:backdrop-blur-[2px] flex lg:items-center lg:justify-center lg:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="subpage-slide-in w-full h-full lg:h-auto lg:max-w-lg lg:max-h-[86vh] bg-[#f8fafc] lg:bg-white lg:rounded-2xl flex flex-col lg:border lg:border-[#e2e8f0] lg:shadow-xl overflow-hidden"
+        className="subpage-slide-in w-full h-full lg:h-auto lg:max-w-lg lg:max-h-[86vh] bg-[#F8F9FB] lg:rounded-3xl flex flex-col lg:border lg:border-[#E8ECF2] lg:shadow-2xl overflow-hidden"
       >
-        <header className="shrink-0 bg-white border-b border-[#f1f5f9] px-3 py-2.5 safe-pt flex items-center justify-between gap-2">
+        <header className="shrink-0 bg-[#F8F9FB] px-4 py-3 safe-pt flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full hover:bg-[#f1f5f9] flex items-center justify-center text-[#0f172a] shrink-0 active:scale-95 transition"
+            className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] flex items-center justify-center text-[#1E293B] shrink-0 active:scale-95 transition"
             aria-label="返回"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="flex-1 text-center text-[16px] font-bold text-[#0f172a] truncate">{title}</span>
+          <span className="flex-1 text-center text-[17px] font-bold text-[#1E293B] truncate">{title}</span>
           <div className="min-w-[36px] flex items-center justify-end shrink-0">{rightSlot}</div>
         </header>
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
-          <div className="bg-white lg:bg-transparent rounded-2xl lg:rounded-none border border-[#f1f5f9] lg:border-none p-4 lg:p-0 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 py-2 pb-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-[#E8ECF2] shadow-xs p-5 space-y-4">
             {children}
           </div>
         </div>
         {footer && (
-          <footer className="shrink-0 bg-white border-t border-[#f1f5f9] px-5 py-3 safe-pb flex items-center gap-2.5">
+          <footer className="shrink-0 bg-[#F8F9FB] px-4 py-3 safe-pb flex items-center gap-2.5">
             {footer}
           </footer>
         )}
@@ -208,12 +208,12 @@ export function BillEditDrawer({
       title="修改账单"
       onClose={onClose}
       rightSlot={
-        <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
+        <div className="flex gap-0.5 bg-[#F1F4F9] p-0.5 rounded-full">
           <button
             type="button"
             onClick={() => handleSwitchFlow('expense')}
-            className={`px-2.5 py-1 text-[11px] font-semibold rounded-full transition ${
-              flowType === 'expense' ? 'bg-[#0f172a] text-white' : 'text-[#475569]'
+            className={`px-3 py-1 text-[11px] font-bold rounded-full transition ${
+              flowType === 'expense' ? 'bg-[#F5C431] text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
             }`}
           >
             支出
@@ -221,8 +221,8 @@ export function BillEditDrawer({
           <button
             type="button"
             onClick={() => handleSwitchFlow('income')}
-            className={`px-2.5 py-1 text-[11px] font-semibold rounded-full transition ${
-              flowType === 'income' ? 'bg-[#10b981] text-white' : 'text-[#475569]'
+            className={`px-3 py-1 text-[11px] font-bold rounded-full transition ${
+              flowType === 'income' ? 'bg-[#0C875E] text-white shadow-xs' : 'text-[#5B677B]'
             }`}
           >
             收入
@@ -235,8 +235,8 @@ export function BillEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleDelete}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
+            className={`px-4 py-3 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition ${
+              confirmDel ? 'bg-[#D83D3D] text-white' : 'bg-[#FEF2F2] text-[#D83D3D]'
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -246,9 +246,9 @@ export function BillEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
+            className="flex-1 py-3 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-sm font-bold shadow-xs active:scale-[0.98] transition disabled:opacity-60"
           >
-            {saving ? '保存中…' : '保存修改'}
+            {saving ? '保存中…' : '保存'}
           </button>
         </>
       }
@@ -256,9 +256,9 @@ export function BillEditDrawer({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs font-medium text-[#475569] block mb-1.5">金额（元）</label>
+            <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">金额</label>
             <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#94a3b8]">¥</span>
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#94A3B8]">¥</span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -266,22 +266,22 @@ export function BillEditDrawer({
                 value={amount}
                 placeholder="待补金额"
                 onChange={(e) => setAmount(e.target.value)}
-                className="w-full pl-8 pr-3.5 py-2.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-base font-semibold text-[#0f172a] tabular-nums focus:outline-none focus:border-[#0f172a]"
+                className="w-full pl-8 pr-3.5 py-2.5 rounded-full border border-transparent bg-[#F1F4F9] text-base font-bold text-[#1E293B] tabular-nums focus:outline-none focus:border-[#F5C431] focus:bg-white"
               />
             </div>
           </div>
           <div>
-            <label className="text-xs font-medium text-[#475569] block mb-1.5">日期</label>
+            <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">日期</label>
             <DatePillInput
               value={billDate}
               onChange={setBillDate}
-              className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
+              className="w-full py-2.5 px-3.5 rounded-full bg-[#F1F4F9] text-sm"
             />
           </div>
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">大类</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">大类</label>
           <div className="flex flex-wrap gap-2">
             {majorOptions.map((m) => {
               const active = m === major;
@@ -296,8 +296,8 @@ export function BillEditDrawer({
                   }}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition active:scale-95 ${
                     active
-                      ? 'bg-[#ffd84d] text-black'
-                      : 'bg-[#f8fafc] text-[#475569] border border-[#e2e8f0]'
+                      ? 'bg-[#F5C431] text-[#1E293B] shadow-xs'
+                      : 'bg-[#F1F4F9] text-[#5B677B] hover:text-[#1E293B]'
                   }`}
                 >
                   {m}
@@ -308,7 +308,7 @@ export function BillEditDrawer({
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">小类</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">小类</label>
           <div className="flex flex-wrap gap-2">
             {minorOptions.map((m) => {
               const active = m === minor;
@@ -317,10 +317,10 @@ export function BillEditDrawer({
                   key={m}
                   type="button"
                   onClick={() => setMinor(m)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition active:scale-95 ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition active:scale-95 ${
                     active
-                      ? 'bg-[#0f172a] text-white'
-                      : 'bg-white text-[#475569] border border-[#e2e8f0]'
+                      ? 'bg-[#F5C431] text-[#1E293B] shadow-xs'
+                      : 'bg-[#F1F4F9] text-[#5B677B] hover:text-[#1E293B]'
                   }`}
                 >
                   {m}
@@ -331,23 +331,23 @@ export function BillEditDrawer({
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">备注</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">备注</label>
           <input
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-2.5 rounded-full border border-transparent bg-[#F1F4F9] text-[15px] text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">标签（便于搜索，逗号或空格分隔）</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">标签</label>
           <input
             type="text"
             value={tags}
-            placeholder="如：早餐, 包子"
+            placeholder="逗号或空格分隔"
             onChange={(e) => setTags(e.target.value)}
-            className="w-full px-4 py-2 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-2.5 rounded-full border border-transparent bg-[#F1F4F9] text-sm text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
     </SubpageShell>
@@ -467,8 +467,8 @@ export function TodoEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleDelete}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
+            className={`px-4 py-3 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition ${
+              confirmDel ? 'bg-[#D83D3D] text-white' : 'bg-[#FEF2F2] text-[#D83D3D]'
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -478,38 +478,38 @@ export function TodoEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
+            className="flex-1 py-3 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-sm font-bold shadow-xs active:scale-[0.98] transition disabled:opacity-60"
           >
-            {saving ? '保存中…' : '保存修改'}
+            {saving ? '保存中…' : '保存'}
           </button>
         </>
       }
     >
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">待办内容</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">内容</label>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-2.5 rounded-2xl border border-transparent bg-[#F1F4F9] text-[15px] text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs font-medium text-[#475569] block mb-1.5">日期</label>
+            <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">日期</label>
             <DatePillInput
               value={todoDate}
               onChange={(v) => {
                 setTodoDate(v);
                 setRemDone(false);
               }}
-              className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
+              className="w-full py-2.5 px-3.5 rounded-full bg-[#F1F4F9] text-sm"
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-[#475569] block mb-1.5">提醒时刻</label>
+            <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">提醒时刻</label>
             <TimePillInput
               value={remindTime}
               disabled={!hasReminder}
@@ -517,24 +517,24 @@ export function TodoEditDrawer({
                 setRemindTime(v);
                 setRemDone(false);
               }}
-              className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
+              className="w-full py-2.5 px-3.5 rounded-full bg-[#F1F4F9] text-sm"
             />
           </div>
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <ToggleSwitch checked={hasReminder} onChange={setHasReminder} label="开启定时提醒" />
-          {hasReminder && <ToggleSwitch checked={remDone} onChange={setRemDone} label="已提醒" activeColor="bg-[#10b981]" />}
+          {hasReminder && <ToggleSwitch checked={remDone} onChange={setRemDone} label="已提醒" activeColor="bg-[#0C875E]" />}
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">标签（便于搜索）</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">标签</label>
           <input
             type="text"
             value={tags}
-            placeholder="如：工作, 周报"
+            placeholder="如：工作, 客户"
             onChange={(e) => setTags(e.target.value)}
-            className="w-full px-4 py-2 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-2.5 rounded-full border border-transparent bg-[#F1F4F9] text-sm text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
     </SubpageShell>
@@ -649,8 +649,8 @@ export function NoteEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleDelete}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
+            className={`px-4 py-3 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition ${
+              confirmDel ? 'bg-[#D83D3D] text-white' : 'bg-[#FEF2F2] text-[#D83D3D]'
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -660,41 +660,41 @@ export function NoteEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
+            className="flex-1 py-3 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-sm font-bold shadow-xs active:scale-[0.98] transition disabled:opacity-60"
           >
-            {saving ? '保存中…' : '保存修改'}
+            {saving ? '保存中…' : '保存'}
           </button>
         </>
       }
     >
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">笔记内容</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">内容</label>
           <textarea
             rows={5}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] leading-relaxed focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-3 rounded-2xl border border-transparent bg-[#F1F4F9] text-[15px] text-[#1E293B] leading-relaxed focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">记录日期</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">记录日期</label>
           <DatePillInput
             value={targetDate}
             onChange={setTargetDate}
-            className="w-full py-2.5 px-3.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm"
+            className="w-full py-2.5 px-3.5 rounded-full bg-[#F1F4F9] text-sm"
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">标签（便于搜索）</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">标签</label>
           <input
             type="text"
             value={tags}
-            placeholder="如：房租, 提醒"
+            placeholder="如：产品思考, Agent"
             onChange={(e) => setTags(e.target.value)}
-            className="w-full px-4 py-2 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-2.5 rounded-full border border-transparent bg-[#F1F4F9] text-sm text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
     </SubpageShell>
@@ -763,7 +763,7 @@ export function TaskCardEditDrawer({
 
   const handleSave = async () => {
     if (!name.trim()) {
-      onToast('任务名称不能为空');
+      onToast('习惯名称不能为空');
       return;
     }
     if (startDate && endDate && endDate < startDate) {
@@ -834,7 +834,7 @@ export function TaskCardEditDrawer({
     setSaving(true);
     try {
       await api.deleteTaskCard(card.id);
-      onDeleted?.('task', card.id, '已删除任务卡');
+      onDeleted?.('task', card.id, '已删除习惯');
       onSaved();
       onClose();
     } catch (err) {
@@ -846,7 +846,7 @@ export function TaskCardEditDrawer({
 
   return (
     <SubpageShell
-      title="修改任务卡"
+      title="修改习惯"
       onClose={onClose}
       footer={
         <>
@@ -854,8 +854,8 @@ export function TaskCardEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleDelete}
-            className={`px-3.5 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition ${
-              confirmDel ? 'bg-[#ef4444] text-white' : 'bg-[#fef2f2] text-[#dc2626]'
+            className={`px-3.5 py-3 rounded-full text-xs font-bold inline-flex items-center gap-1 transition ${
+              confirmDel ? 'bg-[#D83D3D] text-white' : 'bg-[#FEF2F2] text-[#D83D3D]'
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -865,7 +865,7 @@ export function TaskCardEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleToggleArchive}
-            className="px-3.5 py-2.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold inline-flex items-center gap-1"
+            className="px-3.5 py-3 rounded-full bg-[#F1F4F9] text-[#5B677B] text-xs font-bold inline-flex items-center gap-1"
           >
             {card.status === 'active' ? <Archive className="w-3.5 h-3.5" /> : <RotateCcw className="w-3.5 h-3.5" />}
             {card.status === 'active' ? '归档' : '恢复'}
@@ -874,7 +874,7 @@ export function TaskCardEditDrawer({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="flex-1 py-2.5 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-sm font-semibold active:scale-[0.98] transition disabled:opacity-60"
+            className="flex-1 py-3 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-sm font-bold shadow-xs active:scale-[0.98] transition disabled:opacity-60"
           >
             {saving ? '保存中…' : '保存'}
           </button>
@@ -883,40 +883,40 @@ export function TaskCardEditDrawer({
     >
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">任务名称</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">名称</label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-2.5 rounded-full border border-transparent bg-[#F1F4F9] text-[15px] text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">任务描述</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">描述</label>
           <input
             type="text"
             value={description}
             placeholder="可选，如每次 30 分钟"
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-2.5 rounded-full border border-transparent bg-[#F1F4F9] text-[15px] text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-[#475569] block mb-1.5">标签（便于搜索）</label>
+          <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">标签</label>
           <input
             type="text"
             value={tags}
             placeholder="如：运动, 健身"
             onChange={(e) => setTags(e.target.value)}
-            className="w-full px-4 py-2 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+            className="w-full px-4 py-2.5 rounded-full border border-transparent bg-[#F1F4F9] text-sm text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
           />
         </div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-[#475569]">任务周期（可选，到期自动归档并评级）</label>
+            <label className="text-xs font-semibold text-[#5B677B]">周期（可选，到期自动归档并评级）</label>
             {(startDate || endDate) && (
               <button
                 type="button"
@@ -924,7 +924,7 @@ export function TaskCardEditDrawer({
                   setStartDate('');
                   setEndDate('');
                 }}
-                className="text-[11px] font-medium text-[#94a3b8] hover:text-[#0f172a]"
+                className="text-[11px] font-medium text-[#94A3B8] hover:text-[#1E293B]"
               >
                 清除
               </button>
@@ -932,31 +932,31 @@ export function TaskCardEditDrawer({
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <span className="block text-[11px] text-[#94a3b8] mb-1">开始日期</span>
+              <span className="block text-[11px] text-[#94A3B8] mb-1">开始日期</span>
               <DatePillInput
                 value={startDate}
                 onChange={setStartDate}
-                className="w-full py-2 px-3 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-xs"
+                className="w-full py-2.5 px-3 rounded-full bg-[#F1F4F9] text-xs"
               />
             </div>
             <div>
-              <span className="block text-[11px] text-[#94a3b8] mb-1">结束日期</span>
+              <span className="block text-[11px] text-[#94A3B8] mb-1">结束日期</span>
               <DatePillInput
                 value={endDate}
                 onChange={setEndDate}
-                className="w-full py-2 px-3 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-xs"
+                className="w-full py-2.5 px-3 rounded-full bg-[#F1F4F9] text-xs"
               />
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 items-end">
+        <div className="space-y-3">
           <div>
-            <label className="text-xs font-medium text-[#475569] block mb-1.5">打卡周期</label>
-            <div className="grid grid-cols-3 gap-0.5 bg-[#f1f5f9] p-1 rounded-full">
+            <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">频率</label>
+            <div className="grid grid-cols-3 gap-1 bg-[#F1F4F9] p-1 rounded-full">
               {(
                 [
-                  ['daily', '每天'],
+                  ['daily', '每日'],
                   ['weekly', '每周'],
                   ['monthly', '每月'],
                 ] as const
@@ -965,8 +965,8 @@ export function TaskCardEditDrawer({
                   key={k}
                   type="button"
                   onClick={() => setCycleType(k)}
-                  className={`py-1.5 text-xs font-semibold rounded-full transition ${
-                    cycleType === k ? 'bg-[#ffd84d] text-black' : 'text-[#475569]'
+                  className={`py-2 text-xs font-bold rounded-full transition ${
+                    cycleType === k ? 'bg-[#F5C431] text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
                   }`}
                 >
                   {label}
@@ -976,24 +976,24 @@ export function TaskCardEditDrawer({
           </div>
 
           <div>
-            <label className="text-xs font-medium text-[#475569] block mb-1.5">目标次数</label>
-            <div className="flex items-center justify-between bg-[#f8fafc] border border-[#e2e8f0] rounded-full p-1">
+            <label className="text-xs font-semibold text-[#5B677B] block mb-1.5">目标次数</label>
+            <div className="flex items-center justify-between bg-[#F1F4F9] rounded-full p-1">
               <button
                 type="button"
                 onClick={() => setTargetCount((n) => Math.max(1, n - 1))}
-                className="w-8 h-8 rounded-full bg-white border border-[#e2e8f0] text-[#0f172a] flex items-center justify-center active:scale-90 transition"
+                className="w-9 h-9 rounded-full bg-white text-[#1E293B] flex items-center justify-center shadow-xs active:scale-90 transition"
                 aria-label="减少次数"
               >
-                <Minus className="w-3.5 h-3.5" />
+                <Minus className="w-4 h-4" />
               </button>
-              <span className="text-sm font-bold text-[#0f172a] tabular-nums">{targetCount} 次</span>
+              <span className="text-sm font-bold text-[#1E293B] tabular-nums">{targetCount} 次</span>
               <button
                 type="button"
                 onClick={() => setTargetCount((n) => Math.min(99, n + 1))}
-                className="w-8 h-8 rounded-full bg-[#ffd84d] text-black flex items-center justify-center active:scale-90 transition"
+                className="w-9 h-9 rounded-full bg-[#F5C431] text-[#1E293B] flex items-center justify-center shadow-xs active:scale-90 transition"
                 aria-label="增加次数"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
               </button>
             </div>
           </div>

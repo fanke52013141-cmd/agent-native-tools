@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { CheckCircle2, ChevronDown, ChevronUp, Eye, EyeOff, Lock, Server, User } from 'lucide-react';
-import { BrandMark } from '../components/Pickers';
+import { MascotHero } from '../components/Pickers';
 import { ApiClient } from '../lib/api';
 import { saveApiBase, saveAuthSession } from '../lib/storage';
 
@@ -84,25 +84,25 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
   };
 
   return (
-    <div className="min-h-full flex flex-col justify-center px-6 py-10 bg-[#f8fafc] safe-pt safe-pb">
+    <div className="min-h-full flex flex-col justify-center px-6 py-10 bg-[#F8F9FB] safe-pt safe-pb">
       <div className="w-full max-w-md mx-auto">
-        <div className="flex flex-col items-center text-center mb-10">
-          <div className="mb-4">
-            <BrandMark size={64} />
+        <div className="flex flex-col items-center text-center mb-8">
+          <div className="mb-2">
+            <MascotHero size={116} />
           </div>
-          <h1 className="text-[28px] font-semibold text-[#0f172a] tracking-tight leading-tight">AI 随手记</h1>
-          <p className="text-sm text-[#475569] mt-1.5">一句话记账 · 记事提醒 · 待办 · 任务卡</p>
+          <h1 className="text-[28px] font-bold text-[#1E293B] tracking-tight leading-tight">AI 随手记</h1>
+          <p className="text-sm text-[#5B677B] mt-1.5">记账 · 习惯 · 待办 · 笔记</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-6 lg:p-8 border border-[#e2e8f0] shadow-sm space-y-4">
+        <form onSubmit={handleSubmit} className="bg-white rounded-3xl p-6 lg:p-8 border border-[#E8ECF2] shadow-sm space-y-4">
           {notice && (
-            <div className="text-xs text-[#92400e] bg-[#fef3c7] border border-[#fde68a] rounded-xl px-3.5 py-2.5">{notice}</div>
+            <div className="text-xs text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl px-3.5 py-2.5">{notice}</div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1.5">账号</label>
+            <label className="block text-xs font-semibold text-[#5B677B] mb-1.5">账号</label>
             <div className="relative">
-              <User className="w-4 h-4 text-[#94a3b8] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <User className="w-4 h-4 text-[#94A3B8] absolute left-4 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 autoComplete="username"
@@ -110,15 +110,15 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="请输入账号"
-                className="w-full pl-10 pr-4 py-2.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#0f172a] transition-colors"
+                className="w-full pl-11 pr-4 py-3 rounded-full border border-transparent bg-[#F1F4F9] text-[15px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F5C431] focus:bg-white transition-colors"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1.5">密码</label>
+            <label className="block text-xs font-semibold text-[#5B677B] mb-1.5">密码</label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#94a3b8] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-[#94A3B8] absolute left-4 top-1/2 -translate-y-1/2" />
               <input
                 type={showPwd ? 'text' : 'password'}
                 autoComplete="current-password"
@@ -126,12 +126,12 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="请输入密码"
-                className="w-full pl-10 pr-10 py-2.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] text-base text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#0f172a] transition-colors"
+                className="w-full pl-11 pr-11 py-3 rounded-full border border-transparent bg-[#F1F4F9] text-[15px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F5C431] focus:bg-white transition-colors"
               />
               <button
                 type="button"
                 onClick={() => setShowPwd((v) => !v)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#94a3b8] hover:text-[#0f172a]"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#94A3B8] hover:text-[#1E293B]"
                 aria-label="切换密码显示"
               >
                 {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -139,17 +139,17 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
             </div>
           </div>
 
-          <div className="pt-1">
+          <div className="pt-0.5">
             <button
               type="button"
               onClick={() => setShowServer((v) => !v)}
-              className="w-full flex items-center justify-between text-sm text-[#475569] hover:text-[#0f172a] py-1.5 transition-colors"
+              className="w-full flex items-center justify-between text-xs font-medium text-[#5B677B] hover:text-[#1E293B] py-1.5 transition-colors"
             >
               <span className="inline-flex items-center gap-2">
-                <Server className="w-4 h-4 text-[#94a3b8]" />
+                <Server className="w-4 h-4 text-[#94A3B8]" />
                 服务地址
               </span>
-              {showServer ? <ChevronUp className="w-4 h-4 text-[#94a3b8]" /> : <ChevronDown className="w-4 h-4 text-[#94a3b8]" />}
+              {showServer ? <ChevronUp className="w-4 h-4 text-[#94A3B8]" /> : <ChevronDown className="w-4 h-4 text-[#94A3B8]" />}
             </button>
             {showServer && (
               <div className="mt-2 space-y-2">
@@ -158,21 +158,21 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
                   value={apiBase}
                   onChange={(e) => setApiBase(e.target.value)}
                   placeholder="https://你的域名或workers.dev地址"
-                  className="w-full px-3.5 py-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECF2] bg-[#F8F9FB] text-sm text-[#1E293B] focus:outline-none focus:border-[#F5C431] focus:bg-white"
                 />
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-[#94a3b8]">本地预览留空即可</span>
+                  <span className="text-xs text-[#94A3B8]">本地预览留空即可</span>
                   <button
                     type="button"
                     disabled={testing}
                     onClick={handleTestServer}
-                    className="text-xs font-semibold text-[#0f172a] bg-[#f1f5f9] hover:bg-[#e2e8f0] px-3 py-1 rounded-full active:scale-95 transition"
+                    className="text-xs font-semibold text-[#1E293B] bg-[#F1F4F9] hover:bg-[#E2E8F0] px-3 py-1 rounded-full active:scale-95 transition"
                   >
                     {testing ? '测试中…' : '测试连接'}
                   </button>
                 </div>
                 {testOk && (
-                  <div className="text-xs text-[#10b981] inline-flex items-center gap-1 font-medium">
+                  <div className="text-xs text-[#0C875E] inline-flex items-center gap-1 font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     {testOk}
                   </div>
@@ -181,12 +181,14 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
             )}
           </div>
 
-          {error && <div className="text-xs text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] rounded-xl px-3.5 py-2">{error}</div>}
+          {error && (
+            <div className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-2xl px-3.5 py-2.5">{error}</div>
+          )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 py-3 rounded-full bg-[#ffd84d] hover:bg-[#d9b841] text-black text-base font-semibold active:scale-[0.98] transition disabled:opacity-60"
+            className="w-full mt-2 py-3.5 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-[15px] font-bold shadow-xs active:scale-[0.98] transition disabled:opacity-60"
           >
             {loading ? '登录中…' : '登录'}
           </button>

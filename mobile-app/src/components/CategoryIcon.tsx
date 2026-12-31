@@ -198,12 +198,12 @@ export function CategoryBadge({
   size?: number;
   rounded?: 'full' | 'lg';
 }) {
-  const { Icon, bg, color, ring } = resolveCategoryStyle(majorCategory, minorCategory, flowType);
+  const { Icon, bg, color } = resolveCategoryStyle(majorCategory, minorCategory, flowType);
   const iconSize = Math.max(15, Math.round(size * 0.52));
 
   return (
     <span
-      className={`inline-flex items-center justify-center shrink-0 border ${
+      className={`inline-flex items-center justify-center shrink-0 ${
         rounded === 'lg' ? 'rounded-xl' : 'rounded-full'
       }`}
       style={{
@@ -211,7 +211,6 @@ export function CategoryBadge({
         height: size,
         backgroundColor: bg,
         color,
-        borderColor: ring,
       }}
       aria-hidden="true"
     >

@@ -38,15 +38,15 @@ interface Props {
 }
 
 function gradeBadgeClass(label?: string | null): string {
-  if (label === '优秀') return 'bg-[#ecfdf5] text-[#059669]';
-  if (label === '完成') return 'bg-[#eff6ff] text-[#2563eb]';
-  return 'bg-[#fef2f2] text-[#dc2626]';
+  if (label === '优秀') return 'bg-[#ECFDF5] text-[#047857]';
+  if (label === '完成') return 'bg-[#EEF2FF] text-[#3730A3]';
+  return 'bg-[#FEF2F2] text-[#B91C1C]';
 }
 
 function gradeBarColor(label?: string | null): string {
-  if (label === '优秀') return '#10b981';
-  if (label === '完成') return '#3b82f6';
-  return '#ef4444';
+  if (label === '优秀') return '#0C875E';
+  if (label === '完成') return '#6366F1';
+  return '#D83D3D';
 }
 
 function formatTaskSpan(startDate?: string | null, endDate?: string | null): string {
@@ -67,12 +67,12 @@ const WEEKDAYS_LABEL = ['周日', '周一', '周二', '周三', '周四', '周�
 
 function cycleShortBadge(cycleType: string, target: number): { text: string; cls: string } {
   if (cycleType === 'daily') {
-    return { text: `每日 ${target} 次`, cls: 'bg-[#eff6ff] text-[#1d4ed8] border border-[#bfdbfe]' };
+    return { text: `每日 ${target} 次`, cls: 'bg-[#F1F4F9] text-[#5B677B]' };
   }
   if (cycleType === 'weekly') {
-    return { text: `每周 ${target} 次`, cls: 'bg-[#fff8d6] text-[#b45309] border border-[#f5e19a]' };
+    return { text: `每周 ${target} 次`, cls: 'bg-[#EEF2FF] text-[#3730A3]' };
   }
-  return { text: `每月 ${target} 次`, cls: 'bg-[#f5f3ff] text-[#6d28d9] border border-[#ddd6fe]' };
+  return { text: `每月 ${target} 次`, cls: 'bg-[#FEF7DC] text-[#713F12]' };
 }
 
 function fmtYMD(dt: Date): string {
@@ -482,11 +482,11 @@ export function SchedulePage({
     const m = dayMarkers.get(ymd);
     if (!m) return null;
     const dots: string[] = [];
-    if (m.overdueTodo) dots.push('#ef4444');
-    else if (m.pendingTodo) dots.push('#0f172a');
-    else if (m.doneTodo) dots.push('#10b981');
-    if (m.reminder) dots.push('#f59e0b');
-    if (m.note && dots.length < 3) dots.push('#94a3b8');
+    if (m.overdueTodo) dots.push('#D83D3D');
+    else if (m.pendingTodo) dots.push('#F5C431');
+    else if (m.doneTodo) dots.push('#0C875E');
+    if (m.reminder) dots.push('#FB923C');
+    if (m.note && dots.length < 3) dots.push('#6366F1');
     if (dots.length === 0) return null;
     return (
       <div className="flex items-center justify-center gap-0.5 mt-1 h-1.5">
@@ -514,17 +514,17 @@ export function SchedulePage({
           <Circle className="w-5 h-5" />
         </button>
         <button type="button" onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 text-left py-1">
-          <div className="text-[15px] text-[#0f172a] truncate">{t.title}</div>
+          <div className="text-[15px] font-medium text-[#1E293B] truncate">{t.title}</div>
           {(t.remind_at || (showDateTag && isOver)) && (
             <div className="flex items-center gap-2 mt-0.5 text-[11px] tabular-nums">
               {t.remind_at && (
-                <span className={`inline-flex items-center gap-1 ${t.reminder_status === 'done' ? 'text-[#94a3b8]' : 'text-[#d97706] font-medium'}`}>
+                <span className={`inline-flex items-center gap-1 ${t.reminder_status === 'done' ? 'text-[#94A3B8]' : 'text-[#A56A07] font-semibold'}`}>
                   <Bell className="w-3 h-3" />
                   {t.remind_at.slice(5)}
                   {t.reminder_status === 'done' ? ' · 已提醒' : ''}
                 </span>
               )}
-              {showDateTag && isOver && <span className="text-[#ef4444]">{t.todo_date.slice(5)} 逾期</span>}
+              {showDateTag && isOver && <span className="text-[#D83D3D] font-medium">{t.todo_date.slice(5)} 逾期</span>}
             </div>
           )}
         </button>
@@ -533,15 +533,15 @@ export function SchedulePage({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#f8fafc]">
-      {/* 顶栏：统一三页紧凑精致高度、字号与等宽日/周/月切换胶囊 */}
-      <header className="shrink-0 bg-[#f8fafc]/90 backdrop-blur border-b border-[#f1f5f9] safe-pt z-10">
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+    <div className="flex flex-col h-full bg-[#F8F9FB]">
+      {/* 顶栏：Stitch v2 极简留白 + 圆角胶囊 */}
+      <header className="shrink-0 bg-[#F8F9FB]/92 backdrop-blur safe-pt z-10">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-2.5 lg:py-3.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center justify-between gap-2 w-full lg:gap-5">
-            <h1 className="text-[19px] font-bold text-[#0f172a] tracking-tight leading-none shrink-0">日程</h1>
+            <h1 className="text-[20px] font-bold text-[#1E293B] tracking-tight leading-none shrink-0">日程</h1>
 
             {/* 桌面端日/周/月切换胶囊与标题同行 */}
-            <div className="hidden lg:grid grid-cols-3 gap-1 bg-[#f1f5f9] p-1 rounded-full w-[196px]">
+            <div className="hidden lg:grid grid-cols-3 gap-1 bg-[#F1F4F9] p-1 rounded-full w-[196px]">
               {(
                 [
                   ['day', '日'],
@@ -554,7 +554,7 @@ export function SchedulePage({
                   type="button"
                   onClick={() => switchMode(id)}
                   className={`py-1 text-xs font-semibold rounded-full transition ${
-                    viewMode === id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569] hover:text-[#0f172a]'
+                    viewMode === id ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B] hover:text-[#1E293B]'
                   }`}
                 >
                   {label}
@@ -567,16 +567,16 @@ export function SchedulePage({
                 <button
                   type="button"
                   onClick={jumpToCurrent}
-                  className="px-2.5 py-1.5 rounded-full bg-[#ffd84d] text-black text-xs font-semibold active:scale-95 transition whitespace-nowrap"
+                  className="px-3 py-1.5 rounded-full bg-[#F5C431] text-[#1E293B] text-xs font-bold active:scale-95 transition whitespace-nowrap shadow-xs"
                 >
                   {quickBackLabel}
                 </button>
               )}
-              <div className="flex items-center bg-white border border-[#f1f5f9] rounded-full px-1 py-0.5 shadow-sm">
+              <div className="flex items-center bg-white border border-[#E8ECF2] rounded-full px-1 py-0.5 shadow-xs">
                 <button
                   type="button"
                   onClick={() => stepPeriod(-1)}
-                  className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors shrink-0"
+                  className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
                   aria-label="上一周期"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -586,18 +586,18 @@ export function SchedulePage({
                     value={selectedDate}
                     onChange={setSelectedDate}
                     compact
-                    className="w-[116px] justify-center py-1 px-1 text-xs"
+                    className="w-[112px] justify-center py-1 px-1 text-xs"
                   />
                 ) : (
-                  <span className="w-[116px] inline-flex items-center justify-center gap-1.5 py-1 px-1 text-xs font-semibold text-[#0f172a] tabular-nums whitespace-nowrap">
-                    <Calendar className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" />
+                  <span className="w-[112px] inline-flex items-center justify-center gap-1.5 py-1 px-1 text-xs font-semibold text-[#1E293B] tabular-nums whitespace-nowrap">
+                    <Calendar className="w-3.5 h-3.5 text-[#A56A07] shrink-0" />
                     <span>{viewMode === 'week' ? formatWeekLabel(selectedDate) : formatMonthLabel(selectedDate)}</span>
                   </span>
                 )}
                 <button
                   type="button"
                   onClick={() => stepPeriod(1)}
-                  className="w-7 h-7 rounded-full hover:bg-[#f8fafc] flex items-center justify-center text-[#475569] transition-colors shrink-0"
+                  className="w-7 h-7 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition-colors shrink-0"
                   aria-label="下一周期"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -607,7 +607,7 @@ export function SchedulePage({
           </div>
 
           {/* 移动端日/周/月胶囊切换行 */}
-          <div className="grid lg:hidden grid-cols-3 gap-1 bg-[#f1f5f9] p-1 rounded-full">
+          <div className="grid lg:hidden grid-cols-3 gap-1 bg-[#F1F4F9] p-1 rounded-full">
             {(
               [
                 ['day', '日'],
@@ -620,7 +620,7 @@ export function SchedulePage({
                 type="button"
                 onClick={() => switchMode(id)}
                 className={`py-1.5 text-xs font-semibold rounded-full transition ${
-                  viewMode === id ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
+                  viewMode === id ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
                 }`}
               >
                 {label}
@@ -630,12 +630,12 @@ export function SchedulePage({
         </div>
       </header>
 
-      {/* 内容区：统一左右边距 max-w-5xl */}
+      {/* 内容区 */}
       <div className={`flex-1 overflow-y-auto py-3 lg:py-6 pb-8 transition-opacity ${loading && data ? 'opacity-65' : 'opacity-100'}`}>
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 space-y-4 lg:space-y-5">
           {/* 周视图 7 日条 */}
           {viewMode === 'week' && (
-            <section className="bg-white border border-[#f1f5f9] rounded-xl p-3 sm:p-4 space-y-2.5">
+            <section className="bg-white border border-[#E8ECF2] rounded-2xl p-3 sm:p-4 shadow-xs space-y-2.5">
               <div className="grid grid-cols-7 gap-1">
                 {weekDays.map((ymd, idx) => {
                   const isToday = ymd === today;
@@ -646,16 +646,16 @@ export function SchedulePage({
                       key={ymd}
                       type="button"
                       onClick={() => handleToggleDayCell(ymd, true)}
-                      className="flex flex-col items-center py-2 rounded-xl hover:bg-[#f8fafc] transition"
+                      className="flex flex-col items-center py-2 rounded-2xl hover:bg-[#F8F9FB] transition"
                     >
-                      <span className="text-[11px] text-[#94a3b8] mb-1.5">{WEEKDAYS_SHORT[idx]}</span>
+                      <span className="text-[11px] text-[#94A3B8] mb-1.5">{WEEKDAYS_SHORT[idx]}</span>
                       <span
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-sm tabular-nums transition ${
-                          isFocused
-                            ? 'bg-[#0f172a] text-white font-semibold'
+                        className={`w-9 h-9 rounded-full flex items-center justify-center text-sm tabular-nums transition ${
+                          isFocused || (!focusedDate && isToday)
+                            ? 'bg-[#F5C431] text-[#1E293B] font-bold shadow-xs'
                             : isToday
-                              ? 'bg-[#ffd84d] text-black font-bold'
-                              : 'text-[#0f172a] font-medium'
+                              ? 'bg-[#FEF7DC] text-[#A56A07] font-bold'
+                              : 'text-[#1E293B] font-medium'
                         }`}
                       >
                         {dayNum}
@@ -666,12 +666,12 @@ export function SchedulePage({
                 })}
               </div>
               {focusedDate && (
-                <div className="pt-2 border-t border-[#f1f5f9] flex items-center justify-between text-xs px-1">
-                  <span className="text-[#475569]">已筛选：{formatDayHeading(focusedDate, today)}</span>
+                <div className="pt-2 border-t border-[#F1F4F9] flex items-center justify-between text-xs px-1">
+                  <span className="text-[#5B677B]">已筛选：{formatDayHeading(focusedDate, today)}</span>
                   <button
                     type="button"
                     onClick={() => setFocusedDate(null)}
-                    className="font-semibold text-[#0f172a] hover:underline"
+                    className="font-semibold text-[#1E293B] hover:underline"
                   >
                     看整周
                   </button>
@@ -682,10 +682,10 @@ export function SchedulePage({
 
           {/* 月视图完整月历网格 */}
           {viewMode === 'month' && (
-            <section className="bg-white border border-[#f1f5f9] rounded-xl p-3 sm:p-5 space-y-2">
+            <section className="bg-white border border-[#E8ECF2] rounded-2xl p-3 sm:p-5 shadow-xs space-y-2">
               <div className="grid grid-cols-7 gap-1 text-center pb-1">
                 {WEEKDAYS_SHORT.map((wd) => (
-                  <div key={wd} className="text-[11px] font-medium text-[#94a3b8] py-1">
+                  <div key={wd} className="text-[11px] font-medium text-[#94A3B8] py-1">
                     {wd}
                   </div>
                 ))}
@@ -699,19 +699,19 @@ export function SchedulePage({
                       key={cell.date}
                       type="button"
                       onClick={() => handleToggleDayCell(cell.date, cell.inMonth)}
-                      className={`min-h-[44px] sm:min-h-[52px] flex flex-col items-center justify-center rounded-xl transition ${
-                        isFocused ? 'bg-[#f8fafc]' : 'hover:bg-[#f8fafc]/80'
+                      className={`min-h-[44px] sm:min-h-[52px] flex flex-col items-center justify-center rounded-2xl transition ${
+                        isFocused ? 'bg-[#FEF7DC]/40' : 'hover:bg-[#F8F9FB]'
                       }`}
                     >
                       <span
-                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs sm:text-sm tabular-nums transition ${
-                          isFocused
-                            ? 'bg-[#0f172a] text-white font-semibold'
+                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs sm:text-sm tabular-nums transition ${
+                          isFocused || (!focusedDate && isToday)
+                            ? 'bg-[#F5C431] text-[#1E293B] font-bold shadow-xs'
                             : isToday
-                              ? 'bg-[#ffd84d] text-black font-bold'
+                              ? 'bg-[#FEF7DC] text-[#A56A07] font-bold'
                               : cell.inMonth
-                                ? 'text-[#0f172a] font-medium'
-                                : 'text-[#cbd5e1]'
+                                ? 'text-[#1E293B] font-medium'
+                                : 'text-[#CBD5E1]'
                         }`}
                       >
                         {cell.day}
@@ -721,22 +721,22 @@ export function SchedulePage({
                   );
                 })}
               </div>
-              <div className="pt-2.5 border-t border-[#f1f5f9] flex items-center justify-between gap-2 text-[11px] text-[#64748b] px-1 flex-wrap">
+              <div className="pt-2.5 border-t border-[#F1F4F9] flex items-center justify-between gap-2 text-[11px] text-[#5B677B] px-1 flex-wrap">
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#0f172a]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#F5C431]" />
                     待办
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#FB923C]" />
                     提醒
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#0C875E]" />
                     已清
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#94a3b8]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#6366F1]" />
                     笔记
                   </span>
                 </div>
@@ -768,26 +768,30 @@ export function SchedulePage({
             <div className="py-16 text-center text-xs text-[#94a3b8]">加载中…</div>
           ) : (
             <div className="space-y-4">
-              {/* 1. 即将到期的提醒（始终置顶，仅在有待触发项时显示） */}
+              {/* 1. 即将到期的提醒（对齐 Stitch v2 02 / 11） */}
               {upcomingReminders.length > 0 && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center gap-2 px-0.5">
-                    <span className="w-6 h-6 rounded-lg bg-[#fff7ed] text-[#ea580c] flex items-center justify-center shrink-0">
-                      <Bell className="w-3.5 h-3.5 stroke-[2.2]" />
+                <section className="bg-white border border-[#E8ECF2] rounded-2xl shadow-xs overflow-hidden">
+                  <div className="px-4 py-3 flex items-center justify-between border-b border-[#F1F4F9]">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-7 h-7 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center shrink-0">
+                        <Bell className="w-3.5 h-3.5 stroke-[2.2]" />
+                      </span>
+                      <h2 className="text-sm font-bold text-[#1E293B]">即将到期</h2>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#FEF7DC] text-[#713F12] text-[11px] font-bold tabular-nums">
+                      {upcomingReminders.length} 项
                     </span>
-                    <h2 className="text-sm font-bold text-[#0f172a]">即将到期</h2>
-                    <span className="text-xs font-semibold text-[#f59e0b] tabular-nums">{upcomingReminders.length}</span>
                   </div>
-                  <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
+                  <div className="divide-y divide-[#F1F4F9]">
                     {upcomingReminders.slice(0, 4).map((t) => (
                       <button
                         key={t.id}
                         type="button"
                         onClick={() => setEditingTodo(t)}
-                        className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#f8fafc] active:scale-[0.99] transition min-h-[44px]"
+                        className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#F8F9FB] active:scale-[0.99] transition min-h-[44px]"
                       >
-                        <span className="text-sm font-medium text-[#0f172a] truncate">{t.title}</span>
-                        <span className="text-xs font-semibold text-[#d97706] tabular-nums shrink-0">
+                        <span className="text-sm font-medium text-[#1E293B] truncate">{t.title}</span>
+                        <span className="text-xs font-bold text-[#A56A07] tabular-nums shrink-0">
                           {(t.remind_at || t.todo_date).replace(/^20\d{2}-/, '')}
                         </span>
                       </button>
@@ -796,12 +800,12 @@ export function SchedulePage({
                 </section>
               )}
 
-              {/* #18 待办 / 任务 / 笔记 三项胶囊 Tab 切换（极简无数字） */}
-              <div className="grid grid-cols-3 gap-1 bg-[#f1f5f9] p-1 rounded-full">
+              {/* 待办 / 习惯 / 笔记 三项胶囊 Tab 切换（极简无数字） */}
+              <div className="grid grid-cols-3 gap-1 bg-[#F1F4F9] p-1 rounded-full">
                 {(
                   [
                     ['todo', '待办'],
-                    ['task', '任务'],
+                    ['task', '习惯'],
                     ['note', '笔记'],
                   ] as const
                 ).map(([id, label]) => {
@@ -811,8 +815,8 @@ export function SchedulePage({
                       key={id}
                       type="button"
                       onClick={() => setSectionTab(id)}
-                      className={`py-1.5 text-xs font-semibold rounded-full transition inline-flex items-center justify-center ${
-                        active ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569] hover:text-[#0f172a]'
+                      className={`py-1.5 text-[13px] font-semibold rounded-full transition inline-flex items-center justify-center ${
+                        active ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B] hover:text-[#1E293B]'
                       }`}
                     >
                       {label}
@@ -861,7 +865,7 @@ export function SchedulePage({
                     </div>
                   </div>
 
-                  <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
+                  <div className="bg-white border border-[#E8ECF2] rounded-2xl divide-y divide-[#F1F4F9] overflow-hidden shadow-xs">
                     {overdueTodos.length === 0 && visibleTodos.length === 0 ? (
                       <div className="py-7 text-center text-xs text-[#94a3b8]">
                         {viewMode === 'day' || focusedDate ? '当日暂无待办' : viewMode === 'week' ? '本周暂无待办' : '本月暂无待办'}
@@ -962,43 +966,43 @@ export function SchedulePage({
                 </section>
               )}
 
-              {/* 3. 任务 Tab 内容 */}
+              {/* 3. 习惯 Tab 内容（对齐 Stitch v2 02 / 11：桌面双列卡片 + 柔粉彩频次胶囊） */}
               {sectionTab === 'task' && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="w-6 h-6 rounded-lg bg-[#fef3c7] text-[#d97706] flex items-center justify-center shrink-0">
+                      <span className="w-6 h-6 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center shrink-0">
                         <Target className="w-3.5 h-3.5 stroke-[2.2]" />
                       </span>
-                      <h2 className="text-sm font-bold text-[#0f172a]">任务</h2>
+                      <h2 className="text-sm font-bold text-[#1E293B]">习惯</h2>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <div className="flex gap-0.5 bg-[#f1f5f9] p-0.5 rounded-full">
+                      <div className="flex gap-0.5 bg-[#F1F4F9] p-0.5 rounded-full">
                         <button
                           type="button"
                           onClick={() => setTaskStatusTab('active')}
-                          className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full transition ${
-                            taskStatusTab === 'active' ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
+                          className={`px-3 py-1 text-[11px] font-semibold rounded-full transition ${
+                            taskStatusTab === 'active' ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
                           }`}
                         >
-                          进行中{activeTaskCards.length > 0 ? ` ${activeTaskCards.length}` : ''}
+                          进行中
                         </button>
                         <button
                           type="button"
                           onClick={() => setTaskStatusTab('archived')}
-                          className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full transition ${
-                            taskStatusTab === 'archived' ? 'bg-white text-[#0f172a] shadow-xs' : 'text-[#475569]'
+                          className={`px-3 py-1 text-[11px] font-semibold rounded-full transition ${
+                            taskStatusTab === 'archived' ? 'bg-white text-[#1E293B] shadow-xs' : 'text-[#5B677B]'
                           }`}
                         >
-                          已归档{archivedTaskCards.length > 0 ? ` ${archivedTaskCards.length}` : ''}
+                          已归档
                         </button>
                       </div>
                       <button
                         type="button"
-                        onClick={() => onPrefillAssistant('建个每周 3 次的任务卡：')}
-                        className="w-7 h-7 rounded-full flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
-                        aria-label="新建任务"
-                        title="新建任务"
+                        onClick={() => onPrefillAssistant('建个每周 3 次的习惯：')}
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-[#5B677B] hover:bg-[#F1F4F9] hover:text-[#1E293B] transition-colors"
+                        aria-label="新建习惯"
+                        title="新建习惯"
                       >
                         <Plus className="w-[18px] h-[18px]" />
                       </button>
@@ -1006,11 +1010,11 @@ export function SchedulePage({
                   </div>
 
                   {visibleTaskCards.length === 0 ? (
-                    <div className="bg-white border border-[#f1f5f9] rounded-xl py-8 text-center text-xs text-[#94a3b8]">
-                      {taskStatusTab === 'active' ? '暂无进行中的任务卡' : '暂无已归档的任务卡'}
+                    <div className="bg-white border border-[#E8ECF2] rounded-2xl py-10 text-center text-xs text-[#94A3B8] shadow-xs">
+                      {taskStatusTab === 'active' ? '暂无进行中的习惯' : '暂无已归档的习惯'}
                     </div>
                   ) : (
-                    <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
+                    <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
                       {visibleTaskCards.map((c) => {
                         const isArchived = c.status === 'archived';
                         const spanText = formatTaskSpan(c.startDate, c.endDate);
@@ -1029,42 +1033,41 @@ export function SchedulePage({
                           <article
                             key={c.id}
                             onClick={() => openTaskDetail(c.id)}
-                            className="p-4 space-y-2.5 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
+                            className="bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs space-y-3 cursor-pointer hover:border-[#F5C431]/70 active:scale-[0.99] transition"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <h3 className="text-[15px] font-bold text-[#0f172a] leading-tight truncate">{c.name}</h3>
-                                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${badge.cls}`}>
+                                  <h3 className="text-[15px] font-bold text-[#1E293B] leading-tight truncate">{c.name}</h3>
+                                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0 ${badge.cls}`}>
                                     {badge.text}
                                   </span>
                                   {isArchived && (
-                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${gradeBadgeClass(gradeLabel)}`}>
+                                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${gradeBadgeClass(gradeLabel)}`}>
                                       {gradeLabel}
                                     </span>
                                   )}
                                 </div>
-                                <div className="flex items-center gap-2.5 text-xs tabular-nums flex-wrap">
+                                <div className="flex items-center gap-2 text-xs tabular-nums flex-wrap">
                                   {isArchived ? (
-                                    <span className="font-semibold text-[#475569]">最终完成率 {finalRateVal.toFixed(0)}%</span>
+                                    <span className="font-semibold text-[#5B677B]">最终完成率 {finalRateVal.toFixed(0)}%</span>
                                   ) : (
-                                    <span className={achieved ? 'font-bold text-[#059669]' : 'font-bold text-[#0f172a]'}>
-                                      进度 {c.currentCycleDone} / {c.targetCount}
+                                    <span className={achieved ? 'font-bold text-[#0C875E]' : 'font-semibold text-[#1E293B]'}>
+                                      进度 {c.currentCycleDone}/{c.targetCount}
                                     </span>
                                   )}
                                   {spanText && (
-                                    <span className="text-[#94a3b8] text-[11px]">周期 {spanText}</span>
+                                    <span className="text-[#5B677B] text-[11px]">· 周期 {spanText}</span>
                                   )}
                                 </div>
                               </div>
 
                               {isArchived ? (
-                                <span className="text-sm font-bold text-[#0f172a] tabular-nums shrink-0 pt-0.5">
+                                <span className="text-sm font-bold text-[#1E293B] tabular-nums shrink-0 pt-0.5">
                                   {finalRateVal.toFixed(0)}%
                                 </span>
                               ) : achieved && !isPastDate ? (
-                                <span className="h-8 px-3 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-semibold inline-flex items-center gap-1 shrink-0">
-                                  <Check className="w-3.5 h-3.5 stroke-[2.4]" />
+                                <span className="h-8 px-4 rounded-full bg-[#ECFDF5] text-[#0C875E] text-xs font-bold inline-flex items-center shrink-0">
                                   已达标
                                 </span>
                               ) : (
@@ -1076,21 +1079,19 @@ export function SchedulePage({
                                     handleQuickCheckin(c.id, c.name);
                                   }}
                                   aria-label={isPastDate ? '补打卡' : '完成一次打卡'}
-                                  className="h-8 px-3 rounded-full bg-[#ffd84d] hover:bg-[#facc15] text-black text-xs font-semibold inline-flex items-center gap-1 shrink-0 shadow-xs transition active:scale-95 disabled:opacity-40"
+                                  className="h-8 px-4 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold inline-flex items-center shrink-0 shadow-xs transition active:scale-95 disabled:opacity-40"
                                 >
-                                  <Check className="w-3.5 h-3.5 stroke-[2.6]" />
                                   <span>{isPastDate ? '补打卡' : '打卡'}</span>
                                 </button>
                               )}
                             </div>
 
-                            {/* #13 统一全部任务卡底部进度条样式 */}
-                            <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                            <div className="w-full h-1.5 bg-[#F1F4F9] rounded-full overflow-hidden">
                               <div
-                                className="h-full rounded-full transition-all"
+                                className="h-full rounded-full transition-all duration-300"
                                 style={{
                                   width: `${ratio}%`,
-                                  backgroundColor: isArchived ? gradeBarColor(gradeLabel) : achieved ? '#10b981' : '#ffd84d',
+                                  backgroundColor: isArchived ? gradeBarColor(gradeLabel) : achieved ? '#0C875E' : '#F5C431',
                                 }}
                               />
                             </div>
@@ -1128,33 +1129,37 @@ export function SchedulePage({
                   </div>
 
                   {filteredNotes.length === 0 ? (
-                    <div className="bg-white border border-[#f1f5f9] rounded-xl py-7 text-center text-xs text-[#94a3b8]">
+                    <div className="bg-white border border-[#E8ECF2] rounded-2xl py-8 text-center text-xs text-[#94A3B8] shadow-xs">
                       {viewMode === 'day' || focusedDate ? '暂无笔记' : viewMode === 'week' ? '本周暂无笔记' : '本月暂无笔记'}
                     </div>
                   ) : (
-                    <div className="bg-white border border-[#f1f5f9] rounded-xl divide-y divide-[#f1f5f9] overflow-hidden">
+                    <div className="space-y-3">
                       {filteredNotes.map((n) => (
                         <article
                           key={n.id}
                           onClick={() => setEditingNote(n)}
-                          className="p-4 flex items-start gap-3 cursor-pointer hover:bg-[#f8fafc]/60 active:scale-[0.995] transition"
+                          className="bg-white border border-[#E8ECF2] rounded-2xl p-4 shadow-xs flex items-start gap-3 cursor-pointer hover:border-[#F5C431]/70 active:scale-[0.995] transition"
                         >
-                          <div className="flex-1 min-w-0 space-y-1.5">
-                            <p className="text-sm text-[#0f172a] leading-relaxed text-pretty break-words">{n.content}</p>
-                            <div className="text-[11px] text-[#94a3b8] tabular-nums">{n.target_date}</div>
-                            {n.tags && n.tags.split(',').filter(Boolean).length > 0 && (
-                              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                {n.tags
-                                  .split(',')
-                                  .filter(Boolean)
-                                  .slice(0, 4)
-                                  .map((t) => (
-                                    <span key={t} className="text-[11px] text-[#475569] bg-[#f1f5f9] rounded-full px-2 py-0.5">
-                                      #{t}
-                                    </span>
-                                  ))}
-                              </div>
-                            )}
+                          <div className="flex-1 min-w-0 space-y-2">
+                            <p className="text-sm text-[#1E293B] leading-relaxed text-pretty break-words">{n.content}</p>
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              {n.tags && n.tags.split(',').filter(Boolean).length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {n.tags
+                                    .split(',')
+                                    .filter(Boolean)
+                                    .slice(0, 4)
+                                    .map((t) => (
+                                      <span key={t} className="text-[11px] font-medium text-[#5B677B] bg-[#F1F4F9] rounded-full px-2.5 py-0.5">
+                                        #{t}
+                                      </span>
+                                    ))}
+                                </div>
+                              ) : (
+                                <span />
+                              )}
+                              <span className="text-[11px] text-[#94A3B8] tabular-nums">{n.target_date}</span>
+                            </div>
                           </div>
                         </article>
                       ))}
@@ -1167,7 +1172,152 @@ export function SchedulePage({
         </div>
       </div>
 
-      {/* 轻编辑抽屉 */}
+      {/* 习惯详情页（Stitch v2 06：排在编辑抽屉之前，彻底修复点击编辑被遮挡的 Bug！） */}
+      {detailTaskId !== null && (
+        <div
+          onClick={() => setDetailTaskId(null)}
+          className="fixed inset-0 z-50 bg-[#F8F9FB] lg:bg-[#1E293B]/35 lg:backdrop-blur-[2px] flex lg:items-center lg:justify-center lg:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="subpage-slide-in w-full h-full lg:h-auto lg:max-w-lg lg:max-h-[84vh] bg-[#F8F9FB] lg:rounded-3xl flex flex-col lg:border lg:border-[#E8ECF2] lg:shadow-2xl overflow-hidden"
+          >
+            <header className="shrink-0 bg-[#F8F9FB] px-4 py-3 safe-pt flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setDetailTaskId(null)}
+                className="w-9 h-9 rounded-full bg-white border border-[#E8ECF2] hover:bg-[#F1F4F9] flex items-center justify-center text-[#1E293B] shrink-0"
+                aria-label="返回"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="flex-1 text-center text-[17px] font-bold text-[#1E293B] truncate">
+                {taskDetail?.card.name || '习惯详情'}
+              </div>
+              {taskDetail ? (
+                <button
+                  type="button"
+                  onClick={() => setEditingTaskCard(taskDetail.card)}
+                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold shrink-0 shadow-xs"
+                >
+                  <Pencil className="w-3 h-3" />
+                  编辑
+                </button>
+              ) : (
+                <div className="w-9 shrink-0" />
+              )}
+            </header>
+
+            <div className="flex-1 overflow-y-auto px-4 lg:px-6 py-2 pb-8 safe-pb space-y-4">
+              {taskDetail && (
+                <>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EEF2FF] text-[#3730A3] text-[11px] font-bold tabular-nums">
+                      {taskDetail.card.cycle_type === 'daily'
+                        ? `每日 ${taskDetail.card.target_count} 次`
+                        : taskDetail.card.cycle_type === 'weekly'
+                          ? `每周 ${taskDetail.card.target_count} 次`
+                          : `每月 ${taskDetail.card.target_count} 次`}
+                    </span>
+                    {(taskDetail.card.start_date || taskDetail.card.end_date) && (
+                      <span className="text-xs text-[#5B677B] tabular-nums">
+                        {formatTaskSpan(taskDetail.card.start_date, taskDetail.card.end_date)}
+                      </span>
+                    )}
+                    {taskDetail.card.description && (
+                      <span className="text-xs text-[#5B677B]">{taskDetail.card.description}</span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="rounded-2xl bg-white border border-[#E8ECF2] p-3.5 text-center shadow-xs">
+                      <div className="text-xs text-[#5B677B]">当期</div>
+                      <div className="text-lg font-bold text-[#1E293B] mt-1 tabular-nums">
+                        {taskDetail.stat?.currentCycleDone || 0}/{taskDetail.card.target_count}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-white border border-[#E8ECF2] p-3.5 text-center shadow-xs">
+                      <div className="text-xs text-[#5B677B]">完成率</div>
+                      <div className="text-lg font-bold text-[#A56A07] mt-1 tabular-nums">
+                        {(taskDetail.stat?.completionRate || 0).toFixed(1)}%
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-white border border-[#E8ECF2] p-3.5 text-center shadow-xs">
+                      <div className="text-xs text-[#5B677B]">累计</div>
+                      <div className="text-lg font-bold text-[#0C875E] mt-1 tabular-nums">
+                        {taskDetail.stat?.totalCheckins || 0}
+                      </div>
+                    </div>
+                  </div>
+
+                  {taskDetail.card.status === 'active' && (
+                    <div className="rounded-2xl bg-white border border-[#E8ECF2] p-4 shadow-xs space-y-3">
+                      <div className="text-xs font-bold text-[#1E293B]">手动打卡</div>
+                      <div className="flex items-center gap-2">
+                        <DatePillInput
+                          value={manualCheckinDate}
+                          onChange={setManualCheckinDate}
+                          compact
+                          className="px-3 py-2 rounded-full bg-[#F1F4F9] text-xs shrink-0"
+                        />
+                        <input
+                          type="text"
+                          value={manualCheckinNote}
+                          onChange={(e) => setManualCheckinNote(e.target.value)}
+                          placeholder="备注"
+                          className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[#F1F4F9] text-sm text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#F5C431]"
+                        />
+                        <button
+                          type="button"
+                          disabled={submittingCheckin}
+                          onClick={handleManualCheckin}
+                          className="px-4 py-2 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold shrink-0 active:scale-95 transition disabled:opacity-50"
+                        >
+                          {submittingCheckin ? '提交中' : manualCheckinDate < today ? '补卡' : '打卡'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-bold text-[#1E293B] px-0.5">打卡记录</div>
+                    {taskDetail.checkins.length === 0 ? (
+                      <div className="rounded-2xl bg-white border border-[#E8ECF2] py-8 text-center text-xs text-[#94A3B8]">
+                        暂无打卡记录
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {taskDetail.checkins.map((ck) => (
+                          <div
+                            key={ck.id}
+                            className="flex items-center justify-between gap-2 text-xs bg-white border border-[#E8ECF2] rounded-2xl px-4 py-3 shadow-xs"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="font-bold text-[#5B677B] tabular-nums shrink-0">{ck.checkin_date.slice(5)}</span>
+                              <span className="text-sm font-medium text-[#1E293B] truncate">{ck.note || '已完成'}</span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={deletingCheckinId === ck.id}
+                              onClick={() => handleUndoCheckin(ck.id)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#D83D3D] bg-[#FEF2F2] px-3 py-1 rounded-full shrink-0 disabled:opacity-40"
+                            >
+                              <Undo2 className="w-3 h-3" />
+                              撤销
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 轻编辑抽屉（放在详情层之后，确保层级永远在详情页之上） */}
       <TodoEditDrawer
         todo={editingTodo}
         api={api}
@@ -1188,147 +1338,21 @@ export function SchedulePage({
         card={editingTaskCard}
         api={api}
         onClose={() => setEditingTaskCard(null)}
-        onSaved={() => onDataMutated()}
+        onSaved={async () => {
+          onDataMutated();
+          if (detailTaskId !== null) {
+            try {
+              const d = await api.getTaskCardDetail(detailTaskId);
+              setTaskDetail(d);
+            } catch {}
+          }
+        }}
         onDeleted={(entity, id, label) => {
           setDetailTaskId(null);
           onDeleted(entity, id, label);
         }}
         onToast={onToast}
       />
-
-      {/* #22 任务卡详情：移动端全屏线性推入子页，桌面端居中卡片 */}
-      {detailTaskId !== null && (
-        <div
-          onClick={() => setDetailTaskId(null)}
-          className="fixed inset-0 z-50 bg-[#f8fafc] lg:bg-[#0f172a]/35 lg:backdrop-blur-[1px] flex lg:items-center lg:justify-center lg:p-6"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="subpage-slide-in w-full h-full lg:h-auto lg:max-w-lg lg:max-h-[84vh] bg-[#f8fafc] lg:bg-white lg:rounded-2xl flex flex-col lg:border lg:border-[#e2e8f0] lg:shadow-xl overflow-hidden"
-          >
-            <header className="shrink-0 bg-white border-b border-[#f1f5f9] px-3 py-2.5 safe-pt flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setDetailTaskId(null)}
-                className="w-9 h-9 rounded-full hover:bg-[#f1f5f9] flex items-center justify-center text-[#0f172a] shrink-0"
-                aria-label="返回"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <div className="flex-1 text-center text-[16px] font-bold text-[#0f172a] truncate">
-                {taskDetail?.card.name || '任务详情'}
-              </div>
-              {taskDetail ? (
-                <button
-                  type="button"
-                  onClick={() => setEditingTaskCard(taskDetail.card)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#ffd84d] text-black text-xs font-semibold shrink-0"
-                >
-                  <Pencil className="w-3 h-3" />
-                  编辑
-                </button>
-              ) : (
-                <div className="w-9 shrink-0" />
-              )}
-            </header>
-
-            <div className="flex-1 overflow-y-auto px-4 lg:px-6 py-4 safe-pb">
-
-            {taskDetail && (
-              <>
-                {(taskDetail.card.description || taskDetail.card.start_date || taskDetail.card.end_date) && (
-                  <p className="text-xs text-[#475569] mb-3 space-x-2">
-                    {(taskDetail.card.start_date || taskDetail.card.end_date) && (
-                      <span className="tabular-nums">
-                        任务周期：{formatTaskSpan(taskDetail.card.start_date, taskDetail.card.end_date)}
-                      </span>
-                    )}
-                    {taskDetail.card.description && <span>{taskDetail.card.description}</span>}
-                  </p>
-                )}
-                <div className="grid grid-cols-3 gap-2.5 mb-4">
-                  <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3 text-center">
-                    <div className="text-xs text-[#475569]">当期</div>
-                    <div className="text-base font-bold text-[#0f172a] mt-0.5 tabular-nums">
-                      {taskDetail.stat?.currentCycleDone || 0}/{taskDetail.card.target_count}
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3 text-center">
-                    <div className="text-xs text-[#475569]">完成率</div>
-                    <div className="text-base font-bold text-[#f59e0b] mt-0.5 tabular-nums">
-                      {(taskDetail.stat?.completionRate || 0).toFixed(1)}%
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3 text-center">
-                    <div className="text-xs text-[#475569]">累计</div>
-                    <div className="text-base font-bold text-[#10b981] mt-0.5 tabular-nums">
-                      {taskDetail.stat?.totalCheckins || 0}
-                    </div>
-                  </div>
-                </div>
-
-                {taskDetail.card.status === 'active' && (
-                  <div className="rounded-xl bg-[#f8fafc] border border-[#f1f5f9] p-3.5 mb-4 space-y-2.5">
-                    <div className="text-xs font-semibold text-[#475569]">手动打卡 / 补卡</div>
-                    <div className="flex items-center gap-2">
-                      <DatePillInput
-                        value={manualCheckinDate}
-                        onChange={setManualCheckinDate}
-                        compact
-                        className="px-3 py-2 rounded-full border border-[#e2e8f0] bg-white text-xs shrink-0"
-                      />
-                      <input
-                        type="text"
-                        value={manualCheckinNote}
-                        onChange={(e) => setManualCheckinNote(e.target.value)}
-                        placeholder="备注（可选）"
-                        className="flex-1 min-w-0 px-3 py-1.5 rounded-full border border-[#e2e8f0] bg-white text-sm text-[#0f172a] focus:outline-none focus:border-[#0f172a]"
-                      />
-                      <button
-                        type="button"
-                        disabled={submittingCheckin}
-                        onClick={handleManualCheckin}
-                        className="px-3.5 py-2 rounded-full bg-[#ffd84d] text-black text-xs font-semibold shrink-0 active:scale-95 transition disabled:opacity-50"
-                      >
-                        {submittingCheckin ? '提交中' : manualCheckinDate < today ? '补这一天' : '打卡'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="text-xs font-semibold text-[#475569] mb-2">打卡记录（{taskDetail.checkins.length}）</div>
-                {taskDetail.checkins.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-[#94a3b8]">暂无打卡记录</div>
-                ) : (
-                  <div className="space-y-2">
-                    {taskDetail.checkins.map((ck) => (
-                      <div
-                        key={ck.id}
-                        className="flex items-center justify-between gap-2 text-xs bg-[#f8fafc] border border-[#f1f5f9] rounded-xl px-3.5 py-2.5"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-semibold text-[#0f172a] tabular-nums shrink-0">{ck.checkin_date}</span>
-                          <span className="text-[#475569] truncate">{ck.note || '已打卡'}</span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={deletingCheckinId === ck.id}
-                          onClick={() => handleUndoCheckin(ck.id)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#dc2626] bg-[#fef2f2] px-2.5 py-0.5 rounded-full shrink-0 disabled:opacity-40"
-                        >
-                          <Undo2 className="w-3 h-3" />
-                          撤销
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -171,9 +171,9 @@ export async function generateDualSheetExcel(params: {
     }
 
     if (taskStats) {
-      rows.push(['任务统计汇总', '活跃任务数', '周期打卡次数', '综合完成率']);
+      rows.push(['习惯统计汇总', '进行中习惯数', '周期打卡次数', '综合完成率']);
       rows.push(['合计', taskStats.activeCount, taskStats.totalPeriodCheckins, pctCell(taskStats.overallCompletionRate)]);
-      rows.push(['任务名称', '任务周期', '周期打卡', '周期目标', '完成率', '状态']);
+      rows.push(['习惯名称', '习惯周期', '周期打卡', '周期目标', '完成率', '状态']);
       for (const c of taskStats.cards) {
         rows.push([
           safeText(c.name),
@@ -255,7 +255,7 @@ export async function generateDualSheetExcel(params: {
       appendDetailSheet(
         wb,
         isMultiDomain ? '任务打卡明细' : '原始明细',
-        ['编号', '任务名称', '周期', '打卡日期', '备注', '记录时间(东八区)'],
+        ['编号', '习惯名称', '周期', '打卡日期', '备注', '记录时间(东八区)'],
         body,
         sheets,
       );

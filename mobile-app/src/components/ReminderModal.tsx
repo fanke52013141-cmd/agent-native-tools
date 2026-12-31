@@ -12,6 +12,7 @@ interface Props {
   onOpenSettings?: () => void;
 }
 
+/** 对齐 Stitch v2 21 · #05 到期提醒弹窗 */
 export function ReminderModal({ api, reminders, open, onClose, onHandled, onOpenSettings }: Props) {
   const [busyId, setBusyId] = useState<number | null>(null);
 
@@ -31,62 +32,69 @@ export function ReminderModal({ api, reminders, open, onClose, onHandled, onOpen
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-[#0f172a]/35 backdrop-blur-[2px] flex items-center justify-center p-6">
+    <div onClick={onClose} className="fixed inset-0 z-[90] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-center justify-center p-5">
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-white shadow-xl border border-[#e2e8f0] overflow-hidden"
+        className="w-full max-w-sm rounded-3xl bg-white shadow-2xl border border-[#E8ECF2] overflow-hidden"
       >
-        <div className="px-5 py-4 bg-[#f8fafc] border-b border-[#f1f5f9] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-full bg-[#ffd84d] text-black flex items-center justify-center">
-              <Bell className="w-4 h-4" />
-            </span>
-            <span className="text-base font-bold text-[#0f172a]">到期提醒（{reminders.length}）</span>
-          </div>
-          <button type="button" onClick={onClose} className="w-8 h-8 rounded-full hover:bg-[#f1f5f9] flex items-center justify-center text-[#475569]">
+        <div className="px-5 pt-4 pb-2 flex items-center justify-between">
+          <span className="text-xs font-bold text-[#5B677B] tabular-nums">到期提醒（{reminders.length}）</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="关闭"
+            className="w-8 h-8 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] flex items-center justify-center text-[#5B677B]"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
+        <div className="px-5 pb-5 space-y-4 max-h-[65vh] overflow-y-auto">
           {reminders.map((r) => {
             const busy = busyId === r.id;
             return (
-              <div key={r.id} className="rounded-xl border border-[#f1f5f9] bg-[#f8fafc] p-4">
-                <div className="text-xs font-medium text-[#f59e0b] mb-1 tabular-nums">{r.remind_at || r.target_date}</div>
-                <div className="text-sm text-[#0f172a] font-medium leading-relaxed">{r.content}</div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => runAction(r.id, 'done')}
-                    className="text-xs px-3.5 py-1.5 rounded-full bg-[#0f172a] text-white font-semibold active:scale-95 transition disabled:opacity-50"
-                  >
-                    知道了
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => runAction(r.id, 'convert_to_todo')}
-                    className="text-xs px-3.5 py-1.5 rounded-full bg-[#ffd84d] text-black font-semibold active:scale-95 transition disabled:opacity-50"
-                  >
-                    转待办
-                  </button>
+              <div key={r.id} className="rounded-2xl bg-[#F8F9FB] border border-[#E8ECF2] p-5 text-center space-y-3">
+                <div className="w-11 h-11 rounded-full bg-[#FEF7DC] text-[#A56A07] flex items-center justify-center mx-auto">
+                  <Bell className="w-5 h-5 stroke-[2.2]" />
+                </div>
+                <div className="text-xs font-bold text-[#A56A07] tabular-nums">
+                  {(r.remind_at || r.target_date).replace(/^20\d{2}-/, '')}
+                </div>
+                <div className="text-[16px] font-bold text-[#1E293B] leading-snug">{r.content}</div>
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => runAction(r.id, 'snooze_1h')}
-                    className="text-xs px-3 py-1.5 rounded-full bg-white text-[#475569] border border-[#e2e8f0] active:scale-95 transition disabled:opacity-50"
+                    className="py-2.5 rounded-full bg-[#F1F4F9] hover:bg-[#E2E8F0] text-[#1E293B] text-xs font-bold active:scale-95 transition disabled:opacity-50"
                   >
-                    1小时后
+                    稍后提醒
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => runAction(r.id, 'done')}
+                    className="py-2.5 rounded-full bg-[#0C875E] hover:bg-[#047857] text-white text-xs font-bold active:scale-95 transition disabled:opacity-50"
+                  >
+                    已完成
+                  </button>
+                </div>
+                <div className="flex items-center justify-center gap-4 text-[11px] font-semibold text-[#5B677B]">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => runAction(r.id, 'convert_to_todo')}
+                    className="hover:text-[#1E293B] disabled:opacity-50"
+                  >
+                    转为待办
                   </button>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => runAction(r.id, 'snooze_tomorrow')}
-                    className="text-xs px-3 py-1.5 rounded-full bg-white text-[#475569] border border-[#e2e8f0] active:scale-95 transition disabled:opacity-50"
+                    className="hover:text-[#1E293B] disabled:opacity-50"
                   >
-                    明天
+                    推迟到明天
                   </button>
                 </div>
               </div>
@@ -95,16 +103,16 @@ export function ReminderModal({ api, reminders, open, onClose, onHandled, onOpen
         </div>
 
         {isAndroidNative() && onOpenSettings && (
-          <div className="px-5 py-3 bg-[#f8fafc] border-t border-[#f1f5f9]">
+          <div className="px-5 py-3 bg-[#F8F9FB] border-t border-[#F1F4F9]">
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onOpenSettings();
               }}
-              className="w-full py-2 rounded-full bg-white border border-[#e2e8f0] text-xs font-semibold text-[#0f172a] inline-flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+              className="w-full py-2.5 rounded-full bg-white border border-[#E8ECF2] text-xs font-semibold text-[#1E293B] inline-flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
             >
-              <BellRing className="w-3.5 h-3.5 text-[#f59e0b]" />
+              <BellRing className="w-3.5 h-3.5 text-[#A56A07]" />
               开启系统强弹窗 / 悬浮窗权限 →
             </button>
           </div>

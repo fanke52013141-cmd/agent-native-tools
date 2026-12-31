@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, CheckCircle2, ChevronDown, ChevronUp, Circle, Receipt, StickyNote, Target } from 'lucide-react';
+import { Bell, CheckCircle2, ChevronDown, ChevronUp, Circle, StickyNote } from 'lucide-react';
 import { AgentCard } from '../lib/api';
 import { CategoryBadge } from './CategoryIcon';
 import { WaterWaveOrb } from './Charts';
@@ -16,11 +16,7 @@ interface CompositeProps {
 
 const DEFAULT_VISIBLE = 6;
 
-/**
- * 综合结果卡片：一次输入多个任务时合并为一张按业务分组的紧凑白卡片。
- * - 支持内联勾选待办、整行点击编辑（去掉重复铅笔图标）
- * - 超过 6 条时默认折叠其余明细，保留完整处理数量
- */
+/** 对齐 Stitch v2 05 · 灵感综合结果卡片：已记 N 项 · 点击可修改 + 粉彩圆底条目 */
 export function CompositeResultCard({
   cards,
   onEditBill,
@@ -32,7 +28,6 @@ export function CompositeResultCard({
   const [expanded, setExpanded] = useState(false);
   const [toggledMap, setToggledMap] = useState<Record<number, boolean>>({});
 
-  // 展平所有条目供计数与折叠控制
   type Entry =
     | { kind: 'bill'; card: AgentCard; key: string }
     | { kind: 'todo'; card: AgentCard; item: { id: number; title: string; todoDate?: string; status?: string; tags?: string[] | string }; key: string }
@@ -106,192 +101,193 @@ export function CompositeResultCard({
     });
   };
 
+  const formatBillAmt = (card: AgentCard) => {
+    const raw = card.data.amount;
+    if (raw === null || raw === undefined) return card.statusTag || '待补金额';
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return card.statusTag || '';
+    return `${card.data.flowType === 'income' ? '+' : '-'}¥${n.toFixed(2)}`;
+  };
+
   return (
-    <article className="bg-white border border-[#f1f5f9] rounded-2xl shadow-sm overflow-hidden">
-      {/* 顶部汇总头 */}
-      <header className="px-4 py-3 bg-[#f8fafc] border-b border-[#f1f5f9] flex items-center justify-between">
-        <span className="text-xs font-bold text-[#0f172a]">已处理 {totalCount} 项</span>
-        <span className="text-[11px] text-[#64748b]">轻触条目可直接修改</span>
+    <article className="bg-white border border-[#E8ECF2] rounded-2xl shadow-xs overflow-hidden p-4 space-y-3">
+      <header className="flex items-center justify-between">
+        <span className="text-[13px] font-bold text-[#1E293B]">已记 {totalCount} 项</span>
+        <span className="text-[11px] text-[#5B677B]">点击可修改</span>
       </header>
 
-      <div className="divide-y divide-[#f1f5f9]">
-        {/* 账单分组 */}
+      <div className="space-y-3">
         {bills.length > 0 && (
-          <div className="px-4 py-2.5 space-y-1">
-            <div className="text-[11px] font-semibold text-[#64748b] flex items-center gap-1 pb-0.5">
-              <Receipt className="w-3.5 h-3.5 text-[#f59e0b]" />
-              <span>账单</span>
-            </div>
-            {bills.map(({ card, key }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => openBill(card)}
-                className="w-full min-h-[44px] py-1.5 flex items-center justify-between gap-2.5 text-left active:opacity-70 transition"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <CategoryBadge
-                    majorCategory={String(card.data.majorCategory || '')}
-                    minorCategory={String(card.data.minorCategory || '')}
-                    flowType={card.data.flowType === 'income' ? 'income' : 'expense'}
-                    size={32}
-                    rounded="lg"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-[#0f172a] truncate">{String(card.data.note || card.title)}</div>
-                    <div className="text-[11px] text-[#64748b] truncate">
-                      {String(card.data.majorCategory || '')} · {String(card.data.minorCategory || '')}
-                      {card.data.billDate ? ` · ${String(card.data.billDate).slice(5)}` : ''}
+          <div className="space-y-2">
+            <div className="text-[11px] font-medium text-[#5B677B] px-0.5">账单</div>
+            <div className="space-y-1.5">
+              {bills.map(({ card, key }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => openBill(card)}
+                  className="w-full min-h-[48px] px-3 py-2 rounded-2xl bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-between gap-2.5 text-left active:scale-[0.99] transition"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <CategoryBadge
+                      majorCategory={String(card.data.majorCategory || '')}
+                      minorCategory={String(card.data.minorCategory || '')}
+                      flowType={card.data.flowType === 'income' ? 'income' : 'expense'}
+                      size={34}
+                      rounded="full"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#1E293B] truncate">{String(card.data.note || card.title)}</div>
+                      <div className="text-[11px] text-[#5B677B] truncate">
+                        {String(card.data.minorCategory || card.data.majorCategory || '')}
+                        {card.data.billDate ? ` · ${String(card.data.billDate).slice(5)}` : ''}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <span
-                  className={`text-sm font-semibold tabular-nums shrink-0 ${
-                    card.data.flowType === 'income'
-                      ? 'text-[#10b981]'
-                      : card.statusTag?.includes('待补')
-                        ? 'text-[#f59e0b]'
-                        : 'text-[#0f172a]'
-                  }`}
-                >
-                  {card.statusTag}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* 待办分组 */}
-        {todos.length > 0 && (
-          <div className="px-4 py-2.5 space-y-1">
-            <div className="text-[11px] font-semibold text-[#64748b] flex items-center gap-1 pb-0.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981]" />
-              <span>待办</span>
-            </div>
-            {todos.map(({ card, item, key }) => {
-              const done = toggledMap[item.id] ?? (item.status === 'completed' || card.data.completed === true);
-              return (
-                <div key={key} className="min-h-[44px] py-1 flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!onToggleTodo) return;
-                      setToggledMap((p) => ({ ...p, [item.id]: !done }));
-                      try {
-                        await onToggleTodo(item.id);
-                      } catch {
-                        setToggledMap((p) => ({ ...p, [item.id]: done }));
-                      }
-                    }}
-                    className="w-8 h-8 -ml-1.5 flex items-center justify-center shrink-0"
-                    aria-label="切换完成"
+                  <span
+                    className={`text-sm font-bold tabular-nums shrink-0 ${
+                      card.data.flowType === 'income'
+                        ? 'text-[#0C875E]'
+                        : card.statusTag?.includes('待补')
+                          ? 'text-[#A56A07]'
+                          : 'text-[#1E293B]'
+                    }`}
                   >
-                    {done ? (
-                      <CheckCircle2 className="w-5 h-5 text-[#10b981]" />
-                    ) : (
-                      <Circle className="w-5 h-5 text-[#cbd5e1]" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onEditTodo?.({
-                        id: item.id,
-                        title: item.title,
-                        todo_date: item.todoDate || String(card.data.todoDate || ''),
-                        tags: Array.isArray(item.tags) ? item.tags.join(',') : item.tags || '',
-                      })
-                    }
-                    className="flex-1 min-w-0 text-left flex items-center justify-between gap-2"
-                  >
-                    <span className={`text-sm truncate ${done ? 'line-through text-[#94a3b8]' : 'text-[#0f172a]'}`}>
-                      {item.title}
-                    </span>
-                    <span className="text-[11px] text-[#94a3b8] tabular-nums shrink-0">
-                      {(item.todoDate || String(card.data.todoDate || '')).slice(5)}
-                    </span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* 提醒与记事分组 */}
-        {notes.length > 0 && (
-          <div className="px-4 py-2.5 space-y-1">
-            <div className="text-[11px] font-semibold text-[#64748b] flex items-center gap-1 pb-0.5">
-              <Bell className="w-3.5 h-3.5 text-[#f59e0b]" />
-              <span>提醒与记事</span>
-            </div>
-            {notes.map(({ card, key }) => {
-              const isRem = card.type === 'reminder';
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => openNote(card)}
-                  className="w-full min-h-[44px] py-1.5 flex items-center justify-between gap-2 text-left active:opacity-70 transition"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {isRem ? (
-                      <Bell className="w-4 h-4 text-[#f59e0b] shrink-0" />
-                    ) : (
-                      <StickyNote className="w-4 h-4 text-[#64748b] shrink-0" />
-                    )}
-                    <span className="text-sm text-[#0f172a] truncate">{card.title}</span>
-                  </div>
-                  <span className="text-[11px] font-medium text-[#f59e0b] tabular-nums shrink-0">
-                    {(card.subtitle || '').replace(/^20\d{2}-/, '')}
+                    {formatBillAmt(card)}
                   </span>
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
         )}
 
-        {/* 任务卡与打卡分组 */}
-        {tasks.length > 0 && (
-          <div className="px-4 py-2.5 space-y-1">
-            <div className="text-[11px] font-semibold text-[#64748b] flex items-center gap-1 pb-0.5">
-              <Target className="w-3.5 h-3.5 text-[#d97706]" />
-              <span>任务与打卡</span>
-            </div>
-            {tasks.map(({ card, key }) => {
-              const m = (card.statusTag || '').match(/(\d+)\s*\/\s*(\d+)/);
-              const orbDone = typeof card.data.done === 'number' ? card.data.done : m ? Number(m[1]) : null;
-              const orbTarget = typeof card.data.target === 'number' ? card.data.target : m ? Number(m[2]) : null;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => openTask(card)}
-                  className="w-full min-h-[44px] py-1.5 flex items-center justify-between gap-2 text-left active:opacity-70 transition"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-[#0f172a] truncate">{card.title}</div>
-                    {card.subtitle && <div className="text-[11px] text-[#64748b] truncate">{card.subtitle}</div>}
+        {todos.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-[11px] font-medium text-[#5B677B] px-0.5">待办</div>
+            <div className="space-y-1.5">
+              {todos.map(({ card, item, key }) => {
+                const done = toggledMap[item.id] ?? (item.status === 'completed' || card.data.completed === true);
+                return (
+                  <div
+                    key={key}
+                    className="min-h-[48px] px-3 py-2 rounded-2xl bg-[#F8F9FB] flex items-center gap-2.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!onToggleTodo) return;
+                        setToggledMap((p) => ({ ...p, [item.id]: !done }));
+                        try {
+                          await onToggleTodo(item.id);
+                        } catch {
+                          setToggledMap((p) => ({ ...p, [item.id]: done }));
+                        }
+                      }}
+                      className="w-8 h-8 -ml-1 rounded-full bg-[#EEF2FF] flex items-center justify-center shrink-0"
+                      aria-label="切换完成"
+                    >
+                      {done ? (
+                        <CheckCircle2 className="w-4.5 h-4.5 text-[#0C875E]" />
+                      ) : (
+                        <Circle className="w-4.5 h-4.5 text-[#6366F1]" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onEditTodo?.({
+                          id: item.id,
+                          title: item.title,
+                          todo_date: item.todoDate || String(card.data.todoDate || ''),
+                          tags: Array.isArray(item.tags) ? item.tags.join(',') : item.tags || '',
+                        })
+                      }
+                      className="flex-1 min-w-0 text-left flex items-center justify-between gap-2"
+                    >
+                      <span className={`text-sm font-semibold truncate ${done ? 'line-through text-[#94A3B8]' : 'text-[#1E293B]'}`}>
+                        {item.title}
+                      </span>
+                      <span className="text-[11px] font-medium text-[#5B677B] tabular-nums shrink-0">
+                        {(item.todoDate || String(card.data.todoDate || '')).slice(5)}
+                      </span>
+                    </button>
                   </div>
-                  {card.type === 'checkin' && orbDone !== null && orbTarget && orbTarget > 0 ? (
-                    <WaterWaveOrb done={orbDone} target={orbTarget} size={36} />
-                  ) : (
-                    card.statusTag && (
-                      <span className="text-xs font-semibold text-[#0f172a] tabular-nums shrink-0">{card.statusTag}</span>
-                    )
-                  )}
-                </button>
-              );
-            })}
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {notes.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-[11px] font-medium text-[#5B677B] px-0.5">笔记</div>
+            <div className="space-y-1.5">
+              {notes.map(({ card, key }) => {
+                const isRem = card.type === 'reminder';
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => openNote(card)}
+                    className="w-full min-h-[48px] px-3 py-2 rounded-2xl bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-between gap-2 text-left active:scale-[0.99] transition"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${isRem ? 'bg-[#FEF7DC] text-[#A56A07]' : 'bg-[#EEF2FF] text-[#6366F1]'}`}>
+                        {isRem ? <Bell className="w-4 h-4" /> : <StickyNote className="w-4 h-4" />}
+                      </span>
+                      <span className="text-sm font-semibold text-[#1E293B] truncate">{card.title}</span>
+                    </div>
+                    <span className="text-[11px] font-medium text-[#A56A07] tabular-nums shrink-0">
+                      {(card.subtitle || '').replace(/^20\d{2}-/, '')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {tasks.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-[11px] font-medium text-[#5B677B] px-0.5">习惯</div>
+            <div className="space-y-1.5">
+              {tasks.map(({ card, key }) => {
+                const m = (card.statusTag || '').match(/(\d+)\s*\/\s*(\d+)/);
+                const orbDone = typeof card.data.done === 'number' ? card.data.done : m ? Number(m[1]) : null;
+                const orbTarget = typeof card.data.target === 'number' ? card.data.target : m ? Number(m[2]) : null;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => openTask(card)}
+                    className="w-full min-h-[48px] px-3 py-2 rounded-2xl bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-between gap-2 text-left active:scale-[0.99] transition"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#1E293B] truncate">{card.title}</div>
+                      {card.subtitle && <div className="text-[11px] text-[#5B677B] truncate">{card.subtitle}</div>}
+                    </div>
+                    {card.type === 'checkin' && orbDone !== null && orbTarget && orbTarget > 0 ? (
+                      <WaterWaveOrb done={orbDone} target={orbTarget} size={34} />
+                    ) : (
+                      card.statusTag && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FEF7DC] text-[#713F12] text-xs font-bold tabular-nums shrink-0">
+                          {card.statusTag}
+                        </span>
+                      )
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
 
-      {/* 超出 6 条时的折叠按钮 */}
       {totalCount > DEFAULT_VISIBLE && (
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="w-full py-2.5 border-t border-[#f1f5f9] bg-[#f8fafc] text-xs font-medium text-[#475569] flex items-center justify-center gap-1 hover:text-[#0f172a] transition"
+          className="w-full py-2 rounded-full bg-[#F1F4F9] text-xs font-semibold text-[#5B677B] flex items-center justify-center gap-1 hover:text-[#1E293B] transition"
         >
           {expanded ? (
             <>

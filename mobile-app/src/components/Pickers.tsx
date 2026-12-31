@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
 
-const WEEKDAYS_CN = ['一', '二', '三', '四', '五', '六', '日'];
+const WEEKDAYS_CN = ['日', '一', '二', '三', '四', '五', '六'];
 
 function fmtYMD(dt: Date): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -9,12 +10,6 @@ function fmtYMD(dt: Date): string {
 
 function getTodayYMD(): string {
   return fmtYMD(new Date());
-}
-
-function shiftYMD(ymd: string, delta: number): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(y, m - 1, d + delta);
-  return fmtYMD(dt);
 }
 
 function formatNiceDate(ymd: string, compact = false): string {
@@ -28,8 +23,7 @@ function formatNiceDate(ymd: string, compact = false): string {
 function buildMonthCells(viewYm: string): Array<{ date: string; day: number; inMonth: boolean }> {
   const [y, m] = viewYm.split('-').map(Number);
   const first = new Date(y, m - 1, 1);
-  const firstWeekday = first.getDay();
-  const offset = firstWeekday === 0 ? 6 : firstWeekday - 1;
+  const offset = first.getDay(); // 周日起始，对齐 Stitch v2 弹窗规范
   const daysInMonth = new Date(y, m, 0).getDate();
   const totalCells = Math.ceil((offset + daysInMonth) / 7) * 7;
   const start = new Date(y, m - 1, 1 - offset);
@@ -50,7 +44,7 @@ function shiftYM(ym: string, delta: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/** #20 定制主题风格日期选择器（白底圆角 + 鹅黄选中态 + 快捷今天/昨天/明天，替代丑陋系统灰弹窗） */
+/** 定制主题风格日期选择器（使用 createPortal 挂载至 body，彻底修复顶栏 backdrop-blur 裁切 Bug） */
 export function DatePillInput({
   value,
   onChange,
@@ -69,20 +63,142 @@ export function DatePillInput({
   const [open, setOpen] = useState(false);
   const today = getTodayYMD();
   const [viewYm, setViewYm] = useState((value || today).slice(0, 7));
+  const [draft, setDraft] = useState(value || today);
 
   useEffect(() => {
     if (open) {
-      setViewYm((value || today).slice(0, 7));
+      const init = value || today;
+      setViewYm(init.slice(0, 7));
+      setDraft(init);
     }
   }, [open, value, today]);
 
   const cells = useMemo(() => buildMonthCells(viewYm), [viewYm]);
   const [vy, vm] = viewYm.split('-').map(Number);
 
-  const pick = (ymd: string) => {
+  const confirmPick = (ymd = draft) => {
     onChange(ymd);
     setOpen(false);
   };
+
+  const modalNode = open ? (
+    <div
+      onClick={() => setOpen(false)}
+      className="fixed inset-0 z-[100] bg-[#1E293B]/35 backdrop-blur-[2px] flex items-center justify-center p-5"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[336px] bg-white rounded-3xl border border-[#E8ECF2] shadow-2xl p-5 space-y-4"
+      >
+        {/* 头部月份切换 */}
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setViewYm((cur) => shiftYM(cur, -1))}
+            className="w-8 h-8 rounded-full bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition"
+            aria-label="上个月"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="text-[15px] font-bold text-[#1E293B] tabular-nums">
+            {vy}年{vm}月
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setViewYm((cur) => shiftYM(cur, 1))}
+              className="w-8 h-8 rounded-full bg-[#F8F9FB] hover:bg-[#F1F4F9] flex items-center justify-center text-[#5B677B] transition"
+              aria-label="下个月"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="w-8 h-8 rounded-full hover:bg-[#F1F4F9] flex items-center justify-center text-[#94A3B8] transition"
+              aria-label="关闭"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* 星期表头 */}
+        <div className="grid grid-cols-7 text-center">
+          {WEEKDAYS_CN.map((w) => (
+            <span key={w} className="text-[12px] font-medium text-[#94A3B8] py-1">
+              {w}
+            </span>
+          ))}
+        </div>
+
+        {/* 日期网格 */}
+        <div className="grid grid-cols-7 gap-y-1.5">
+          {cells.map((cell) => {
+            const isSelected = cell.date === draft;
+            const isToday = cell.date === today;
+            return (
+              <button
+                key={cell.date}
+                type="button"
+                onClick={() => setDraft(cell.date)}
+                className="h-9 flex items-center justify-center"
+              >
+                <span
+                  className={`w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition ${
+                    isSelected
+                      ? 'bg-[#F5C431] text-[#1E293B] font-bold shadow-xs'
+                      : isToday
+                        ? 'bg-[#FEF7DC] text-[#A56A07] font-bold ring-1 ring-[#F5C431]/45'
+                        : cell.inMonth
+                          ? 'text-[#1E293B] hover:bg-[#F1F4F9] font-medium'
+                          : 'text-[#CBD5E1] hover:bg-[#F8F9FB]'
+                  }`}
+                >
+                  {cell.day}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 底部操作栏：对齐 Stitch 21 · #07 */}
+        <div className="pt-3 border-t border-[#F1F4F9] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setViewYm(today.slice(0, 7));
+                setDraft(today);
+              }}
+              className="text-xs font-semibold text-[#5B677B] hover:text-[#1E293B] px-1 py-1 transition"
+            >
+              回到今天
+            </button>
+            {allowClear && value && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange('');
+                  setOpen(false);
+                }}
+                className="text-xs font-medium text-[#94A3B8] hover:text-[#D83D3D] px-1 py-1 transition"
+              >
+                清除
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => confirmPick(draft)}
+            className="px-5 py-2 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold shadow-xs active:scale-95 transition"
+          >
+            确定
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <>
@@ -92,135 +208,13 @@ export function DatePillInput({
         className={`relative inline-flex items-center justify-center gap-1.5 cursor-pointer select-none transition active:scale-[0.98] ${className}`}
         aria-label="选择日期"
       >
-        {showIcon && <Calendar className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" />}
-        <span className={`font-semibold tabular-nums whitespace-nowrap ${value ? 'text-[#0f172a]' : 'text-[#94a3b8]'}`}>
+        {showIcon && <Calendar className="w-3.5 h-3.5 text-[#A56A07] shrink-0" />}
+        <span className={`font-semibold tabular-nums whitespace-nowrap ${value ? 'text-[#1E293B]' : 'text-[#94A3B8]'}`}>
           {formatNiceDate(value, compact)}
         </span>
       </button>
 
-      {open && (
-        <div
-          onClick={() => setOpen(false)}
-          className="fixed inset-0 z-[70] bg-[#0f172a]/35 backdrop-blur-[2px] flex items-center justify-center p-5"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[332px] bg-white rounded-2xl border border-[#e2e8f0] shadow-2xl p-4 space-y-3"
-          >
-            {/* 头部月份切换 */}
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setViewYm((cur) => shiftYM(cur, -1))}
-                className="w-8 h-8 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] flex items-center justify-center text-[#475569] transition"
-                aria-label="上个月"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="text-sm font-bold text-[#0f172a] tabular-nums">
-                {vy}年{vm}月
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setViewYm((cur) => shiftYM(cur, 1))}
-                  className="w-8 h-8 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] flex items-center justify-center text-[#475569] transition"
-                  aria-label="下个月"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="w-8 h-8 rounded-full hover:bg-[#f1f5f9] flex items-center justify-center text-[#94a3b8] transition"
-                  aria-label="关闭"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* 快捷日期芯片 */}
-            <div className="flex items-center gap-1.5">
-              {[
-                { label: '昨天', ymd: shiftYMD(today, -1) },
-                { label: '今天', ymd: today },
-                { label: '明天', ymd: shiftYMD(today, 1) },
-              ].map((q) => {
-                const active = value === q.ymd;
-                return (
-                  <button
-                    key={q.label}
-                    type="button"
-                    onClick={() => pick(q.ymd)}
-                    className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition ${
-                      active
-                        ? 'bg-[#ffd84d] text-[#0f172a]'
-                        : 'bg-[#f8fafc] text-[#475569] hover:bg-[#f1f5f9]'
-                    }`}
-                  >
-                    {q.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 星期表头 */}
-            <div className="grid grid-cols-7 text-center">
-              {WEEKDAYS_CN.map((w) => (
-                <span key={w} className="text-[11px] font-medium text-[#94a3b8] py-1">
-                  {w}
-                </span>
-              ))}
-            </div>
-
-            {/* 日期网格 */}
-            <div className="grid grid-cols-7 gap-y-1">
-              {cells.map((cell) => {
-                const isSelected = cell.date === value;
-                const isToday = cell.date === today;
-                return (
-                  <button
-                    key={cell.date}
-                    type="button"
-                    onClick={() => pick(cell.date)}
-                    className="h-9 flex items-center justify-center"
-                  >
-                    <span
-                      className={`w-8 h-8 rounded-full flex items-center justify-center text-xs tabular-nums transition ${
-                        isSelected
-                          ? 'bg-[#ffd84d] text-[#0f172a] font-bold shadow-xs'
-                          : isToday
-                            ? 'bg-[#fff8d6] text-[#d97706] font-bold ring-1 ring-[#f5e19a]'
-                            : cell.inMonth
-                              ? 'text-[#0f172a] hover:bg-[#f1f5f9] font-medium'
-                              : 'text-[#cbd5e1] hover:bg-[#f8fafc]'
-                      }`}
-                    >
-                      {cell.day}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {allowClear && value && (
-              <div className="pt-2 border-t border-[#f1f5f9] flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange('');
-                    setOpen(false);
-                  }}
-                  className="text-xs font-medium text-[#94a3b8] hover:text-[#dc2626] px-3 py-1"
-                >
-                  清除日期
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {modalNode && typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null}
     </>
   );
 }
@@ -243,8 +237,8 @@ export function TimePillInput({
         disabled ? 'opacity-40 pointer-events-none' : 'cursor-pointer'
       } ${className}`}
     >
-      <Clock className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" />
-      <span className="font-semibold text-[#0f172a] tabular-nums whitespace-nowrap">{value || '09:00'}</span>
+      <Clock className="w-3.5 h-3.5 text-[#A56A07] shrink-0" />
+      <span className="font-semibold text-[#1E293B] tabular-nums whitespace-nowrap">{value || '09:00'}</span>
       <input
         type="time"
         disabled={disabled}
@@ -262,7 +256,7 @@ export function ToggleSwitch({
   checked,
   onChange,
   label,
-  activeColor = 'bg-[#ffd84d]',
+  activeColor = 'bg-[#F5C431]',
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -275,11 +269,11 @@ export function ToggleSwitch({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="inline-flex items-center gap-2 text-xs font-medium text-[#475569] active:opacity-80 transition"
+      className="inline-flex items-center gap-2 text-xs font-medium text-[#5B677B] active:opacity-80 transition"
     >
       <span
         className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-          checked ? activeColor : 'bg-[#e2e8f0]'
+          checked ? activeColor : 'bg-[#E2E8F0]'
         }`}
       >
         <span
@@ -293,17 +287,50 @@ export function ToggleSwitch({
   );
 }
 
-/** 方案 A 极简鹅黄折角便签品牌徽标（与安卓桌面图标 & 网页 Favicon 统一） */
-export function BrandMark({ size = 36 }: { size?: number }) {
+/** 新版 3D 黏土小便签品牌徽标（用于顶栏、侧栏、头像等小尺寸场景） */
+export function BrandMark({ size = 36, blend = true }: { size?: number; blend?: boolean }) {
   return (
     <img
-      src="./app-icon.png"
+      src="./mascot.png"
       alt="AI 随手记"
       width={size}
       height={size}
       style={{ width: size, height: size }}
-      className={`shrink-0 object-cover select-none ${size >= 48 ? 'rounded-[22%] shadow-sm' : 'rounded-[22%]'}`}
+      className={`shrink-0 object-contain select-none rounded-[22%] ${blend ? 'mascot-blend' : ''}`}
       draggable={false}
     />
+  );
+}
+
+/** 新版 3D 黏土小便签大尺寸插画（用于登录页、灵感空状态） */
+export function MascotHero({ size = 132 }: { size?: number }) {
+  return (
+    <div
+      className="flex items-center justify-center shrink-0 select-none"
+      style={{ width: size, height: size }}
+    >
+      <img
+        src="./mascot.png"
+        alt="AI 随手记吉祥物"
+        width={size}
+        height={size}
+        style={{ width: size, height: size }}
+        className="object-contain mascot-blend"
+        draggable={false}
+      />
+    </div>
+  );
+}
+
+/** 底部/侧栏「灵感」专属可爱小便签笑脸图标（对齐 Stitch v2 导航） */
+export function InspirationNavIcon({ className = 'w-[18px] h-[18px]' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M5 4.5a2 2 0 0 1 2-2h7.5L20 8v11.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-15Z" />
+      <path d="M14.5 2.5V8H20" />
+      <circle cx="9.7" cy="12.5" r="0.85" fill="currentColor" stroke="none" />
+      <circle cx="14.3" cy="12.5" r="0.85" fill="currentColor" stroke="none" />
+      <path d="M9.6 15.8c.7.9 4.1.9 4.8 0" />
+    </svg>
   );
 }
