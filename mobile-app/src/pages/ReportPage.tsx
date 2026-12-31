@@ -366,10 +366,10 @@ export function ReportPage({
 
   const noteMeta = useMemo(() => {
     const tagMap = new Map<string, number>();
-    let charCount = 0;
+    let charCount = noteStats?.charCount ?? 0;
     for (const day of noteStats?.dailyBreakdown || []) {
       for (const item of day.items) {
-        charCount += (item.content || '').replace(/\s+/g, '').length;
+        if (noteStats?.charCount == null) charCount += (item.content || '').replace(/\s+/g, '').length;
         if (item.tags) {
           for (const raw of item.tags.split(',')) {
             const t = raw.trim();

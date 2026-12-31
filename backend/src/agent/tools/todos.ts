@@ -1,3 +1,4 @@
+import { saveTodoEdit, removeRecord, newTodo } from '../../services/domain';
 import { buildChangeLogStmt, setTodoStatusRecord } from '../../services/domain';
 import { getTodoStats } from '../../services/stats';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
@@ -31,21 +32,13 @@ export async function toolAddTodos(
   }
 
   const created: Array<{ id: number; title: string; todoDate: string; status: 'pending'; remindAt: string | null; reminderStatus: 'none' | 'pending'; tags: string[] }> = [];
-  for (const title of titles) {
-    const tags = normalizeTags(args.tags, remindAt ? ['待办', '提醒', title.slice(0, 6)] : ['待办', title.slice(0, 6)]);
-    const ins = await env.DB.prepare(
-      `INSERT INTO todos (title, todo_date, original_date, status, remind_at, reminder_status, tags, raw_input) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
-    )
-      .bind(title.slice(0, 120), todoDate, todoDate, remindAt, reminderStatus, tags, (rawInput || title).slice(0, 200))
-      .run();
-    const newTodoId = Number(ins.meta.last_row_id);
-    await buildChangeLogStmt(env.DB, {
-      domain: 'todo',
-      entityType: 'todo',
-      entityId: newTodoId,
-      op: 'create',
-      affectedDates: [todoDate],
-    }).run();
+  const prepared = titles.map(title => ({
+    title, tags: normalizeTags(args.tags, remindAt ? ['待办', '提醒', title.slice(0, 6)] : ['待办', title.slice(0, 6)]),
+  }));
+  const results = await env.DB.batch(prepared.flatMap(({title, tags}) =>
+    newTodo(env.DB, title, todoDate, remindAt, tags, rawInput || title)));
+  for (const [i, {title, tags}] of prepared.entries()) {
+    const newTodoId = Number(results[i * 2].meta.last_row_id);
     created.push({
       id: newTodoId,
       title,
@@ -231,16 +224,7 @@ export async function toolUpdateOrDeleteTodo(
         llmPayload: { error: 'not_found' },
       };
     }
-    await env.DB.batch([
-      env.DB.prepare(`UPDATE todos SET is_deleted = 1, version = version + 1, updated_at = datetime('now') WHERE id = ? AND is_deleted = 0`).bind(todoId),
-      buildChangeLogStmt(env.DB, {
-        domain: 'todo',
-        entityType: 'todo',
-        entityId: todoId,
-        op: 'delete',
-        affectedDates: [existingDel.original_date || existingDel.todo_date, existingDel.todo_date],
-      }),
-    ]);
+    await removeRecord(env.DB, 'todo', todoId, [existingDel.original_date || existingDel.todo_date, existingDel.todo_date]);
     return {
       toolName: 'update_or_delete_todo',
       success: true,
@@ -291,27 +275,7 @@ export async function toolUpdateOrDeleteTodo(
     if (nextDate >= ct.date) nextRemStatus = 'pending';
   }
 
-  const movedLater = nextDate > existing.todo_date;
-  const updStmts: D1PreparedStatement[] = [
-    env.DB.prepare(
-      `UPDATE todos SET title = ?, todo_date = ?, original_date = CASE WHEN original_date = '' THEN todo_date ELSE original_date END, remind_at = ?, reminder_status = ?, postpone_count = postpone_count + ?, version = version + 1, updated_at = datetime('now') WHERE id = ?`,
-    ).bind(nextTitle, nextDate, nextRemindAt, nextRemStatus, movedLater ? 1 : 0, todoId),
-    buildChangeLogStmt(env.DB, {
-      domain: 'todo',
-      entityType: 'todo',
-      entityId: todoId,
-      op: movedLater ? 'reschedule' : 'update',
-      affectedDates: [existing.original_date || existing.todo_date, existing.todo_date, nextDate],
-    }),
-  ];
-  if (nextDate !== existing.todo_date) {
-    updStmts.push(
-      env.DB.prepare(
-        `INSERT INTO todo_events (todo_id, event_type, from_date, to_date, event_date) VALUES (?, 'rescheduled', ?, ?, ?)`,
-      ).bind(todoId, existing.todo_date, nextDate, ct.date),
-    );
-  }
-  await env.DB.batch(updStmts);
+  await saveTodoEdit(env.DB, todoId, existing, nextTitle, nextDate, nextRemindAt, nextRemStatus, ct.date);
 
   // 排除逾期待办正常顺延到今日，避免污染反面示例
   const isNormalPostpone = existing.todo_date < ct.date && nextDate >= ct.date && nextTitle === existing.title;

@@ -52,6 +52,9 @@ export async function readAnalyticsSnapshot(db: D1Database, input: AnalyticsQuer
         generated_at: string;
       }>();
 
+    if (snap && input.minRevision !== undefined && snap.source_revision < input.minRevision) {
+      return { httpStatus: 400, body: { ok: false, status: 'stale_snapshot', message: '指定历史快照早于所需版本' } };
+    }
     if (!snap) {
       return { httpStatus: 404, body: { ok: false, status: 'not_found', message: '指定快照不存在' } };
     }
@@ -110,10 +113,18 @@ export async function readAnalyticsSnapshot(db: D1Database, input: AnalyticsQuer
     .bind(scopeKey, METRIC_VERSION)
     .first<{ snapshot_id: string; generation: number; source_revision: number; status: string }>();
 
+  // A pinned snapshot is historical. Live queries must never return an older domain revision.
+  const latest = db.prepare(input.domain === 'overview'
+    ? 'SELECT MAX(revision) AS rev FROM change_log'
+    : 'SELECT MAX(revision) AS rev FROM change_log WHERE domain = ?');
+  const revision = await (input.domain === 'overview' ? latest : latest.bind(input.domain)).first<{ rev: number }>();
+  if (input.minRevision !== undefined && (!Number.isSafeInteger(input.minRevision) || input.minRevision < 0)) {
+    return { httpStatus: 400, body: { ok: false, status: 'invalid_request', message: '版本号无效' } };
+  }
   const needRefresh =
     !manifest ||
     manifest.status !== 'ready' ||
-    (input.minRevision !== undefined && manifest.source_revision < input.minRevision);
+    manifest.source_revision < Math.max(Number(revision?.rev || 0), input.minRevision || 0);
 
   if (needRefresh) {
     const existingJob = await db

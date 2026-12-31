@@ -596,6 +596,13 @@ export async function executeRollback(db: D1Database, targetMessageId: number) {
   for (const d of affectedDates) {
     cleanupStmts.push(db.prepare(`DELETE FROM chat_summaries WHERE session_date = ?`).bind(d));
   }
+  // Rollbacks may restore rows outside the chat date. Invalidate every affected projection.
+  if (scope.actions.length) {
+    for (const domain of ['bill', 'task', 'todo', 'note'] as const) {
+      cleanupStmts.push(buildChangeLogStmt(db, { domain, entityType: 'rollback', entityId: null,
+        op: 'rollback', affectedDates: [] }));
+    }
+  }
   await db.batch(cleanupStmts);
 
   await logEvent(db, {

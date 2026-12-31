@@ -25,7 +25,7 @@ import {
   toolUpdateOrDeleteTodo,
 } from './todos';
 
-export async function executeAgentTool(
+async function dispatch(
   toolName: string,
   args: Record<string, unknown>,
   env: Env,
@@ -129,14 +129,15 @@ export async function executeAgentTool(
               minorCategory: queryInput.minorCategory,
             },
           });
-          if (typeof res.body.jobId === 'string') {
+          const jobId = res.body.jobId;
+          res = await readAnalyticsSnapshot(env.DB, queryInput);
+          if (res.httpStatus === 200 && typeof jobId === 'string') {
             await env.DB.prepare(
               `UPDATE bi_job SET status = 'done', error_message = NULL, updated_at = datetime('now') WHERE job_id = ?`,
             )
-              .bind(res.body.jobId)
+              .bind(jobId)
               .run();
           }
-          res = await readAnalyticsSnapshot(env.DB, queryInput);
         }
 
         const ready = res.httpStatus === 200 && res.body.status === 'ready';
@@ -177,4 +178,61 @@ export async function executeAgentTool(
       llmPayload: { error: msg },
     };
   }
+}
+
+
+
+// Verify against the persisted row. Never replay a write whose outcome is uncertain.
+export async function executeAgentTool(...params: Parameters<typeof dispatch>): Promise<ToolExecutionResult> {
+  const result = await dispatch(...params);
+  if (!result.success || result.needConfirmation) return result;
+  const [name, , env] = params;
+  const data = result.llmPayload;
+  const deleted = data.deletedId != null;
+  const id = Number(data.deletedId ?? data.id);
+  const db = env.DB;
+  async function exists(sql: string, ...args: unknown[]) {
+    return Boolean(await db.prepare(sql).bind(...args).first());
+  }
+  async function verify() {
+    switch (name) {
+      case 'add_bill':
+      case 'update_bill':
+        return exists("SELECT id FROM bills WHERE id=? AND status!='deleted' AND version=? AND amount IS ?",
+          id, data.version, name === 'add_bill' ? data.amount : data.nextAmount);
+      case 'delete_bill':
+        return exists("SELECT id FROM bills WHERE id=? AND status='deleted'", id);
+      case 'add_note':
+      case 'update_note_or_reminder':
+        if (data.todoId) return exists('SELECT id FROM todos WHERE id=? AND is_deleted=0 AND todo_date=?', data.todoId, data.targetTodoDate);
+        return exists('SELECT id FROM notes WHERE id=? AND is_deleted=0 AND target_date=? AND content=?',
+          id, data.nextDate ?? data.targetDate, data.nextContent ?? data.content);
+      case 'delete_note_or_reminder':
+        return exists('SELECT id FROM notes WHERE id=? AND is_deleted=1', id);
+      case 'add_reminder':
+        return exists('SELECT id FROM todos WHERE id=? AND is_deleted=0 AND remind_at=?', id, data.remindAt);
+      case 'add_todos':
+      case 'toggle_todos': {
+        const items = (data.created ?? data.updated) as { id: number; status: string }[];
+        const rows = await db.prepare('SELECT id,status FROM todos WHERE is_deleted=0 AND id IN (SELECT value FROM json_each(?))')
+          .bind(JSON.stringify(items.map(t => t.id))).all<{ id: number; status: string }>();
+        return items.length > 0 && items.every(t => rows.results.some(r => r.id === t.id && r.status === t.status));
+      }
+      case 'update_or_delete_todo':
+        if (data.postponedCount != null) return !await exists("SELECT id FROM todos WHERE is_deleted=0 AND status='pending' AND todo_date<? LIMIT 1", params[3].date);
+        return deleted ? exists('SELECT id FROM todos WHERE id=? AND is_deleted=1', id)
+          : exists('SELECT id FROM todos WHERE id=? AND is_deleted=0 AND title=? AND todo_date=?', id, data.nextTitle, data.nextDate);
+      case 'create_task_card':
+      case 'update_or_archive_task_card':
+        return exists('SELECT id FROM task_cards WHERE id=? AND is_deleted=? AND (? IS NULL OR status=?)', id, deleted ? 1 : 0, data.status ?? null, data.status ?? null);
+      case 'checkin_task_card':
+        return exists('SELECT id FROM task_checkins WHERE id=? AND task_card_id=? AND is_deleted=?', data.checkinId, data.taskCardId, data.removed ? 1 : 0);
+      case 'submit_user_feedback':
+        return exists('SELECT id FROM user_feedback WHERE id=?', id);
+      default: return true;
+    }
+  }
+  if (await verify().catch(() => false)) return result;
+  return { toolName: name, success: false, needConfirmation: true, compactSummary: '[写入待核对]',
+    directReply: '暂时无法核实保存结果，请先核对记录，避免重复添加。', llmPayload: { error: 'unverified' } };
 }

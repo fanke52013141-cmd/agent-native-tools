@@ -562,6 +562,7 @@ export default function App() {
 
       {/* 独立全屏个人中心与提醒页（统一 4 图标左侧栏切换） */}
       <ProfilePage
+        api={api}
         open={profileOpen}
         username={username}
         baseline={baseline}

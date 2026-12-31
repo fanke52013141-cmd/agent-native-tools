@@ -1,3 +1,4 @@
+import { buildChangeLogStmt } from '../../services/domain';
 import {
   checkinTaskCardRecord,
   createTaskCardRecord,
@@ -188,7 +189,11 @@ export async function toolCheckinTaskCard(
       };
     }
 
-    await env.DB.prepare(`UPDATE task_checkins SET is_deleted = 1 WHERE id = ?`).bind(latest.id).run();
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE task_checkins SET is_deleted = 1 WHERE id = ?`).bind(latest.id),
+      buildChangeLogStmt(env.DB, { domain: 'task', entityType: 'checkin', entityId: latest.id,
+        op: 'undo', affectedDates: [latest.checkin_date] }),
+    ]);
     const cntRow = await env.DB.prepare(
       `SELECT COUNT(*) AS cnt FROM task_checkins WHERE task_card_id = ? AND cycle_key = ? AND is_deleted = 0`,
     )
@@ -211,7 +216,7 @@ export async function toolCheckinTaskCard(
       ],
       compactSummary: `[撤销打卡 T${card.id} ${card.name}(${latest.checkin_date}): ${done}/${card.target_count}]`,
       directReply: `已撤销【${card.name}】${latest.checkin_date} 的一次打卡，进度 ${done}/${card.target_count}。`,
-      llmPayload: { taskCardId: card.id, done, target: card.target_count },
+      llmPayload: { taskCardId: card.id, checkinId: latest.id, removed: true, done, target: card.target_count },
     };
   }
 
@@ -253,7 +258,7 @@ export async function toolCheckinTaskCard(
     directReply: achieved
       ? `【${card.name}】打卡成功，本周期已达标（${done}/${target}）！`
       : `【${card.name}】已打卡 +1，当前进度 ${done}/${target}。`,
-    llmPayload: { taskCardId: card.id, name: card.name, done, target, achieved },
+    llmPayload: { taskCardId: card.id, checkinId: hitRes.data.checkinId, name: card.name, done, target, achieved },
   };
 }
 

@@ -76,7 +76,7 @@ const DEFAULT_CATEGORIES: Array<[string, string, string, string, number]> = [
   ['income', '其他收入', '未细分', '退款、二手出闲置、其他杂项收入', 230],
 ];
 
-const SCHEMA_VERSION = 'v4.2';
+const SCHEMA_VERSION = 'v4.3';
 let seededChecked = false;
 
 /** 幂等增量建表/加列迁移：保证老库升级后无需手动删库也能无缝兼容 V4.0 新字段与数仓表 */
@@ -322,6 +322,17 @@ async function ensureSchemaMigrated(db: D1Database): Promise<void> {
     `CREATE INDEX IF NOT EXISTS idx_app_logs_level_created ON app_logs(level, created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_app_logs_request_id ON app_logs(request_id)`,
   ];
+  migrations.push('CREATE INDEX IF NOT EXISTS idx_notes_target_date ON notes(target_date, is_deleted)');
+  migrations.push('CREATE INDEX IF NOT EXISTS idx_change_domain_revision ON change_log(domain, revision)');
+  const settingsSchema = `CREATE TABLE IF NOT EXISTS personal_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  style TEXT NOT NULL DEFAULT 'default',
+  focus TEXT NOT NULL DEFAULT '',
+  weekly INTEGER NOT NULL DEFAULT 0,
+  report TEXT,
+  version INTEGER NOT NULL DEFAULT 1
+)`;
+  await db.prepare(settingsSchema).run();
   for (const sql of migrations) {
     try {
       await db.prepare(sql).run();

@@ -102,7 +102,24 @@ export interface ApiClientOptions {
   onTokenRenewed?: (newToken: string) => void;
 }
 
+export type PreferencesView = {
+  style: string;
+  focus: string;
+  weekly: boolean;
+  report: { start: string; end: string; text: string } | null;
+};
+
 export class ApiClient {
+  getPersonal() {
+    return this.request<PreferencesView>('/api/personal', { noRetry: true });
+  }
+
+  savePersonal(value: PreferencesView | null) {
+    return value ? this.request('/api/personal', { method: 'PATCH',
+      body: JSON.stringify({ style: value.style, focus: value.focus, weekly: value.weekly }) })
+      : this.request('/api/personal', { method: 'DELETE' });
+  }
+
   constructor(
     public apiBase: string,
     public token: string,
@@ -202,7 +219,7 @@ export class ApiClient {
     throw new Error('网络响应超时，请稍后重试');
   }
 
-  async checkHealth(): Promise<{ ok: boolean; version?: string; model?: string }> {
+  async checkHealth(): Promise<{ ok: boolean; version?: string; model?: string; features?: string[] }> {
     return this.request('/api/health', { timeoutMs: 8000, skipAuthIntercept: true });
   }
 
@@ -878,6 +895,7 @@ export class ApiClient {
       end: string;
       totalCount: number;
       pureNoteCount: number;
+      charCount?: number;
       reminderCount: number;
       reminderDoneCount: number;
       reminderPendingCount: number;

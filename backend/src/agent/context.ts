@@ -1,3 +1,5 @@
+import { planTurn } from './policy';
+import { loadPreferences } from '../services/personal';
 import { getQuickTodayBaseline } from '../services/stats';
 import { ClientTimeInfo } from '../types';
 import { addDays, buildDateAnchorText, getTaskCycleKey } from '../utils/time';
@@ -9,7 +11,9 @@ import { addDays, buildDateAnchorText, getTaskCycleKey } from '../utils/time';
  * - 待办上下文覆盖至未来 7 天
  * - 到期提醒精确比对 remind_at 时刻，绝不提前把今晚提醒当到期
  */
-export async function assembleDynamicContext(db: D1Database, clientTime: ClientTimeInfo): Promise<string> {
+export async function assembleDynamicContext(db: D1Database, clientTime: ClientTimeInfo, message = ''): Promise<string> {
+  const { needs } = planTurn(message);
+  const empty = { results: [] as never[] };
   const today = clientTime.date;
   const plus7 = addDays(today, 7);
   const currentKey = `${today} ${clientTime.time}`;
@@ -26,9 +30,9 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
     recentNotesRes,
     dueRemindersRes,
     upcomingRemindersRes,
-    baseline,
+    baseline, preferences,
   ] = await Promise.all([
-    db
+    !needs('bill') ? empty : db
       .prepare(
         `SELECT flow_type, major_name, minor_name FROM categories
          WHERE is_active = 1 ORDER BY flow_type ASC, sort_order ASC, id ASC`,
@@ -43,7 +47,7 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
          FROM ai_feedback_samples WHERE optimized = 0 ORDER BY id DESC LIMIT 8`,
       )
       .all<{ entity_type: string; raw_input: string; ai_output: string; user_corrected: string }>(),
-    db
+    !needs('task') ? empty : db
       .prepare(
         `SELECT id, name, description, cycle_type, target_count, start_date, end_date, status, final_rate, result_label, created_at
          FROM task_cards WHERE is_deleted = 0 ORDER BY status ASC, id ASC LIMIT 25`,
@@ -61,14 +65,15 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
         result_label: string;
         created_at: string;
       }>(),
-    db
+    !needs('task') ? empty : db
       .prepare(
         `SELECT task_card_id, cycle_key, COUNT(*) AS cnt
-         FROM task_checkins WHERE is_deleted = 0
+         FROM task_checkins WHERE is_deleted = 0 AND cycle_key IN (?, ?, ?)
          GROUP BY task_card_id, cycle_key`,
       )
+      .bind(getTaskCycleKey('daily', today), getTaskCycleKey('weekly', today), getTaskCycleKey('monthly', today))
       .all<{ task_card_id: number; cycle_key: string; cnt: number }>(),
-    db
+    !needs('todo') ? empty : db
       .prepare(
         `SELECT id, title, todo_date, remind_at, reminder_status FROM todos
          WHERE is_deleted = 0 AND status = 'pending' AND todo_date <= ?
@@ -76,7 +81,7 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
       )
       .bind(plus7)
       .all<{ id: number; title: string; todo_date: string; remind_at: string | null; reminder_status: string }>(),
-    db
+    !needs('bill') ? empty : db
       .prepare(
         `SELECT id, flow_type, major_category, minor_category, amount, bill_date, note
          FROM bills WHERE status = 'confirmed' ORDER BY id DESC LIMIT 6`,
@@ -90,19 +95,19 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
         bill_date: string;
         note: string;
       }>(),
-    db
+    !needs('bill') ? empty : db
       .prepare(
         `SELECT id, major_category, minor_category, bill_date, note
          FROM bills WHERE status = 'pending_amount' ORDER BY id DESC LIMIT 3`,
       )
       .all<{ id: number; major_category: string; minor_category: string; bill_date: string; note: string }>(),
-    db
+    !needs('note') ? empty : db
       .prepare(
         `SELECT id, target_date, content
          FROM notes WHERE is_deleted = 0 AND note_type = 'note' ORDER BY id DESC LIMIT 5`,
       )
       .all<{ id: number; target_date: string; content: string }>(),
-    db
+    !needs('todo') ? empty : db
       .prepare(
         `SELECT id, todo_date AS target_date, remind_at, title AS content
          FROM todos
@@ -112,7 +117,7 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
       )
       .bind(today, today, currentKey)
       .all<{ id: number; target_date: string; remind_at: string | null; content: string }>(),
-    db
+    !needs('todo') ? empty : db
       .prepare(
         `SELECT id, todo_date AS target_date, remind_at, title AS content
          FROM todos
@@ -125,7 +130,8 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
       )
       .bind(today, currentKey, today, plus7)
       .all<{ id: number; target_date: string; remind_at: string | null; content: string }>(),
-    getQuickTodayBaseline(db, today),
+    needs('bill') ? getQuickTodayBaseline(db, today) : null,
+    loadPreferences(db),
   ]);
 
   const buildCatTree = (flow: 'expense' | 'income') => {
@@ -211,12 +217,12 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
 
   const dueLines =
     (dueRemindersRes.results || [])
-      .map((r) => `[N${r.id}]${r.remind_at || r.target_date}:${r.content}`)
+      .map((r) => `[D${r.id}]${r.remind_at || r.target_date}:${r.content}`)
       .join(' ; ') || '无';
 
   const upcomingLines =
     (upcomingRemindersRes.results || [])
-      .map((r) => `[N${r.id}]${r.remind_at || r.target_date}:${r.content}`)
+      .map((r) => `[D${r.id}]${r.remind_at || r.target_date}:${r.content}`)
       .join(' ; ') || '无';
 
   return `你是「AI 随手记」个人生活灵感助手，负责用工具帮用户记账、记笔记、管理待办与周期习惯，并基于真实统计数据给出清晰分析。
@@ -245,14 +251,16 @@ export async function assembleDynamicContext(db: D1Database, clientTime: ClientT
 【实时时空锚点】
 ${buildDateAnchorText(clientTime)}
 
-【支出基线】
+【个人展示偏好】
+${preferences.style === 'brief' ? '简短回答，优先结论。' : preferences.style === 'detail' ? '分析时说明依据和统计区间。' : '使用默认表达。'}
+${preferences.focus ? '优先关注：' + preferences.focus : ''}
+未载入的模块不代表空数据。如需跨域信息，调用查询工具，不要猜测。
+${baseline ? `【支出基线】
 今日 ¥${baseline.todayExpense.toFixed(2)} | 本周 ¥${baseline.weekExpense.toFixed(2)} | 本月 ¥${baseline.monthExpense.toFixed(2)}
-
 【固定支出分类树】
 ${expenseTree}
-
 【固定收入分类树】
-${incomeTree}
+${incomeTree}` : ''}
 
 【每周自优化提示词补丁】
 ${weeklyPatchText}
@@ -260,24 +268,18 @@ ${weeklyPatchText}
 【本周最新反面示例】
 ${recentNegLines}
 
-【习惯清单（含周期与打卡进度）】
-${taskLines}
-
-【未完成待办（含未来7天）】
+${needs('task') ? `【习惯清单（含周期与打卡进度）】
+${taskLines}` : ''}
+${needs('todo') ? `【未完成待办（含未来7天）】
 ${todoLines}
-
-【最近账单】
-${recentBillLines}
-
-【待补金额账单】
-${pendingBillLines}
-
-【最近记事与提醒】
-${recentNoteLines}
-
 【当前已到期未读提醒】
 ${dueLines}
-
 【未来7天待触发提醒】
-${upcomingLines}`;
+${upcomingLines}` : ''}
+${needs('bill') ? `【最近账单】
+${recentBillLines}
+【待补金额账单】
+${pendingBillLines}` : ''}
+${needs('note') ? `【最近记事】
+${recentNoteLines}` : ''}`;
 }

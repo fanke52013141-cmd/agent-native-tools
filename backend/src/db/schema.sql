@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS notes (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_notes_date ON notes(target_date, is_deleted);
+CREATE INDEX IF NOT EXISTS idx_notes_target_date ON notes(target_date, is_deleted);
 CREATE INDEX IF NOT EXISTS idx_notes_reminder ON notes(note_type, reminder_status, target_date);
 
 CREATE TABLE IF NOT EXISTS todos (
@@ -251,6 +252,7 @@ CREATE TABLE IF NOT EXISTS change_log (
   affected_dims_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE INDEX IF NOT EXISTS idx_change_domain_revision ON change_log(domain, revision);
 CREATE INDEX IF NOT EXISTS idx_change_log_rev ON change_log(revision);
 
 CREATE TABLE IF NOT EXISTS todo_events (
@@ -406,3 +408,12 @@ CREATE TABLE IF NOT EXISTS app_logs (
 CREATE INDEX IF NOT EXISTS idx_app_logs_created ON app_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_app_logs_level_created ON app_logs(level, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_app_logs_request_id ON app_logs(request_id);
+
+CREATE TABLE IF NOT EXISTS personal_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  style TEXT NOT NULL DEFAULT 'default',
+  focus TEXT NOT NULL DEFAULT '',
+  weekly INTEGER NOT NULL DEFAULT 0,
+  report TEXT,
+  version INTEGER NOT NULL DEFAULT 1
+);

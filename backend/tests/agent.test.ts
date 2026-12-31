@@ -142,7 +142,7 @@ describe('AI 随手记 V3.1 终审回归测试套件', () => {
 
     // 严禁放行 AI 编造的非法小类
     const valid = await resolveValidCategory(db, 'expense', '买菜', '模型胡编小类');
-    expect(valid.major).toBe('买菜菜');
+    expect(valid).toMatchObject({major: '食品酒水', minor: '买菜菜'});
     expect(valid.minor).not.toBe('模型胡编小类');
 
     // 新增缺金额账单并补填金额 -> 不应产生反面示例！
@@ -259,7 +259,7 @@ describe('AI 随手记 V3.1 终审回归测试套件', () => {
     const db = createInMemoryD1();
     const env = makeEnv(db);
 
-    expect(normalizeTags(['#拿铁', ' 咖啡 ', '拿铁', '瑞幸', '下午茶'])).toBe('拿铁,咖啡,瑞幸');
+    expect(normalizeTags(['#拿铁', ' 咖啡 ', '拿铁', '瑞幸', '下午茶'])).toBe('拿铁,咖啡,瑞幸,下午茶');
     expect(parseTags('拿铁,咖啡')).toEqual(['拿铁', '咖啡']);
 
     await executeAgentTool(
@@ -295,7 +295,7 @@ describe('AI 随手记 V3.1 终审回归测试套件', () => {
     const tagRes = await executeAgentTool('search_records', { tag: '#小宝', domain: 'all' }, env, TEST_TIME, '搜带小宝标签的记录');
     expect(tagRes.success).toBe(true);
     expect(tagRes.directReply).toContain('元旦汇演费');
-    expect(tagRes.cards?.[0].type).toBe('reminder');
+    expect(tagRes.cards?.[0].type).toBe('todo');
 
     // 3. 按金额区间搜索 > 10 元的账单流水
     const amtRes = await executeAgentTool('search_records', { domain: 'bill', min_amount: 10 }, env, TEST_TIME, '找超过10块的支出');

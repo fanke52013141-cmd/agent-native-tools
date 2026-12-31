@@ -1,3 +1,5 @@
+import { loadPreferences, savePreferences, weeklyReview } from './services/personal';
+import { saveNoteEdit, removeRecord, saveTodoEdit } from './services/domain';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { getCronTargetDate, recordNegativeFeedback, runWeeklyPromptOptimization } from './agent/optimizer';
@@ -119,7 +121,8 @@ app.get('/api/health', (c) => {
   return c.json({
     ok: true,
     service: 'ai-life-agent-backend',
-    version: '3.2',
+    version: '3.3-dev',
+    features: ['personal'],
     model: c.env.OPENAI_MODEL || c.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
   });
 });
@@ -269,6 +272,22 @@ app.get('/api/auth/me', (c) => {
   return c.json({ ok: true, username: c.env.ADMIN_USERNAME || 'admin' });
 });
 
+app.get('/api/personal', async c => {
+  const { style, focus, weekly, report } = await loadPreferences(c.env.DB);
+  return c.json({ ok: true, style, focus, weekly: Boolean(weekly), report: report ? JSON.parse(report) : null });
+});
+
+app.patch('/api/personal', async c => {
+  const input = await c.req.json<Record<string, unknown>>().catch(() => null);
+  if (!input || !await savePreferences(c.env.DB, input)) return c.json({ ok: false, message: '偏好设置无效' }, 400);
+  return c.json({ ok: true });
+});
+
+app.delete('/api/personal', async c => {
+  await c.env.DB.prepare('DELETE FROM personal_settings WHERE id=1').run();
+  return c.json({ ok: true });
+});
+
 app.get('/api/baseline', async (c) => {
   const today = c.req.query('date') || getShanghaiYMD();
   const baseline = await getQuickTodayBaseline(c.env.DB, today);
@@ -308,7 +327,7 @@ app.post('/api/chat', async (c) => {
     });
     if (result.toolCalls.some((t) => !t.startsWith('query_') && t !== 'search_records' && t !== 'get_analytics_snapshot')) {
       c.executionCtx.waitUntil(
-        refreshAnalytics(c.env, { asOf: clientTime.date, mode: 'incremental' }).catch(() => undefined),
+        refreshAnalytics(c.env, { asOf: clientTime.date, mode: 'incremental', deferWindows: true }).catch(() => undefined),
       );
     }
     return c.json({ ok: true, ...result });
@@ -387,7 +406,7 @@ app.post('/api/chat/stream', async (c) => {
           });
           if (result.toolCalls.some((t) => !t.startsWith('query_') && t !== 'search_records' && t !== 'get_analytics_snapshot')) {
             c.executionCtx.waitUntil(
-              refreshAnalytics(c.env, { asOf: clientTime.date, mode: 'incremental' }).catch(() => undefined),
+              refreshAnalytics(c.env, { asOf: clientTime.date, mode: 'incremental', deferWindows: true }).catch(() => undefined),
             );
           }
           sendEvent({ type: 'done', data: { ok: true, ...result } });
@@ -666,17 +685,7 @@ app.delete('/api/bills/:id', async (c) => {
     .bind(id)
     .first<{ bill_date: string; flow_type: string; major_category: string; minor_category: string }>();
   if (existing) {
-    await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE bills SET status = 'deleted', version = version + 1, updated_at = datetime('now') WHERE id = ?`).bind(id),
-      buildChangeLogStmt(c.env.DB, {
-        domain: 'bill',
-        entityType: 'bill',
-        entityId: id,
-        op: 'delete',
-        affectedDates: [existing.bill_date],
-        affectedDims: { flowType: existing.flow_type, major: existing.major_category, minor: existing.minor_category },
-      }),
-    ]);
+    await removeRecord(c.env.DB, 'bill', id, [existing.bill_date], { flowType: existing.flow_type, major: existing.major_category, minor: existing.minor_category });
     scheduleAnalyticsRefresh(c);
   }
   return c.json({ ok: true, id });
@@ -836,31 +845,7 @@ app.patch('/api/todos/:id', async (c) => {
     nextReminderStatus = nextRemindAt ? body.reminderStatus : 'none';
   }
 
-  const movedLater = nextDate > existing.todo_date;
-  const todoStmts: D1PreparedStatement[] = [
-    c.env.DB.prepare(
-      `UPDATE todos
-       SET title = ?, todo_date = ?, original_date = CASE WHEN original_date = '' THEN todo_date ELSE original_date END,
-           remind_at = ?, reminder_status = ?, tags = ?,
-           postpone_count = postpone_count + ?, version = version + 1, updated_at = datetime('now')
-       WHERE id = ?`,
-    ).bind(nextTitle, nextDate, nextRemindAt, nextReminderStatus, nextTags, movedLater ? 1 : 0, id),
-    buildChangeLogStmt(c.env.DB, {
-      domain: 'todo',
-      entityType: 'todo',
-      entityId: id,
-      op: movedLater ? 'reschedule' : 'update',
-      affectedDates: [existing.original_date || existing.todo_date, existing.todo_date, nextDate],
-    }),
-  ];
-  if (nextDate !== existing.todo_date) {
-    todoStmts.push(
-      c.env.DB.prepare(
-        `INSERT INTO todo_events (todo_id, event_type, from_date, to_date, event_date) VALUES (?, 'rescheduled', ?, ?, ?)`,
-      ).bind(id, existing.todo_date, nextDate, getShanghaiYMD()),
-    );
-  }
-  await c.env.DB.batch(todoStmts);
+  await saveTodoEdit(c.env.DB, id, existing, nextTitle, nextDate, nextRemindAt, nextReminderStatus, getShanghaiYMD(), nextTags);
 
   const today = getShanghaiYMD();
   const isNormalPostpone = existing.todo_date < today && nextDate >= today && nextTitle === existing.title;
@@ -888,16 +873,7 @@ app.delete('/api/todos/:id', async (c) => {
     .bind(id)
     .first<{ todo_date: string; original_date: string }>();
   if (existing) {
-    await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE todos SET is_deleted = 1, version = version + 1, updated_at = datetime('now') WHERE id = ?`).bind(id),
-      buildChangeLogStmt(c.env.DB, {
-        domain: 'todo',
-        entityType: 'todo',
-        entityId: id,
-        op: 'delete',
-        affectedDates: [existing.original_date || existing.todo_date, existing.todo_date],
-      }),
-    ]);
+    await removeRecord(c.env.DB, 'todo', id, [existing.original_date || existing.todo_date, existing.todo_date]);
     scheduleAnalyticsRefresh(c);
   }
   return c.json({ ok: true, id });
@@ -939,18 +915,7 @@ app.patch('/api/notes/:id', async (c) => {
   const nextDate = body.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(body.targetDate) ? body.targetDate : existing.target_date;
   const nextTags = body.tags !== undefined ? normalizeTags(body.tags) : existing.tags || '';
 
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `UPDATE notes SET note_type = 'note', target_date = ?, remind_at = NULL, content = ?, tags = ?, reminder_status = 'none', version = version + 1, updated_at = datetime('now') WHERE id = ?`,
-    ).bind(nextDate, nextContent, nextTags, id),
-    buildChangeLogStmt(c.env.DB, {
-      domain: 'note',
-      entityType: 'note',
-      entityId: id,
-      op: 'update',
-      affectedDates: [existing.target_date, nextDate],
-    }),
-  ]);
+  await saveNoteEdit(c.env.DB, id, existing.target_date, nextDate, nextContent, nextTags);
 
   const nextType = 'note';
   const nextRemindAt = null;
@@ -978,16 +943,7 @@ app.delete('/api/notes/:id', async (c) => {
     .bind(id)
     .first<{ target_date: string }>();
   if (existing) {
-    await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE notes SET is_deleted = 1, version = version + 1, updated_at = datetime('now') WHERE id = ?`).bind(id),
-      buildChangeLogStmt(c.env.DB, {
-        domain: 'note',
-        entityType: 'note',
-        entityId: id,
-        op: 'delete',
-        affectedDates: [existing.target_date],
-      }),
-    ]);
+    await removeRecord(c.env.DB, 'note', id, [existing.target_date]);
     scheduleAnalyticsRefresh(c);
   }
   return c.json({ ok: true, id });
@@ -1704,6 +1660,7 @@ export default {
       prunedSnapshots: 0,
       snapshotsWritten: 0,
     }));
+    await weeklyReview(env, today).catch(() => console.warn('weekly review unavailable'));
     const pruned = await pruneOldLogs(env.DB, 30);
     await logEvent(env.DB, {
       level: 'info',

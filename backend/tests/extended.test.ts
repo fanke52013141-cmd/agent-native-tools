@@ -96,8 +96,8 @@ describe('AI 随手记 V4.0 扩展验收套件（X01–X12 离线核心项）', 
     const a1 = await createBillRecord(db, {
       actionId: 'idem-bill-1',
       flowType: 'expense',
-      majorCategory: '早午晚餐',
-      minorCategory: '午餐',
+      majorCategory: '食品酒水',
+      minorCategory: '早午晚餐',
       amountRaw: 30,
       billDate: '2026-03-10',
       note: '黄焖鸡',
@@ -106,8 +106,8 @@ describe('AI 随手记 V4.0 扩展验收套件（X01–X12 离线核心项）', 
     const a2 = await createBillRecord(db, {
       actionId: 'idem-bill-1',
       flowType: 'expense',
-      majorCategory: '早午晚餐',
-      minorCategory: '午餐',
+      majorCategory: '食品酒水',
+      minorCategory: '早午晚餐',
       amountRaw: 30,
       billDate: '2026-03-10',
       note: '黄焖鸡',
@@ -116,6 +116,8 @@ describe('AI 随手记 V4.0 扩展验收套件（X01–X12 离线核心项）', 
     expect(a1.ok && a2.replayed).toBe(true);
     expect(a1.entityId).toBe(a2.entityId);
 
+    // 先发布三月快照，改期后验证旧分类归零（没有发布过的空分类由冷查询生成）。
+    await refreshAnalytics(env, { asOf: '2026-03-10', mode: 'rebuild' });
     // 改到上月后刷新，3月归0、2月为3000分
     await updateBillRecord(db, { id: a1.entityId!, expectedVersion: 1, billDate: '2026-02-15' });
     await refreshAnalytics(env, { asOf: '2026-03-10', mode: 'rebuild' });
@@ -125,8 +127,8 @@ describe('AI 随手记 V4.0 扩展验收套件（X01–X12 离线核心项）', 
       period: 'mtd',
       asOf: '2026-03-10',
       flowType: 'expense',
-      majorCategory: '早午晚餐',
-      minorCategory: '午餐',
+      majorCategory: '食品酒水',
+      minorCategory: '早午晚餐',
     });
     expect(mar.httpStatus).toBe(200);
     expect((mar.body.current as { amountFen: number }).amountFen).toBe(0);
@@ -136,8 +138,8 @@ describe('AI 随手记 V4.0 扩展验收套件（X01–X12 离线核心项）', 
       period: '2026-02',
       asOf: '2026-03-10',
       flowType: 'expense',
-      majorCategory: '早午晚餐',
-      minorCategory: '午餐',
+      majorCategory: '食品酒水',
+      minorCategory: '早午晚餐',
     });
     expect(feb.httpStatus).toBe(200);
     expect((feb.body.current as { amountFen: number }).amountFen).toBe(3000);
@@ -164,7 +166,7 @@ describe('AI 随手记 V4.0 扩展验收套件（X01–X12 离线核心项）', 
 
     const catCount = sqlite.prepare(`SELECT COUNT(*) AS n FROM categories`).get() as { n: number };
     const bill = sqlite.prepare(`SELECT amount_fen, version FROM bills WHERE id = 1`).get() as { amount_fen: number; version: number };
-    expect(catCount.n).toBe(39);
+    expect(catCount.n).toBe(55);
     expect(bill).toEqual({ amount_fen: 850, version: 1 });
     sqlite.close();
   });

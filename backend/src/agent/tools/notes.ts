@@ -1,3 +1,5 @@
+import { noteCharacters } from '../../services/metrics';
+import { saveNoteEdit, removeRecord, trackedInsert, newTodo } from '../../services/domain';
 import { buildChangeLogStmt } from '../../services/domain';
 import { getNoteStats } from '../../services/stats';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
@@ -17,21 +19,11 @@ export async function toolAddNote(
     typeof args.target_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.target_date) ? args.target_date : ct.date;
   const tags = normalizeTags(args.tags, ['笔记', content.slice(0, 6)]);
 
-  const insert = await env.DB.prepare(
+  const [insert] = await env.DB.batch(trackedInsert(env.DB, env.DB.prepare(
     `INSERT INTO notes (note_type, target_date, remind_at, content, tags, raw_input, reminder_status)
-     VALUES ('note', ?, NULL, ?, ?, ?, 'none')`,
-  )
-    .bind(targetDate, content, tags, rawInput.slice(0, 200))
-    .run();
-
+     VALUES ('note', ?, NULL, ?, ?, ?, 'none')`
+  ).bind(targetDate, content, tags, rawInput.slice(0, 200)), 'note', targetDate));
   const noteId = Number(insert.meta.last_row_id);
-  await buildChangeLogStmt(env.DB, {
-    domain: 'note',
-    entityType: 'note',
-    entityId: noteId,
-    op: 'create',
-    affectedDates: [targetDate],
-  }).run();
   const tagText = formatTagsInline(tags);
 
   return {
@@ -68,21 +60,8 @@ export async function toolAddReminder(
   const remindAt = `${targetDate} ${remindTime}`;
   const tags = normalizeTags(args.tags, ['待办', '提醒', content.slice(0, 6)]);
 
-  const insert = await env.DB.prepare(
-    `INSERT INTO todos (title, todo_date, original_date, status, remind_at, reminder_status, tags, raw_input)
-     VALUES (?, ?, ?, 'pending', ?, 'pending', ?, ?)`,
-  )
-    .bind(content.slice(0, 120), targetDate, targetDate, remindAt, tags, rawInput.slice(0, 200))
-    .run();
-
+  const [insert] = await env.DB.batch(newTodo(env.DB, content, targetDate, remindAt, tags, rawInput, 'create_reminder'));
   const todoId = Number(insert.meta.last_row_id);
-  await buildChangeLogStmt(env.DB, {
-    domain: 'todo',
-    entityType: 'todo',
-    entityId: todoId,
-    op: 'create_reminder',
-    affectedDates: [targetDate],
-  }).run();
   const tagText = formatTagsInline(tags);
 
   return {
@@ -136,10 +115,10 @@ export async function toolUpdateNoteOrReminder(
   }
 
   const existing = await env.DB.prepare(
-    `SELECT id, target_date, content, raw_input, created_at FROM notes WHERE id = ? AND is_deleted = 0`,
+    `SELECT id, target_date, content, tags, raw_input, created_at FROM notes WHERE id = ? AND is_deleted = 0`,
   )
     .bind(noteId)
-    .first<{ id: number; target_date: string; content: string; raw_input: string; created_at: string }>();
+    .first<{ id: number; target_date: string; content: string; tags: string; raw_input: string; created_at: string }>();
 
   if (!existing) {
     return {
@@ -162,29 +141,13 @@ export async function toolUpdateNoteOrReminder(
       typeof args.remind_time === 'string' && /^\d{2}:\d{2}$/.test(args.remind_time) ? args.remind_time : '';
     const remindAt = remindTime ? `${targetTodoDate} ${remindTime}` : null;
 
-    await env.DB.prepare(`UPDATE notes SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?`).bind(noteId).run();
-    const todoInsert = await env.DB.prepare(
-      `INSERT INTO todos (title, todo_date, original_date, status, remind_at, reminder_status, raw_input) VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
-    )
-      .bind(existing.content.slice(0, 120), targetTodoDate, targetTodoDate, remindAt, remindAt ? 'pending' : 'none', existing.raw_input || existing.content)
-      .run();
-    const todoId = Number(todoInsert.meta.last_row_id);
-    await env.DB.batch([
-      buildChangeLogStmt(env.DB, {
-        domain: 'note',
-        entityType: 'note',
-        entityId: noteId,
-        op: 'convert_to_todo',
-        affectedDates: [existing.target_date],
-      }),
-      buildChangeLogStmt(env.DB, {
-        domain: 'todo',
-        entityType: 'todo',
-        entityId: todoId,
-        op: 'create',
-        affectedDates: [targetTodoDate],
-      }),
+    const [todoInsert] = await env.DB.batch([
+      ...newTodo(env.DB, existing.content, targetTodoDate, remindAt, existing.tags || '', existing.raw_input || existing.content),
+      env.DB.prepare(`UPDATE notes SET is_deleted=1, version=version+1, updated_at=datetime('now') WHERE id=?`).bind(noteId),
+      buildChangeLogStmt(env.DB, { domain: 'note', entityType: 'note', entityId: noteId,
+        op: 'convert_to_todo', affectedDates: [existing.target_date] }),
     ]);
+    const todoId = Number(todoInsert.meta.last_row_id);
 
     await recordNegativeFeedback({
       db: env.DB,
@@ -226,18 +189,7 @@ export async function toolUpdateNoteOrReminder(
   const nextDate =
     typeof args.target_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.target_date) ? args.target_date : existing.target_date;
 
-  await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE notes SET note_type = 'note', content = ?, target_date = ?, remind_at = NULL, reminder_status = 'none', version = version + 1, updated_at = datetime('now') WHERE id = ?`,
-    ).bind(nextContent, nextDate, noteId),
-    buildChangeLogStmt(env.DB, {
-      domain: 'note',
-      entityType: 'note',
-      entityId: noteId,
-      op: 'update',
-      affectedDates: [existing.target_date, nextDate],
-    }),
-  ]);
+  await saveNoteEdit(env.DB, noteId, existing.target_date, nextDate, nextContent);
 
   await recordNegativeFeedback({
     db: env.DB,
@@ -292,16 +244,7 @@ export async function toolDeleteNoteOrReminder(env: Env, args: Record<string, un
       llmPayload: { error: 'not_found' },
     };
   }
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE notes SET is_deleted = 1, version = version + 1, updated_at = datetime('now') WHERE id = ? AND is_deleted = 0`).bind(noteId),
-    buildChangeLogStmt(env.DB, {
-      domain: 'note',
-      entityType: 'note',
-      entityId: noteId,
-      op: 'delete',
-      affectedDates: [existing.target_date],
-    }),
-  ]);
+  await removeRecord(env.DB, 'note', noteId, [existing.target_date]);
   return {
     toolName: 'delete_note_or_reminder',
     success: true,
@@ -329,12 +272,23 @@ export async function toolQueryNotes(
           args.end_date ? String(args.end_date) : undefined,
         );
 
+  // Older clients can still request reminders through query_notes. They now live in todos.
+  if (args.note_type === 'reminder') {
+    const rows = await env.DB.prepare(`SELECT id, title AS content, todo_date AS date, remind_at AS remindAt
+      FROM todos WHERE is_deleted=0 AND remind_at IS NOT NULL AND todo_date BETWEEN ? AND ?
+      AND instr(title, ?) > 0 ORDER BY remind_at, id`).bind(range.start, range.end, keyword).all();
+    const count = rows.results.length;
+    return { toolName: 'query_notes', success: true, needsLlmSynthesis: true,
+      compactSummary: `[提醒 ${count}条]`, directReply: `共找到 ${count} 条提醒。`,
+      cards: [{ type: 'stats', title: '提醒', subtitle: range.label, data: { totalCount: count } }],
+      llmPayload: { totalCount: count, pureNoteCount: 0, reminderCount: count, items: rows.results.slice(0, 20) } };
+  }
   const stats = await getNoteStats(env.DB, range.start, range.end);
   const filtered = stats.items.filter((item) => (!keyword || item.content.includes(keyword)));
   let totalChars = 0;
   const tagMap = new Map<string, number>();
   for (const n of filtered) {
-    totalChars += (n.content || '').replace(/\s+/g, '').length;
+    totalChars += noteCharacters(n.content || '');
     for (const tg of parseTags(n.tags)) {
       tagMap.set(tg, (tagMap.get(tg) || 0) + 1);
     }

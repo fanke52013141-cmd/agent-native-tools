@@ -1,3 +1,4 @@
+import { billFenOf, isBillConfirmed, pct, cappedCount, noteCharacters } from './metrics';
 import {
   daysBetweenInclusive,
   enumerateCycleKeys,
@@ -54,11 +55,6 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function pct(part: number, total: number): number {
-  if (!total || total <= 0) return 0;
-  return Math.round((part / total) * 10000) / 100;
-}
-
 export async function getBillStats(
   db: D1Database,
   start: string,
@@ -69,7 +65,7 @@ export async function getBillStats(
   filterMinor?: string,
 ): Promise<BillStatsSummary> {
   let sql = `
-    SELECT id, flow_type, major_category, minor_category, amount, status, bill_date, note, tags, raw_input, created_at
+    SELECT id, flow_type, major_category, minor_category, amount, amount_fen, status, bill_date, note, tags, raw_input, created_at
     FROM bills
     WHERE status != 'deleted'
       AND flow_type = ?
@@ -100,11 +96,12 @@ export async function getBillStats(
   >();
 
   for (const row of items) {
-    if (row.status === 'pending_amount' || row.amount === null || Number.isNaN(Number(row.amount))) {
+    if (!isBillConfirmed(row)) {
       pendingItems.push(row);
       continue;
     }
-    const amt = Number(row.amount);
+    const amt = billFenOf(row) / 100;
+    row.amount = amt;
     totalAmount += amt;
     totalCount += 1;
 
@@ -360,13 +357,13 @@ export async function getTaskCardStats(
             if (seen.has(ck)) continue;
             seen.add(ck);
             tSum += rule.target_count;
-            dSum += Math.min(cycleCountMap.get(`${card.id}:${ck}`) || 0, rule.target_count);
+            dSum += cappedCount(cycleCountMap.get(`${card.id}:${ck}`) || 0, rule.target_count);
           }
         }
       } else {
         for (const ck of enumerateCycleKeys(card.cycle_type, rangeS, rangeE)) {
           tSum += card.target_count;
-          dSum += Math.min(cycleCountMap.get(`${card.id}:${ck}`) || 0, card.target_count);
+          dSum += cappedCount(cycleCountMap.get(`${card.id}:${ck}`) || 0, card.target_count);
         }
       }
       return tSum > 0 ? Math.min(100, pct(dSum, tSum)) : (totalCountMap.get(card.id) || 0) > 0 ? 100 : 0;
@@ -440,14 +437,14 @@ export async function getTaskCardStats(
             if (seenKeys.has(ck)) continue;
             seenKeys.add(ck);
             periodTarget += rule.target_count;
-            cardCappedDone += Math.min(perCycleCounts.get(ck) || 0, rule.target_count);
+            cardCappedDone += cappedCount(perCycleCounts.get(ck) || 0, rule.target_count);
           }
         }
       } else {
         const cycleKeys = enumerateCycleKeys(card.cycle_type, effStart, effEnd);
         periodTarget = cycleKeys.length * card.target_count;
         for (const ck of cycleKeys) {
-          cardCappedDone += Math.min(perCycleCounts.get(ck) || 0, card.target_count);
+          cardCappedDone += cappedCount(perCycleCounts.get(ck) || 0, card.target_count);
         }
       }
     }
@@ -619,6 +616,7 @@ export interface NoteStatsSummary {
   end: string;
   totalCount: number;
   pureNoteCount: number;
+  charCount: number;
   reminderCount: number;
   reminderDoneCount: number;
   reminderPendingCount: number;
@@ -673,6 +671,7 @@ export async function getNoteStats(db: D1Database, start: string, end: string): 
     end,
     totalCount,
     pureNoteCount,
+    charCount: items.reduce((total, n) => total + noteCharacters(n.content), 0),
     reminderCount,
     reminderDoneCount,
     reminderPendingCount,
@@ -692,15 +691,15 @@ export async function getQuickTodayBaseline(db: D1Database, today: string): Prom
 
   const [todayRes, weekRes, monthRes] = await Promise.all([
     db
-      .prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM bills WHERE status = 'confirmed' AND flow_type = 'expense' AND bill_date = ?`)
+      .prepare(`SELECT COALESCE(SUM(COALESCE(amount_fen, ROUND(amount * 100))), 0) / 100.0 AS total FROM bills WHERE status = 'confirmed' AND flow_type = 'expense' AND bill_date = ?`)
       .bind(today)
       .first<{ total: number }>(),
     db
-      .prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM bills WHERE status = 'confirmed' AND flow_type = 'expense' AND bill_date >= ? AND bill_date <= ?`)
+      .prepare(`SELECT COALESCE(SUM(COALESCE(amount_fen, ROUND(amount * 100))), 0) / 100.0 AS total FROM bills WHERE status = 'confirmed' AND flow_type = 'expense' AND bill_date >= ? AND bill_date <= ?`)
       .bind(wb.start, wb.end)
       .first<{ total: number }>(),
     db
-      .prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM bills WHERE status = 'confirmed' AND flow_type = 'expense' AND bill_date >= ? AND bill_date <= ?`)
+      .prepare(`SELECT COALESCE(SUM(COALESCE(amount_fen, ROUND(amount * 100))), 0) / 100.0 AS total FROM bills WHERE status = 'confirmed' AND flow_type = 'expense' AND bill_date >= ? AND bill_date <= ?`)
       .bind(mb.start, mb.end)
       .first<{ total: number }>(),
   ]);

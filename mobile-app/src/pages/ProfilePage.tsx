@@ -3,11 +3,12 @@ import { ClayChevronLeft, ClayChevronRight } from '../components/ClayGlyph';
 import { ClayBottomNav, NavDestination } from '../components/ClayNavBar';
 import { ClayIcon } from '../components/Pickers';
 import { ProgressiveBlurEdge } from '../components/ProgressiveBlurEdge';
-import { DueReminder } from '../lib/api';
+import { ApiClient, DueReminder, PreferencesView } from '../lib/api';
 import { getLocalAppInfo, LocalAppInfo } from '../lib/appUpdater';
 import { isAndroidNative } from '../lib/strongReminders';
 
 interface Props {
+  api: ApiClient;
   open: boolean;
   username: string;
   baseline: { todayExpense: number; weekExpense: number; monthExpense: number };
@@ -24,6 +25,7 @@ interface Props {
 
 /** 对齐 Stitch v2「09 · 个人中心与提醒」独立全屏子页 */
 export function ProfilePage({
+  api,
   open,
   username,
   baseline,
@@ -85,6 +87,8 @@ export function ProfilePage({
               </div>
             </div>
           </div>
+
+          {open && <PersonalSettings api={api} />}
 
           {/* 待处理提醒卡（若存在） */}
           {dueReminders.length > 0 && (
@@ -201,4 +205,60 @@ export function ProfilePage({
       </div>
     </div>
   );
+}
+
+
+function PersonalSettings({ api }: { api: ApiClient }) {
+  const [prefs, setPrefs] = useState<PreferencesView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    let active = true;
+    api.checkHealth().then(health => health.features?.includes('personal') ? api.getPersonal() : null)
+      .then(value => { if (active && value?.style) setPrefs(value); })
+      .catch(() => { if (active) setNotice('当前服务暂不支持个人偏好，或连接失败'); });
+    return () => { active = false; };
+  }, [api]);
+  if (!prefs) return notice ? <p className="text-xs text-slate-500">{notice}</p> : null;
+  const change = (patch: Partial<PreferencesView>) => {
+    setNotice('');
+    setPrefs({ ...prefs, ...patch });
+  };
+  const save = async (reset: boolean) => {
+    if (reset && !window.confirm('清除 AI 偏好和已生成的周报，并关闭自动周报？')) return;
+    setBusy(true);
+    try {
+      await api.savePersonal(reset ? null : prefs);
+      setPrefs(await api.getPersonal());
+      setNotice(reset ? '已清除' : '已保存');
+    } catch { setNotice('未能确认设置，请重新打开个人中心核对'); }
+    finally { setBusy(false); }
+  };
+  return <section className="record-card text-sm space-y-3">
+    <h2 className="record-title">AI 偏好与周报</h2>
+    <fieldset disabled={busy} className="space-y-3">
+      <label className="flex items-center justify-between">回复方式
+        <select value={prefs.style} onChange={e => change({style: e.target.value})} className="bg-slate-50 rounded-xl p-2">
+          <option value="default">默认</option><option value="brief">简短</option><option value="detail">详细</option>
+        </select>
+      </label>
+      <label className="flex items-center justify-between">重点关注
+        <select value={prefs.focus} onChange={e => change({focus: e.target.value})} className="bg-slate-50 rounded-xl p-2">
+          <option value="">整体</option>{['消费','习惯','待办','笔记'].map(x => <option key={x}>{x}</option>)}
+        </select>
+      </label>
+      <label className="flex items-center justify-between">自动生成周报
+        <input type="checkbox" checked={prefs.weekly} onChange={e => change({weekly: e.target.checked})} className="size-5 accent-amber-400" />
+      </label>
+      <p className="record-meta">开启后，每周日 23:55（北京时间）将本周和上周的汇总指标发送给已配置的 AI 服务。只保留最新一期，关闭并保存会清除周报。</p>
+      <div className="flex items-center justify-between">
+        <button type="button" className="text-slate-500 py-2" onClick={() => save(true)}>清除设置</button>
+        <span role="status" className="record-meta">{notice}</span>
+        <button type="button" className="rounded-full px-5 py-2 bg-[#F5C431] font-semibold" onClick={() => save(false)}>保存</button>
+      </div>
+    </fieldset>
+    {prefs.report && <article className="rounded-xl bg-amber-50 p-3 whitespace-pre-wrap break-words">
+      <h3 className="font-semibold mb-2">{prefs.report.start} 至 {prefs.report.end}</h3>{prefs.report.text}
+    </article>}
+  </section>;
 }

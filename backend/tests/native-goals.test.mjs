@@ -16,7 +16,7 @@ const files = import.meta.glob('../src/analytics/build.ts');
 const fixedSql = sql => sql.replace(/'now'/gi, "'2026-03-10 04:00:00'");
 const NOW = '2026-03-10';
 const ct = { date: NOW, time: '12:00', weekday: '周二', timezone: 'Asia/Shanghai' };
-const meal = { flow_type:'expense', major_category:'早午晚餐', minor_category:'午餐', amount:32, note:'午餐' };
+const meal = { flow_type:'expense', major_category:'食品酒水', minor_category:'早午晚餐', amount:32, note:'午餐' };
 const call = (name, args) => ({ name, args });
 const lunch = call('add_bill', meal);
 const query = call('query_bills_stats', {period:'month'});
@@ -89,9 +89,9 @@ afterEach(async()=>{
   try{await flush();}finally{sqlite.close();vi.restoreAllMocks();vi.unstubAllGlobals();vi.useRealTimers();}
 });
 
-it('B01 种子目录为支出 11/34、收入 4/5，二级组合不重复',()=>{
+it('B01 种子目录为支出 15/50、收入 4/5，二级组合不重复',()=>{
   const result=many('SELECT flow_type,COUNT(DISTINCT major_name) majors,COUNT(*) leaves FROM categories WHERE is_active=1 GROUP BY flow_type ORDER BY flow_type');
-  expect(result).toEqual([{flow_type:'expense',majors:11,leaves:34},{flow_type:'income',majors:4,leaves:5}]);
+  expect(result).toEqual([{flow_type:'expense',majors:15,leaves:50},{flow_type:'income',majors:4,leaves:5}]);
   expect(many('SELECT 1 FROM categories GROUP BY flow_type,major_name,minor_name HAVING COUNT(*)>1')).toHaveLength(0);
 });
 it('B02 缺金额待补，不计入支出，按 ID 补金额后仅一笔',async()=>{
@@ -129,14 +129,14 @@ it('B06 旧版本保存返回冲突，保留看板上新金额',async()=>{
 });
 
 it('M01 同一轮可执行两笔账、两条待办和一条提醒',async()=>{
-  llm.mockResolvedValueOnce(turn(lunch,call('add_bill',{...meal,minor_category:'晚餐',amount:68,note:'晚餐'}),
+  llm.mockResolvedValueOnce(turn(lunch,call('add_bill',{...meal,minor_category:'早午晚餐',amount:68,note:'晚餐'}),
     call('add_todos',{titles:['买菜','寄快递'],todo_date:'2026-03-11'}),call('add_reminder',{content:'交房租',target_date:'2026-03-13',remind_time:'09:00'})));
   const r=await chat('午餐32，晚餐68，明天买菜并寄快递，周五9点提醒我交房租');
   await flush();
   expect(r.status).toBe(200);
   expect(row('SELECT COUNT(*) n,SUM(amount) total FROM bills')).toMatchObject({n:2,total:100});
   expect(row("SELECT COUNT(*) n FROM todos WHERE todo_date='2026-03-11'").n).toBe(2);
-  expect(row("SELECT COUNT(*) n FROM notes WHERE remind_at='2026-03-13 09:00'").n).toBe(1);
+  expect(row("SELECT COUNT(*) n FROM todos WHERE reminder_status='pending' AND remind_at='2026-03-13 09:00'").n).toBe(1);
 });
 it('M02 同 requestId 重放一次，另一个新 requestId 可再记同一笔',async()=>{
   llm.mockResolvedValue(turn(lunch));
@@ -257,7 +257,7 @@ async function seedMetrics(){
     const r=await tool('add_bill',{...meal,bill_date,amount},'午餐'+amount+'元');
     expect(r.success).toBe(true);
   }
-  await tool('add_bill',{...meal,amount:68,minor_category:'晚餐',note:'晚餐',bill_date:'2026-03-09'});
+  await tool('add_bill',{...meal,amount:68,minor_category:'水果零食',note:'水果',bill_date:'2026-03-09'});
   await tool('add_bill',{...meal,amount:undefined,bill_date:NOW},'午餐没说金额');
   await tool('add_bill',{...meal,amount:99,bill_date:NOW});
   await tool('delete_bill',{bill_id:11},'删除刚记的99元');
@@ -271,7 +271,7 @@ async function refresh(mode='rebuild'){
   await flush();
 }
 function readMetric(period='mtd',more={}){
-  return request('analytics/query','POST',{domain:'bill',period,asOf:NOW,flowType:'expense',majorCategory:'早午晚餐',minorCategory:'午餐',...more});
+  return request('analytics/query','POST',{domain:'bill',period,asOf:NOW,flowType:'expense',majorCategory:'食品酒水',minorCategory:'早午晚餐',...more});
 }
 async function ready(period='mtd',more={}){
   const r=await readMetric(period,more);
@@ -284,7 +284,7 @@ async function ready(period='mtd',more={}){
 }
 it('W00 基础事实对账，午餐 32 元，全部支出 100 元，待补 1 笔',async()=>{
   await seedMetrics();
-  expect(await getBillStats(db,'2026-03-01',NOW,'expense',NOW,'早午晚餐','午餐')).toMatchObject({totalAmount:32,totalCount:3,pendingAmountCount:1});
+  expect(await getBillStats(db,'2026-03-01',NOW,'expense',NOW,'食品酒水','早午晚餐')).toMatchObject({totalAmount:32,totalCount:3,pendingAmountCount:1});
   expect(await getBillStats(db,'2026-03-01',NOW,'expense',NOW)).toMatchObject({totalAmount:100,totalCount:4,pendingAmountCount:1});
 });
 it('W01 本月、上月同期、去年同期都已物化，禁止读取时聚合',async()=>{
@@ -311,7 +311,7 @@ it('W03 本年午餐累计对去年同期',async()=>{
 });
 it('W04 比较期无记录不输出伪增长率',async()=>{
   await seedMetrics();await refresh();
-  const r=await ready('mtd',{minorCategory:'晚餐'});
+  const r=await ready('mtd',{minorCategory:'水果零食'});
   expect(r.current.amountFen).toBe(6800);
   expect(r.comparisons.previous).toMatchObject({amountFen:0,deltaFen:6800,changeBp:null,reason:'no_base'});
 });
@@ -335,4 +335,89 @@ it('W06 修改上月历史金额后，本月未改也必须刷新对比值',asyn
   const r=await ready();
   expect(r.current.amountFen).toBe(3200);
   expect(r.comparisons.previous).toMatchObject({amountFen:2500,deltaFen:700,changeBp:2800});
+});
+
+
+it('Loop: an analysis can use three distinct queries without writing',async()=>{
+  llm.mockResolvedValueOnce(turn(query))
+    .mockResolvedValueOnce(turn(call('query_bills_stats',{period:'week'})))
+    .mockResolvedValueOnce(turn(call('query_bills_stats',{period:'year'})))
+    .mockResolvedValueOnce({...turn(), text:'三个区间均已核对。'});
+  const r=await chat('综合分析账单和习惯趋势');
+  expect(r.status).toBe(200);
+  expect(llm).toHaveBeenCalledTimes(4);
+  expect(countBills()).toBe(0);
+});
+
+it('Loop: a model cannot replay a successful write while interpreting results',async()=>{
+  llm.mockResolvedValueOnce(turn(lunch,query)).mockResolvedValueOnce(turn(lunch));
+  const r=await chat('午饭32元并分析本月支出');
+  expect(countBills()).toBe(1);
+  expect(r.data.status).toBe('partial');
+  expect(llm.mock.calls[1][0].tools.map(t=>t.name)).not.toContain('add_bill');
+});
+
+it('Loop: a second unsupported success claim does not become a receipt',async()=>{
+  llm.mockResolvedValue({...turn(),text:'已记录午饭。'});
+  const r=await chat('午饭32元');
+  expect(r.data.status).toBe('incomplete');
+  expect(countBills()).toBe(0);
+  expect(r.data.reply).not.toContain('已记录');
+});
+
+it('Context: load only the needed domain, preserve ambiguity fallback',async()=>{
+  const {assembleDynamicContext}=await import('../src/agent/context');
+  queries.length=0;
+  const prompt=await assembleDynamicContext(db,ct,'记录一篇笔记');
+  expect(prompt).not.toContain('【支出基线】');
+  expect(queries.join(' ')).not.toMatch(/FROM (bills|task_cards|todos)\b/i);
+  expect(await assembleDynamicContext(db,ct,'修改刚才那条')).toContain('【支出基线】');
+});
+
+it('BI: an edit invalidates the old snapshot and touches both dates only',async()=>{
+  await tool('add_bill',meal);
+  await refresh();
+  expect((await readMetric()).status).toBe(200);
+  const {refreshAnalytics}=await import('../src/analytics/build');
+  const {readAnalyticsSnapshot}=await import('../src/analytics/reader');
+  const {updateBillRecord}=await import('../src/services/domain');
+  await updateBillRecord(db,{id:1,expectedVersion:1,billDate:'2026-02-15'});
+  queries.length=0;
+  const inc=await refreshAnalytics(env,{asOf:NOW,mode:'incremental',deferWindows:true});
+  expect(inc.snapshotsWritten).toBe(0);
+  expect(queries.join(' ')).toContain('bill_date IN (SELECT value FROM json_each');
+  expect(queries.join(' ')).not.toMatch(/FROM (notes|todos|task_cards)\b/i);
+  expect(row("SELECT COUNT(*) n FROM bi_day WHERE domain='bill' AND business_date=?",NOW).n).toBe(0);
+  expect(row("SELECT COUNT(*) n FROM bi_day WHERE domain='bill' AND business_date='2026-02-15'").n).toBeGreaterThan(0);
+  expect((await readAnalyticsSnapshot(db,{domain:'bill',period:'mtd',asOf:NOW})).httpStatus).toBe(202);
+  const snap=await tool('get_analytics_snapshot',{domain:'bill',period:'mtd'});
+  expect(snap.llmPayload.current.amountFen).toBe(0);
+  expect((await getBillStats(db,'2026-02-01','2026-02-28')).totalAmount).toBe(32);
+});
+
+it('Personal: opt-in only, aggregate-only report, clear preferences and report',async()=>{
+  const {weeklyReview}=await import('../src/services/personal');
+  await tool('add_note',{content:'private-marker'});
+  await weeklyReview(env,NOW);
+  expect(llm).not.toHaveBeenCalled();
+  expect((await request('personal','PATCH',{focus:'注入任意提示词',style:'brief',weekly:true})).status).toBe(400);
+  expect((await request('personal','PATCH',{focus:'消费',style:'brief',weekly:true})).status).toBe(200);
+  llm.mockResolvedValue({...turn(),text:'单元测试周报'});
+  await weeklyReview(env,NOW);
+  await weeklyReview(env,NOW);
+  expect(llm).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(llm.mock.calls[0][0].contents)).not.toContain('private-marker');
+  expect((await request('personal')).data.report.text).toBe('单元测试周报');
+  await request('personal','DELETE');
+  expect((await request('personal')).data).toMatchObject({weekly:false,style:'default',focus:'',report:null});
+});
+
+it('Business service: note conversion preserves tags and logs both entities',async()=>{
+  const note=await tool('add_note',{content:'项目验收',tags:['项目']});
+  const id=note.llmPayload.id;
+  const out=await tool('update_note_or_reminder',{note_id:id,action:'convert_to_todo'});
+  expect(out.success).toBe(true);
+  expect(row('SELECT is_deleted FROM notes WHERE id=?',id).is_deleted).toBe(1);
+  expect(row('SELECT tags FROM todos WHERE id=?',out.llmPayload.todoId).tags).toContain('项目');
+  expect(row("SELECT entity_id FROM change_log WHERE domain='todo'").entity_id).toBe(out.llmPayload.todoId);
 });

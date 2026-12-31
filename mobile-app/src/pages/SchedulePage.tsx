@@ -59,6 +59,7 @@ function formatTaskSpan(startDate?: string | null, endDate?: string | null): str
 }
 
 type ScheduleViewMode = 'day' | 'week' | 'month';
+const DEFAULT_SCHEDULE_VIEW: ScheduleViewMode = 'week';
 type ScheduleSectionTab = 'todo' | 'task' | 'note';
 type TaskStatusTab = 'active' | 'archived';
 
@@ -169,7 +170,7 @@ export function SchedulePage({
 }: Props) {
   const today = buildClientTime().date;
   const headerRef = useHeaderOffset();
-  const [viewMode, setViewMode] = useState<ScheduleViewMode>('day');
+  const [viewMode, setViewMode] = useState<ScheduleViewMode>(DEFAULT_SCHEDULE_VIEW);
   const [sectionTab, setSectionTab] = useState<ScheduleSectionTab>('todo');
   const [selectedDate, setSelectedDate] = useState(today);
   const [focusedDate, setFocusedDate] = useState<string | null>(null);
@@ -259,11 +260,12 @@ export function SchedulePage({
   const hasLoadedOnceRef = useRef(false);
 
   useEffect(() => {
-    if (isActive) {
-      setViewMode('day');
+    // Reset while hidden so returning never requests the previous mode first.
+    if (!isActive) {
+      setViewMode(DEFAULT_SCHEDULE_VIEW);
       setFocusedDate(null);
-      setSelectedDate(buildClientTime().date);
     }
+    setSelectedDate(buildClientTime().date);
   }, [isActive]);
 
   useEffect(() => {

@@ -9,7 +9,7 @@ import {
   shiftYearsClamped,
 } from '../utils/time';
 
-export const METRIC_VERSION = 'v1';
+export const METRIC_VERSION = 'v2';
 
 export type AnalyticsDomain = 'bill' | 'task' | 'todo' | 'note' | 'overview';
 export type PeriodType =

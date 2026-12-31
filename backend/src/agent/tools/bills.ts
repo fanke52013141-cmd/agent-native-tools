@@ -1,3 +1,4 @@
+import { removeRecord } from '../../services/domain';
 import { createBillRecord, updateBillRecord } from '../../services/domain';
 import { getBillStats } from '../../services/stats';
 import { ClientTimeInfo, Env, ToolExecutionResult } from '../../types';
@@ -343,13 +344,7 @@ export async function toolDeleteBill(env: Env, args: Record<string, unknown>): P
     };
   }
 
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE bills SET status = 'deleted', version = version + 1, updated_at = datetime('now') WHERE id = ?`).bind(billId),
-    env.DB.prepare(
-      `INSERT INTO change_log (domain, entity_type, entity_id, op, affected_dates_json, affected_dims_json)
-       VALUES ('bill', 'bill', ?, 'delete', ?, ?)`,
-    ).bind(billId, JSON.stringify([existing.bill_date]), JSON.stringify({ major: existing.major_category, minor: existing.minor_category })),
-  ]);
+  await removeRecord(env.DB, 'bill', billId, [existing.bill_date], { major: existing.major_category, minor: existing.minor_category });
 
   return {
     toolName: 'delete_bill',

@@ -1,3 +1,4 @@
+import { planTurn } from './policy';
 import { getQuickTodayBaseline } from '../services/stats';
 import { captureBeforeSnapshot } from '../services/rollback';
 import {
@@ -32,7 +33,7 @@ const READ_TOOLS = new Set([
   'get_analytics_snapshot',
   'export_report',
 ]);
-const MAX_TOOL_ROUNDS = 2;
+const MAX_ACTIONS = 100;
 
 function getToolPriority(name: string): number {
   if (name === 'create_task_card') return 0;
@@ -231,7 +232,7 @@ async function resumeStoredRequest(params: {
   for (const r of rows) {
     calledTools.push(r.tool_name);
     const shouldRetry =
-      r.status !== 'succeeded' &&
+      (r.status === 'pending' || (r.status === 'failed' && Boolean(r.retryable))) &&
       (!onlyActionIds || onlyActionIds.length === 0 || onlyActionIds.includes(r.action_id));
 
     if (!shouldRetry) {
@@ -290,7 +291,7 @@ async function resumeStoredRequest(params: {
         JSON.stringify({ cards: toolRes.cards || [], directReply: toolRes.directReply, llmPayload: toolRes.llmPayload }),
         toolRes.success ? null : 'tool_failed',
         toolRes.success ? null : toolRes.directReply,
-        toolRes.success ? 0 : 1,
+        toolRes.success || toolRes.needConfirmation ? 0 : 1,
         r.action_id,
       )
       .run();
@@ -314,7 +315,7 @@ async function resumeStoredRequest(params: {
   // 若待重试的读操作需要 LLM 合成分析，安全调用一次（失败不回滚已成功的写入！）
   if (failedForSynthesis.length > 0) {
     try {
-      const systemInstruction = await assembleDynamicContext(env.DB, clientTime);
+      const systemInstruction = await assembleDynamicContext(env.DB, clientTime, userMessage);
       const syn = await callGeminiWithRetry({
         env,
         systemInstruction,
@@ -343,7 +344,8 @@ async function resumeStoredRequest(params: {
 
   const allSucceeded = receipts.length > 0 && receipts.every((x) => x.status === 'succeeded');
   const anySucceeded = receipts.some((x) => x.status === 'succeeded');
-  const finalStatus: AgentRequestStatus = allSucceeded ? 'succeeded' : anySucceeded ? 'partial' : 'failed';
+  const awaiting = receipts.some(r => r.status === 'awaiting_confirmation');
+  const finalStatus: AgentRequestStatus = awaiting ? 'needs_input' : allSucceeded && !anyFailed ? 'succeeded' : anySucceeded ? 'partial' : 'failed';
   const finalReply = replies.filter(Boolean).join('\n') || (anyFailed ? '部分操作暂未完成，可稍后重试失败项。' : '已完成处理。');
   const baseline = await getQuickTodayBaseline(env.DB, clientTime.date);
 
@@ -379,7 +381,8 @@ export async function retryRequestActions(
     .bind(requestId)
     .first<{ request_id: string; raw_message: string; status: string }>();
   if (!row) return null;
-  if (row.status === 'succeeded') {
+  if (row.status === 'processing') return null;
+  if (row.status === 'succeeded' || row.status === 'needs_input') {
     const existing = await getRequestStatus(env, requestId);
     if (existing?.result) return existing.result as AgentChatResponse;
   }
@@ -434,7 +437,8 @@ export async function runAgentTurn(params: {
     if (existingReq.request_fingerprint !== fingerprint) {
       throw new RequestConflictError();
     }
-    if (existingReq.status === 'succeeded' && existingReq.result_json) {
+    if (existingReq.status === 'processing') throw new RequestConflictError('同一请求正在处理，请稍后查询结果。');
+    if ((existingReq.status === 'succeeded' || existingReq.status === 'needs_input') && existingReq.result_json) {
       try {
         const cachedResp = JSON.parse(existingReq.result_json) as AgentChatResponse;
         onEvent?.({ type: 'done', data: cachedResp });
@@ -458,18 +462,19 @@ export async function runAgentTurn(params: {
       }
     }
   } else {
-    await env.DB.prepare(
+    const claim = await env.DB.prepare(
       `INSERT OR IGNORE INTO agent_requests (request_id, request_fingerprint, raw_message, client_time_json, context_json, status)
        VALUES (?, ?, ?, ?, ?, 'processing')`,
     )
       .bind(requestId, fingerprint, userMessage, JSON.stringify(clientTime), JSON.stringify(contextHint || {}))
       .run();
+    if (claim.meta.changes === 0) throw new RequestConflictError('同一请求正在处理，请稍后查询结果。');
   }
 
   // 2. 并行装配上下文 & 加载归一化压缩历史
   onEvent?.({ type: 'status', phase: 'thinking', label: '正在理解…' });
   const [systemInstruction, history] = await Promise.all([
-    assembleDynamicContext(env.DB, clientTime),
+    assembleDynamicContext(env.DB, clientTime, userMessage),
     loadCompressedHistory(env.DB, sessionDate),
   ]);
 
@@ -492,15 +497,25 @@ export async function runAgentTurn(params: {
   let modelUsed = env.OPENAI_MODEL || env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   let forceNextToolCall = isDirectSearchOrExportCommand(userMessage);
 
+  const maxRounds = planTurn(userMessage).rounds;
+  const seenReads = new Set<string>();
+  const started = Date.now();
   // 3. 有界 Agent 循环
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+  for (let round = 0; round < maxRounds; round++) {
+    if (round > 0 && Date.now() - started > (onEvent ? 36000 : 21000)) {
+      finalStatus = 'partial';
+      finalReply = '本次处理已达到时间上限，请查看下方执行结果。';
+      break;
+    }
+    const readOnly = receipts.some(r => !READ_TOOLS.has(r.tool)) ||
+      (receipts.length > 0 && !/添加|创建|新增|打卡|修改|更新|删除|改成|改为|勾选|移到|顺延|记一笔|提醒我/.test(userMessage));
     let turn;
     try {
       const llmArgs = {
         env,
         systemInstruction,
         contents: workingContents,
-        tools: AGENT_TOOL_DECLARATIONS,
+        tools: readOnly ? AGENT_TOOL_DECLARATIONS.filter(t => READ_TOOLS.has(t.name)) : AGENT_TOOL_DECLARATIONS,
         forceToolCall: forceNextToolCall,
         temperature: round === 0 ? 0.2 : 0.3,
         maxOutputTokens: 4096,
@@ -516,7 +531,7 @@ export async function runAgentTurn(params: {
       if (receipts.some((r) => r.status === 'succeeded')) {
         finalStatus = 'partial';
         const errMsg = err instanceof Error ? err.message : '分析超时';
-        finalReply = finalReply || '已完成的记录已保存，后续分析暂时超时，可点重试仅重跑分析。';
+        finalReply = finalReply || '分析超时，请查看已完成的操作，稍后仅重试分析。';
         for (const r of receipts) {
           if (READ_TOOLS.has(r.tool) && r.status === 'succeeded') {
             r.status = 'failed';
@@ -578,12 +593,31 @@ export async function runAgentTurn(params: {
           continue;
         }
       }
-      finalReply = cleaned;
+      if (!receipts.length && (hasFakeMarker || looksLikeHallucinatedAction(cleaned))) {
+        onEvent?.({ type: 'reset' });
+        finalStatus = 'incomplete';
+        finalReply = '没有收到实际操作回执，尚未确认写入，请核对后再试。';
+      } else {
+        finalReply = cleaned;
+      }
       break;
     }
 
     // 4. 先持久化本批全部计划动作（保障断点可恢复与可审计）
     const orderedCalls = sortToolCallsWriteFirst(turn.functionCalls);
+    const readKey = JSON.stringify(orderedCalls.map(c =>
+      JSON.stringify([c.name, Object.entries(c.args).sort(([a],[b]) => a.localeCompare(b))])).sort());
+    const queriesOnly = orderedCalls.every(c => READ_TOOLS.has(c.name));
+    if ((readOnly && !queriesOnly) || (queriesOnly && seenReads.has(readKey)) ||
+        orderedCalls.length + receipts.length > MAX_ACTIONS) {
+      finalStatus = receipts.length ? 'partial' : 'incomplete';
+      finalReply = orderedCalls.length + receipts.length > MAX_ACTIONS
+        ? '操作数量过多，本批尚未执行，请拆分请求。'
+        : '已停止重复调用，请查看已有结果或缩小查询范围。';
+      break;
+    }
+    if (queriesOnly) seenReads.add(readKey);
+    else seenReads.clear();
     if (onEvent && orderedCalls.length > 0) {
       const hasRead = orderedCalls.some((c) => READ_TOOLS.has(c.name));
       const hasWrite = orderedCalls.some((c) => !READ_TOOLS.has(c.name));
@@ -644,8 +678,12 @@ export async function runAgentTurn(params: {
 
     const PARALLEL_CHUNK = 10;
     for (const group of priorityGroups) {
-      for (let offset = 0; offset < group.length; offset += PARALLEL_CHUNK) {
-        const slice = group.slice(offset, offset + PARALLEL_CHUNK);
+      // Mutations to the same existing entity must observe the previous write.
+      const independent = group.every(i => READ_TOOLS.has(orderedCalls[i].name) ||
+        ['add_bill', 'add_note', 'add_todos', 'add_reminder'].includes(orderedCalls[i].name));
+      const chunk = independent ? PARALLEL_CHUNK : 1;
+      for (let offset = 0; offset < group.length; offset += chunk) {
+        const slice = group.slice(offset, offset + chunk);
         const batchOut = await Promise.all(
           slice.map(async (idx) => {
             const fc = orderedCalls[idx];
@@ -721,11 +759,11 @@ export async function runAgentTurn(params: {
     const hasConfirmation = results.some((x) => x.res.needConfirmation);
     const needsSynthesis = results.some((x) => x.res.needsLlmSynthesis) || (hasFailure && results.every((x) => !READ_TOOLS.has(x.res.toolName)));
 
-    if (!needsSynthesis) {
+    if (!needsSynthesis || hasConfirmation) {
       const toolReply = results.map((x) => x.res.directReply).join('\n');
       const cleanedText = stripInternalLogMarkers(turn.text);
-      finalReply =
-        cleanedText && !toolReply.includes(cleanedText.slice(0, 10)) ? `${toolReply}\n${cleanedText}` : toolReply;
+      if (turn.text && onEvent) onEvent({ type: 'reset' });
+      finalReply = toolReply || cleanedText;
       finalStatus = hasFailure
         ? results.some((x) => x.res.success)
           ? 'partial'
@@ -747,7 +785,7 @@ export async function runAgentTurn(params: {
     workingContents.push({ role: 'model', parts: turn.rawModelParts });
     workingContents.push({ role: 'user', parts: toolResponseParts });
 
-    if (round === MAX_TOOL_ROUNDS - 1) {
+    if (round === maxRounds - 1) {
       onEvent?.({ type: 'status', phase: 'synthesizing', label: '正在整理分析…' });
       try {
         const synArgs = {
@@ -767,7 +805,7 @@ export async function runAgentTurn(params: {
         finalReply = stripInternalLogMarkers(finalTurn.text) || results.map((x) => x.res.directReply).join('\n');
       } catch (err) {
         finalStatus = 'partial';
-        finalReply = `${results.filter((x) => !READ_TOOLS.has(x.res.toolName)).map((x) => x.res.directReply).join('\n') || '已完成写入'}（分析暂时超时，可稍后仅重试分析）`;
+        finalReply = `${results.filter((x) => !READ_TOOLS.has(x.res.toolName)).map((x) => x.res.directReply).join('\n') || '查询未能完成分析'}（分析暂时超时，可稍后仅重试分析）`;
         const errMsg = err instanceof Error ? err.message : 'analysis_timeout';
         for (const item of results) {
           if (item.res.needsLlmSynthesis) {
@@ -814,7 +852,7 @@ export async function runAgentTurn(params: {
   }
 
   // 计算最终聚合状态
-  if (finalStatus !== 'incomplete' && receipts.length > 0) {
+  if (finalStatus !== 'incomplete' && finalStatus !== 'partial' && receipts.length > 0) {
     const anyFailed = receipts.some((r) => r.status === 'failed');
     const anySucceeded = receipts.some((r) => r.status === 'succeeded');
     const anyConfirm = receipts.some((r) => r.status === 'awaiting_confirmation' || r.status === 'needs_input');

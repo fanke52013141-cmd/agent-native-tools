@@ -1044,3 +1044,69 @@ export async function setTodoStatusRecord(
 export function tagListFromString(tags?: string | null): string[] {
   return parseTags(tags);
 }
+
+
+// Manual edits and tool calls must update facts and their invalidation log together.
+export async function saveNoteEdit(db: D1Database, id: number, previous: string, date: string, content: string, tags?: string) {
+  await db.batch([
+    db.prepare(`UPDATE notes SET note_type = 'note', target_date = ?, remind_at = NULL,
+      content = ?, tags = COALESCE(?, tags), reminder_status = 'none', version = version + 1,
+      updated_at = datetime('now') WHERE id = ? AND is_deleted = 0`).bind(date, content, tags ?? null, id),
+    buildChangeLogStmt(db, { domain: 'note', entityType: 'note', entityId: id,
+      op: 'update', affectedDates: [previous, date] }),
+  ]);
+}
+
+export async function removeRecord(db: D1Database, domain: 'bill' | 'note' | 'todo', id: number,
+  dates: string[], dims?: Record<string, unknown>) {
+  const [table, change, guard] = {
+    bill: ['bills', "status = 'deleted'", "status != 'deleted'"],
+    note: ['notes', 'is_deleted = 1', 'is_deleted = 0'],
+    todo: ['todos', 'is_deleted = 1', 'is_deleted = 0'],
+  }[domain];
+  await db.batch([
+    db.prepare(`UPDATE ${table} SET ${change}, version = version + 1, updated_at = datetime('now')
+                WHERE id = ? AND ${guard}`).bind(id),
+    buildChangeLogStmt(db, { domain, entityType: domain, entityId: id, op: 'delete',
+      affectedDates: dates, affectedDims: dims }),
+  ]);
+}
+
+export async function saveTodoEdit(db: D1Database, id: number,
+  previous: { todo_date: string; original_date?: string | null },
+  title: string, date: string, remindAt: string | null, reminderStatus: string,
+  eventDate: string, tags?: string) {
+  const later = date > previous.todo_date;
+  const stmts = [
+    db.prepare(`UPDATE todos SET title = ?, todo_date = ?,
+      original_date = CASE WHEN original_date = '' THEN todo_date ELSE original_date END,
+      remind_at = ?, reminder_status = ?, tags = COALESCE(?, tags),
+      postpone_count = postpone_count + ?, version = version + 1, updated_at = datetime('now')
+      WHERE id = ? AND is_deleted = 0`).bind(title, date, remindAt, reminderStatus, tags ?? null, later ? 1 : 0, id),
+    buildChangeLogStmt(db, { domain: 'todo', entityType: 'todo', entityId: id,
+      op: later ? 'reschedule' : 'update', affectedDates: [previous.original_date || previous.todo_date, previous.todo_date, date] }),
+  ];
+  if (date !== previous.todo_date) {
+    stmts.push(db.prepare(`INSERT INTO todo_events (todo_id, event_type, from_date, to_date, event_date)
+      VALUES (?, 'rescheduled', ?, ?, ?)`).bind(id, previous.todo_date, date, eventDate));
+  }
+  await db.batch(stmts);
+}
+
+
+// The change event follows its insert in the same D1 transaction.
+export function trackedInsert(db: D1Database, statement: D1PreparedStatement,
+  domain: 'note' | 'todo', date: string, op = 'create') {
+  return [statement, db.prepare(`INSERT INTO change_log
+    (domain, entity_type, entity_id, op, affected_dates_json, affected_dims_json)
+    VALUES (?, ?, last_insert_rowid(), ?, ?, '{}')`).bind(domain, domain, op, JSON.stringify([date]))];
+}
+
+export function newTodo(db: D1Database, title: string, date: string, remindAt: string | null, tags: string, raw: string,
+  op = 'create') {
+  return trackedInsert(db, db.prepare(`INSERT INTO todos
+    (title, todo_date, original_date, status, remind_at, reminder_status, tags, raw_input)
+    VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`)
+    .bind(title.slice(0, 120), date, date, remindAt, remindAt ? 'pending' : 'none', tags, raw.slice(0, 200)),
+    'todo', date, op);
+}

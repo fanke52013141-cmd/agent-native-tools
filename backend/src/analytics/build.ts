@@ -1,3 +1,4 @@
+import { billFenOf, isBillConfirmed, pctBp, noteCharacters, cappedCount } from '../services/metrics';
 import { Env } from '../types';
 import { computeChangeBp } from '../utils/money';
 import { parseTags } from '../utils/tags';
@@ -124,18 +125,6 @@ const WEEKDAY_NAMES_MON_FIRST = ['周一', '周二', '周三', '周四', '周五
 function toMonFirstIndex(ymd: string): number {
   const day = parseLocalDate(ymd).getUTCDay(); // 0=Sun..6=Sat
   return day === 0 ? 6 : day - 1;
-}
-
-function billFenOf(b: BillFactRow): number {
-  return b.amount_fen !== null && b.amount_fen !== undefined
-    ? Number(b.amount_fen)
-    : b.amount !== null
-      ? Math.round(Number(b.amount) * 100)
-      : 0;
-}
-
-function isBillConfirmed(b: BillFactRow): boolean {
-  return b.status === 'confirmed' && (b.amount_fen !== null || b.amount !== null);
 }
 
 function emptyBillAgg(): BillDayAgg {
@@ -310,11 +299,6 @@ function gradeFromRate(rate: number): '优秀' | '完成' | '失败' {
   return '失败';
 }
 
-function pctBp(part: number, total: number): number | null {
-  if (!total || total <= 0) return null;
-  return Math.round((part * 10000) / total);
-}
-
 export interface CustomAnalyticsScope {
   domain: AnalyticsDomain;
   period?: string;
@@ -339,6 +323,8 @@ export async function refreshAnalytics(
     asOf: string;
     mode?: 'rebuild' | 'incremental';
     customScope?: CustomAnalyticsScope;
+    // On the write path only update touched days. Readers request full windows as needed.
+    deferWindows?: boolean;
     force?: boolean;
   },
 ): Promise<{
@@ -357,10 +343,12 @@ export async function refreshAnalytics(
 
   const sourceRevision = await getCurrentRevision(db);
 
+  const dirty = new Map<string, Set<string>>();
+  let partial = false;
   // 水位短路（仅 incremental 全范围刷新时启用）
   if (mode === 'incremental' && !options.customScope && !options.force) {
     const [lastRevRow, lastAsOfRow, pendingJobRow] = await Promise.all([
-      db.prepare(`SELECT value FROM bi_meta WHERE key = 'last_source_revision'`).first<{ value: string }>(),
+      db.prepare(`SELECT value FROM bi_meta WHERE key = 'last_source_revision_v2'`).first<{ value: string }>(),
       db.prepare(`SELECT value FROM bi_meta WHERE key = 'last_as_of'`).first<{ value: string }>(),
       db.prepare(`SELECT COUNT(*) AS cnt FROM bi_job WHERE status = 'pending'`).first<{ cnt: number }>(),
     ]);
@@ -378,41 +366,65 @@ export async function refreshAnalytics(
         mode,
       };
     }
+    if (lastAsOf === asOf && lastRev >= 0 && sourceRevision > lastRev && pendingJobs === 0) {
+      const changes = await db.prepare(
+        'SELECT domain, affected_dates_json FROM change_log WHERE revision > ? AND revision <= ? ORDER BY revision LIMIT 101'
+      ).bind(lastRev, sourceRevision).all<{ domain: string; affected_dates_json: string }>();
+      const rows = changes.results || [];
+      partial = rows.length > 0 && rows.length <= 100;
+      for (const row of rows) {
+        const dates: unknown = JSON.parse(row.affected_dates_json);
+        if (!Array.isArray(dates) || !dates.length || !dates.every(d => /^\d{4}-\d{2}-\d{2}$/.test(d))) {
+          partial = false;
+          break;
+        }
+        const days = dirty.get(row.domain) || new Set<string>();
+        for (const date of dates) days.add(date);
+        dirty.set(row.domain, days);
+      }
+    }
   }
+  // Cross-domain snapshots are rebuilt lazily after a scoped change.
+  const requested = options.customScope?.domain;
+  const includes = (domain: AnalyticsDomain) => requested
+    ? requested === domain || requested === 'overview'
+    : !partial || dirty.has(domain);
+  const affected = (domain: string, date: string) => !partial || dirty.get(domain)?.has(date);
+  const empty = { results: [] as never[] };
+  const dailyOnly = partial && options.deferWindows && !dirty.has('task');
+  const facts = (domain: string, field: string, sql: string) => dailyOnly
+    ? db.prepare(sql + ' AND ' + field + ' IN (SELECT value FROM json_each(?))')
+        .bind(JSON.stringify(Array.from(dirty.get(domain) || [])))
+    : db.prepare(sql);
 
   // 拉取最新基础事实表（仅构建器运行，reader.ts 绝不访问）
   const [billsRes, taskCardsRes, taskRulesRes, taskCheckinsRes, todosRes, notesRes, manifestsRes] = await Promise.all([
-    db
-      .prepare(
-        `SELECT id, flow_type, major_category, minor_category, amount, amount_fen, status, bill_date, note, tags
+    !includes('bill') ? empty : facts('bill', 'bill_date', `SELECT id, flow_type, major_category, minor_category, amount, amount_fen, status, bill_date, note, tags
          FROM bills WHERE status != 'deleted'`,
       )
       .all<BillFactRow>(),
-    db
+    !includes('task') ? empty : db
       .prepare(
         `SELECT id, name, description, cycle_type, target_count, status, start_date, end_date, final_rate, result_label, tags, created_at
          FROM task_cards WHERE is_deleted = 0`,
       )
       .all<TaskCardFactRow>(),
-    db
+    !includes('task') ? empty : db
       .prepare(
         `SELECT task_card_id, version, effective_from, effective_to, cycle_type, target_count, status, quality
          FROM task_rule_versions ORDER BY task_card_id ASC, version ASC`,
       )
       .all<TaskRuleFactRow>(),
-    db
+    !includes('task') ? empty : db
       .prepare(`SELECT id, task_card_id, checkin_date, cycle_key, rule_version FROM task_checkins WHERE is_deleted = 0`)
       .all<TaskCheckinFactRow>(),
-    db
-      .prepare(
-        `SELECT id, title, todo_date, original_date, status, remind_at, reminder_status, completed_at, postpone_count, reopen_count, tags
+    !includes('todo') ? empty : facts('todo', 'todo_date', `SELECT id, title, todo_date, original_date, status, remind_at, reminder_status, completed_at, postpone_count, reopen_count, tags
          FROM todos WHERE is_deleted = 0`,
       )
       .all<TodoFactRow>(),
-    db
-      .prepare(`SELECT id, note_type, target_date, remind_at, reminder_status, content, tags FROM notes WHERE is_deleted = 0`)
+    !includes('note') ? empty : facts('note', 'target_date', `SELECT id, note_type, target_date, remind_at, reminder_status, content, tags FROM notes WHERE is_deleted = 0`)
       .all<NoteFactRow>(),
-    db
+    dailyOnly ? empty : db
       .prepare(`SELECT scope_key, generation FROM bi_manifest WHERE metric_version = ?`)
       .bind(METRIC_VERSION)
       .all<{ scope_key: string; generation: number }>(),
@@ -542,7 +554,7 @@ export async function refreshAnalytics(
           seenCycleStarts.add(cStart);
           const cEnd = getCycleEndFromStart(r.cycle_type, cStart);
           const hits = cardHits.filter((h) => h.cycle_key === ck && h.checkin_date >= cStart && h.checkin_date <= cEnd).length;
-          const eff = Math.min(hits, r.target_count);
+          const eff = cappedCount(hits, r.target_count);
           const settled = cEnd < asOf ? 1 : 0;
           const row: CycleRow = {
             taskId: card.id,
@@ -590,7 +602,7 @@ export async function refreshAnalytics(
     }
   >();
   for (const t of todos) {
-    const planDate = t.original_date || t.todo_date;
+    const planDate = t.todo_date;
     const entry = todoDayMap.get(planDate) || {
       total: 0,
       completed: 0,
@@ -633,7 +645,7 @@ export async function refreshAnalytics(
     const entry = noteDayMap.get(d) || { total: 0, pureNotes: 0, chars: 0 };
     entry.total += 1;
     entry.pureNotes += 1;
-    entry.chars += (n.content || '').replace(/\s+/g, '').length;
+    entry.chars += noteCharacters(n.content || '');
     noteDayMap.set(d, entry);
   }
 
@@ -871,11 +883,12 @@ export async function refreshAnalytics(
     let delayedCompletedCount = 0;
     const tagMap = new Map<string, number>();
     for (const t of todos) {
-      const planDate = t.original_date || t.todo_date;
+      const planDate = t.todo_date;
       if (planDate < start || planDate > end) continue;
       if (t.status === 'completed' && t.completed_at) {
         const doneDate = t.completed_at.slice(0, 10);
-        const delay = doneDate > planDate ? daysBetweenInclusive(planDate, doneDate) - 1 : 0;
+        const due = t.original_date || planDate;
+        const delay = doneDate > due ? daysBetweenInclusive(due, doneDate) - 1 : 0;
         delaySum += delay;
         delayedCompletedCount += 1;
       }
@@ -991,7 +1004,7 @@ export async function refreshAnalytics(
       }
     }
     for (const t of todos) {
-      const d = t.original_date || t.todo_date;
+      const d = t.todo_date;
       if (d < start || d > end) continue;
       for (const tg of parseTags(t.tags)) touch(tg).todoCount += 1;
     }
@@ -1017,7 +1030,17 @@ export async function refreshAnalytics(
   let daysWritten = 0;
 
   if (!options.customScope) {
-    if (mode === 'rebuild') {
+    if (partial) {
+      for (const [domain, days] of dirty) {
+        if (domain === 'task') {
+          stmts.push(db.prepare('DELETE FROM bi_cycle'));
+        } else {
+          for (const day of days) stmts.push(db.prepare(
+            'DELETE FROM bi_day WHERE domain = ? AND business_date = ? AND metric_version = ?'
+          ).bind(domain, day, METRIC_VERSION));
+        }
+      }
+    } else {
       stmts.push(
         db.prepare(`DELETE FROM bi_day WHERE metric_version = ?`).bind(METRIC_VERSION),
         db.prepare(`DELETE FROM bi_cycle`),
@@ -1026,6 +1049,7 @@ export async function refreshAnalytics(
 
     for (const [key, agg] of billDayMap.entries()) {
       const [date, dk] = key.split('::');
+      if (!affected('bill', date)) continue;
       stmts.push(
         db
           .prepare(
@@ -1040,6 +1064,7 @@ export async function refreshAnalytics(
     }
 
     for (const [d, p] of todoDayMap.entries()) {
+      if (!affected('todo', d)) continue;
       stmts.push(
         db
           .prepare(
@@ -1054,6 +1079,7 @@ export async function refreshAnalytics(
     }
 
     for (const [d, p] of noteDayMap.entries()) {
+      if (!affected('note', d)) continue;
       stmts.push(
         db
           .prepare(
@@ -1102,7 +1128,7 @@ export async function refreshAnalytics(
     const cs = options.customScope;
     const cw = resolveAnalyticsWindow(cs.period || (cs.start && cs.end ? 'custom' : 'mtd'), asOf, cs.start, cs.end);
     if (cw) windows.push(cw);
-  } else {
+  } else if (!dailyOnly) {
     const hotKeys = ['today', 'yesterday', 'wtd', 'last_week', 'mtd', 'last_month', 'ytd', 'last_year', 'rolling_7', 'rolling_30'];
     for (const hk of hotKeys) {
       const w = resolveAnalyticsWindow(hk, asOf);
@@ -1110,6 +1136,7 @@ export async function refreshAnalytics(
     }
     const billMonths = new Set<string>();
     for (const b of bills) billMonths.add(b.bill_date.slice(0, 7));
+    for (const day of dirty.get('bill') || []) billMonths.add(day.slice(0, 7));
     if (billMonths.size > 0) {
       const sorted = Array.from(billMonths).sort();
       for (const ym of enumerateMonthsBetween(sorted[0], asOf.slice(0, 7))) {
@@ -1159,6 +1186,7 @@ export async function refreshAnalytics(
     }
   }
 
+  const beforeSnapshots = stmts.length;
   let snapshotsWritten = 0;
 
   const publishSnapshot = (params: {
@@ -1186,7 +1214,7 @@ export async function refreshAnalytics(
     });
     const nextGen = (existingGenMap.get(scopeKey) || 0) + 1;
     existingGenMap.set(scopeKey, nextGen);
-    const snapshotId = buildSnapshotId(scopeKey, nextGen);
+    const snapshotId = buildSnapshotId(scopeKey, nextGen) + '_' + crypto.randomUUID();
 
     stmts.push(
       db
@@ -1217,7 +1245,8 @@ export async function refreshAnalytics(
            VALUES (?, ?, ?, ?, ?, 'ready', datetime('now'))
            ON CONFLICT(scope_key, metric_version) DO UPDATE SET
              snapshot_id = excluded.snapshot_id, generation = excluded.generation,
-             source_revision = excluded.source_revision, status = 'ready', updated_at = datetime('now')`,
+             source_revision = excluded.source_revision, status = 'ready', updated_at = datetime('now')
+             WHERE excluded.source_revision >= bi_manifest.source_revision`,
         )
         .bind(scopeKey, METRIC_VERSION, snapshotId, nextGen, sourceRevision),
     );
@@ -1228,7 +1257,7 @@ export async function refreshAnalytics(
     const cs = options.customScope;
 
     // ---- 账单快照（仅活跃分类 + 顶层 + 已存在旧 manifest 需归零的范围） ----
-    if (!cs || cs.domain === 'bill') {
+    if (cs ? cs.domain === 'bill' : includes('bill')) {
       for (const sc of billScopesToCheck) {
         if (cs) {
           if (
@@ -1262,10 +1291,7 @@ export async function refreshAnalytics(
         if (!cs && !isTopLevel && !hasAnyData && !previouslyPublished) {
           continue;
         }
-        // 非热历史月若完全无数据且不是顶层则跳过
-        if (!cs && w.periodType === 'month' && !isTopLevel && !hasAnyData) {
-          continue;
-        }
+
 
         const prevMetric = computeChangeBp(cur.agg.amountFen, prev.agg.amountFen, prev.agg.hasRows);
         const yoyMetric = computeChangeBp(cur.agg.amountFen, yoy.agg.amountFen, yoy.agg.hasRows);
@@ -1411,7 +1437,7 @@ export async function refreshAnalytics(
     }
 
     // ---- 习惯快照 ----
-    if (!cs || cs.domain === 'task') {
+    if (cs ? cs.domain === 'task' : includes('task')) {
       const taskIdFilter = cs?.taskId ?? null;
       const taskCurBase = sumTaskWindow(w.current.start, w.current.end, taskIdFilter);
       const taskPrev = sumTaskWindow(w.previous.start, w.previous.end, taskIdFilter);
@@ -1497,7 +1523,7 @@ export async function refreshAnalytics(
     }
 
     // ---- 待办与提醒快照 ----
-    if (!cs || cs.domain === 'todo') {
+    if (cs ? cs.domain === 'todo' : includes('todo')) {
       const todoCur = sumTodosWindow(w.current.start, w.current.end);
       const todoPrev = sumTodosWindow(w.previous.start, w.previous.end);
       const completionRateDeltaBp =
@@ -1526,7 +1552,7 @@ export async function refreshAnalytics(
     }
 
     // ---- 纯笔记快照 ----
-    if (!cs || cs.domain === 'note') {
+    if (cs ? cs.domain === 'note' : includes('note')) {
       const noteCur = sumNotesWindow(w.current.start, w.current.end);
       const notePrev = sumNotesWindow(w.previous.start, w.previous.end);
       publishSnapshot({
@@ -1548,7 +1574,7 @@ export async function refreshAnalytics(
     }
 
     // ---- 跨域总览快照（含完整四域环比 + 跨域标签 + 客观亮点） ----
-    if (!cs || cs.domain === 'overview') {
+    if (cs ? cs.domain === 'overview' : includes('overview')) {
       const expCur = sumBillDayRange(billDayMap, 'expense', null, null, w.current.start, w.current.end).agg;
       const incCur = sumBillDayRange(billDayMap, 'income', null, null, w.current.start, w.current.end).agg;
       const expPrev = sumBillDayRange(billDayMap, 'expense', null, null, w.previous.start, w.previous.end).agg;
@@ -1675,7 +1701,7 @@ export async function refreshAnalytics(
     stmts.push(
       db
         .prepare(
-          `INSERT INTO bi_meta (key, value, updated_at) VALUES ('last_source_revision', ?, datetime('now'))
+          `INSERT INTO bi_meta (key, value, updated_at) VALUES ('last_source_revision_v2', ?, datetime('now'))
            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
         )
         .bind(String(sourceRevision)),
@@ -1691,14 +1717,23 @@ export async function refreshAnalytics(
     );
   }
 
+  // Do not publish a snapshot built from facts spanning multiple revisions.
+  if (await getCurrentRevision(db) !== sourceRevision) throw new Error('analytics_revision_changed');
   // 分批提交避免 D1 单批语句超限
   const CHUNK_SIZE = 100;
-  for (let i = 0; i < stmts.length; i += CHUNK_SIZE) {
+  // Keep the snapshot/manifest pairs together even across chunk boundaries.
+  for (let i = 0; i < beforeSnapshots; i += CHUNK_SIZE) {
+    await db.batch(stmts.slice(i, Math.min(i + CHUNK_SIZE, beforeSnapshots)));
+  }
+  for (let i = beforeSnapshots; i < stmts.length; i += CHUNK_SIZE) {
     await db.batch(stmts.slice(i, i + CHUNK_SIZE));
   }
 
   // ============== 7. 原子切换 manifest 后自动 GC 旧版本快照与过期队列 ==============
   let prunedSnapshots = 0;
+  if (dailyOnly) {
+    return { sourceRevision, snapshotsWritten, daysWritten, cyclesWritten: 0, prunedSnapshots, mode };
+  }
   if (!options.customScope) {
     const staleAsOf = addDays(asOf, -1);
     const delExpiredManifest = await db
