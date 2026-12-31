@@ -194,12 +194,18 @@ app.get('/api/app/download/:tag/ai-life-agent.apk', async c => {
   try {
     const cached = await caches.default.match(key);
     if (cached) return cached;
-    const upstream = await fetch(source, {
-      headers: { 'User-Agent': 'ai-life-agent-updater' },
+    const headersGit = { 'User-Agent': 'ai-life-agent-backend', Accept: 'application/vnd.github+json' };
+    const releases = 'https://api.github.com/repos/fanke52013141-cmd/agent-native-tools/releases';
+    const meta = await fetch(releases + '/tags/' + tag, { headers: headersGit });
+    if (!meta.ok) return c.redirect(source, 302);
+    const release = await meta.json<{ assets: { id: number; name: string; size: number }[] }>();
+    const asset = release.assets.find(a => a.name === 'ai-life-agent.apk');
+    if (!asset) return c.redirect(source, 302);
+    const upstream = await fetch(releases + '/assets/' + asset.id, {
+      headers: { ...headersGit, Accept: 'application/octet-stream' },
       redirect: 'follow',
     });
-    if (upstream.status === 404) return c.notFound();
-    if (upstream.status !== 200 || !upstream.body || upstream.headers.get('content-type')?.includes('text/html')) {
+    if (upstream.status !== 200 || !upstream.body || !/^application\/(octet-stream|vnd\.android\.package-archive)/i.test(upstream.headers.get('content-type') || '')) {
       return c.redirect(source, 302);
     }
     const headers = new Headers({
