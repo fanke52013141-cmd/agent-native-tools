@@ -1,3 +1,4 @@
+import { ChatPreview, preparePicture, type Picture } from '../components/ChatImage';
 import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ClayArrowUp, ClayCheck, ClayChevronUp, ClayPlus, ClaySpinner } from '../components/ClayGlyph';
 import { NavDestination, PeekingInputDock } from '../components/ClayNavBar';
@@ -188,6 +189,16 @@ export function ChatPage({
   const [loadingMore, setLoadingMore] = useState(false);
   const [baseline, setBaseline] = useState(cachedChat?.baseline || { todayExpense: 0, weekExpense: 0, monthExpense: 0 });
   const [input, setInput] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+  const [picture, setPicture] = useState<Picture>();
+  const [compressing, setCompressing] = useState(false);
+  const pickPhoto = async (file?: File) => {
+    if (!file || sending || compressing) return;
+    setCompressing(true);
+    try { setPicture(await preparePicture(file)); }
+    catch { onToast('图片读取失败，请改用 JPG、PNG 或截图'); }
+    finally { setCompressing(false); }
+  };
   const [sending, setSending] = useState(false);
   const [streamState, setStreamState] = useState<{
     phaseLabel: string;
@@ -430,9 +441,10 @@ export function ChatPage({
     }
   };
 
-  const sendText = async (rawText: string, replaceFailedMsgId?: number, existingRequestId?: string) => {
-    const text = rawText.trim();
+  const sendText = async (rawText: string, replaceFailedMsgId?: number, existingRequestId?: string, image?: Picture) => {
+    const text = rawText.trim() || (image ? '请识别这张图片' : '');
     if (!text || sending) return;
+    if (image) setPicture(undefined);
     following.current = true;
     if (!replaceFailedMsgId) {
       setInput('');
@@ -455,7 +467,7 @@ export function ChatPage({
               id: tempUserId,
               sessionDate: buildClientTime().date,
               role: 'user',
-              content: text,
+              content: image ? '🖼️ ' + text : text,
               cards: [],
               createdAt: new Date().toISOString(),
               requestId,
@@ -475,7 +487,7 @@ export function ChatPage({
     try {
       const res = await api.sendChatStream(
         text,
-        { requestId, context: activeCtx },
+        { requestId, context: activeCtx, image },
         {
           onStatus: (_phase, label) => {
             setStreamState((cur) => (cur ? { ...cur, phaseLabel: label } : { phaseLabel: label, text: '', cards: [] }));
@@ -582,11 +594,11 @@ export function ChatPage({
           id: tempUserId + 2,
           sessionDate: buildClientTime().date,
           role: 'assistant',
-          content: errMsg,
+          content: image ? '图片处理未确认，请先核对记录，再决定是否重新上传。' : errMsg,
           cards: [],
           createdAt: new Date().toISOString(),
           failed: true,
-          retryPrompt: text,
+          retryPrompt: image ? undefined : text,
           requestId,
         },
       ]);
@@ -637,7 +649,7 @@ export function ChatPage({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    sendText(input);
+    if (!compressing) sendText(input, undefined, undefined, picture);
   };
 
   const patchCardInMessages = (predicate: (c: AgentCard) => boolean, updater: (c: AgentCard) => AgentCard) => {
@@ -863,7 +875,9 @@ export function ChatPage({
                                     : 'bubble-assistant bg-white text-[#1E293B] border border-[#E8ECF2] rounded-2xl p-4 shadow-xs select-text break-words'
                               }
                             >
-                              {m.role === 'assistant' && !m.failed ? <MarkdownText content={m.content} /> : m.content}
+                              {m.role === 'user' && m.content.startsWith('🖼️ ') ?
+                                <><ChatPreview api={api} id={m.id} />{m.content.slice('🖼️ '.length)}</> :
+                                m.role === 'assistant' && !m.failed ? <MarkdownText content={m.content} /> : m.content}
                               {m.failed && m.retryPrompt && (
                                 <div className="mt-2.5 pt-2.5 border-t border-[#FECACA] flex items-center gap-2.5">
                                   <button
@@ -1039,6 +1053,11 @@ export function ChatPage({
       {/* 自适应圆角输入栏：透明悬浮，移动端另外 3 只萌系角色保持清晰锐利趴在上边缘 */}
       <form ref={formRef} onSubmit={handleSubmit} className="absolute bottom-0 inset-x-0 z-20 pointer-events-none bg-transparent pt-0.5 pb-2 safe-pb lg:pt-2 lg:pb-5">
         <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
+          {picture && <div className="pointer-events-auto flex w-fit items-center gap-2 mb-2 p-2 bg-white rounded-2xl shadow-sm text-xs text-slate-600">
+            <img className="size-12 object-cover rounded-xl" alt="待发送图片" src={'data:image/jpeg;base64,' + picture.preview} />
+            <span>发送给 AI 识别<br />缩略图每周日清理</span>
+            <button type="button" aria-label="移除图片" className="size-8 text-xl" onClick={() => setPicture(undefined)}>×</button>
+          </div>}
           {onNavigate && (
             <PeekingInputDock
               onSelect={onNavigate}
@@ -1052,7 +1071,18 @@ export function ChatPage({
               inputMultiline ? 'rounded-2xl' : 'rounded-full'
             }`}
           >
+            <input type="file" hidden ref={picker} accept="image/*" onChange={e => {
+              const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void pickPhoto(file);
+            }} />
+            <button type="button" aria-label="添加图片" disabled={sending || compressing}
+              className="size-9 -ml-2 grid place-items-center text-slate-500 disabled:opacity-40 shrink-0"
+              onClick={() => picker.current?.click()}>
+              {compressing ? '…' : <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.6"/><path d="M4 18l4-4 3 3 5-6 5 5"/>
+              </svg>}
+            </button>
             <textarea
+              onPaste={e => { const file = e.clipboardData.files[0]; if (file?.type.startsWith('image/')) { e.preventDefault(); void pickPhoto(file); } }}
               ref={textareaRef}
               rows={1}
               value={input}
@@ -1066,15 +1096,15 @@ export function ChatPage({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && !isTouchDevice()) {
                   e.preventDefault();
-                  sendText(input);
+                  if (!compressing) sendText(input, undefined, undefined, picture);
                 }
               }}
-              placeholder=""
+              placeholder={picture ? "例如，帮我记账" : ""}
               className="flex-1 min-w-0 w-full bg-transparent resize-none text-[15px] text-[#1E293B] focus:outline-none max-h-[74px] overflow-y-auto overflow-x-hidden break-all py-1 leading-[22px]"
             />
             <button
               type="submit"
-              disabled={!input.trim() || sending}
+              disabled={(!input.trim() && !picture) || sending || compressing}
               className="w-9 h-9 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] flex items-center justify-center shrink-0 mb-[1px] disabled:bg-[#F5C431]/75 disabled:text-[#1E293B]/45 active:scale-95 transition"
               aria-label="发送"
             >

@@ -76,7 +76,7 @@ const DEFAULT_CATEGORIES: Array<[string, string, string, string, number]> = [
   ['income', '其他收入', '未细分', '退款、二手出闲置、其他杂项收入', 230],
 ];
 
-const SCHEMA_VERSION = 'v4.4';
+const SCHEMA_VERSION = 'v4.5';
 let seededChecked = false;
 
 /** 幂等增量建表/加列迁移：保证老库升级后无需手动删库也能无缝兼容 V4.0 新字段与数仓表 */
@@ -337,6 +337,11 @@ async function ensureSchemaMigrated(db: D1Database): Promise<void> {
   version INTEGER NOT NULL DEFAULT 1
 )`;
   await db.prepare(settingsSchema).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS chat_previews (
+  message_id INTEGER PRIMARY KEY REFERENCES chat_messages(id) ON DELETE CASCADE,
+  preview TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+)`).run();
   for (const sql of migrations) {
     try {
       await db.prepare(sql).run();

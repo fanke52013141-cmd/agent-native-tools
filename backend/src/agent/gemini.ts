@@ -11,6 +11,7 @@ export interface GeminiFunctionDeclaration {
 }
 
 export interface GeminiPart {
+  inlineData?: { mimeType: string; data: string };
   text?: string;
   thought?: boolean;
   functionCall?: {
@@ -97,7 +98,10 @@ function toOpenAiMessages(systemInstruction: string, contents: GeminiContent[]):
         .join('\n')
         .trim();
       if (text) {
-        messages.push({ role: 'user', content: text });
+        const images = item.parts.flatMap(p => p.inlineData ? [{
+          type: 'image_url', image_url: { url: 'data:' + p.inlineData.mimeType + ';base64,' + p.inlineData.data },
+        }] : []);
+        messages.push({ role: 'user', content: images.length ? [{ type: 'text', text }, ...images] : text });
       }
     } else {
       const calls = item.parts.filter((p) => p.functionCall);

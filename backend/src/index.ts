@@ -1,3 +1,4 @@
+import { purgePreviews, validImage, type ChatImage } from './agent/image';
 import { loadPreferences, savePreferences, weeklyReview } from './services/personal';
 import { saveNoteEdit, removeRecord, saveTodoEdit } from './services/domain';
 import { Hono } from 'hono';
@@ -328,6 +329,7 @@ app.get('/api/baseline', async (c) => {
 // ==================== 1. Agent 对话、请求查证与断点重试 ====================
 app.post('/api/chat', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as {
+    image?: ChatImage;
     message?: string;
     requestId?: string;
     selectedDate?: string;
@@ -336,7 +338,8 @@ app.post('/api/chat', async (c) => {
     clientTime?: Partial<ClientTimeInfo>;
   };
 
-  const message = String(body.message || '').trim();
+  if (body.image !== undefined && !validImage(body.image)) return c.json({ ok: false, message: '图片格式无效或过大，请重新选择' }, 400);
+  const message = String(body.message || '').trim() || (body.image ? '请识别这张图片' : '');
   if (!message) {
     return c.json({ ok: false, message: '请输入内容' }, 400);
   }
@@ -350,6 +353,7 @@ app.post('/api/chat', async (c) => {
   try {
     const result = await runAgentTurn({
       env: c.env,
+      image: body.image,
       userMessage: message,
       clientTime,
       requestId: body.requestId,
@@ -387,6 +391,7 @@ app.post('/api/chat', async (c) => {
 // SSE 流式对话接口：首字 ~0.8s 实时输出，工具执行完毕立即推送卡片，分析文字逐字吐出
 app.post('/api/chat/stream', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as {
+    image?: ChatImage;
     message?: string;
     requestId?: string;
     selectedDate?: string;
@@ -395,7 +400,8 @@ app.post('/api/chat/stream', async (c) => {
     clientTime?: Partial<ClientTimeInfo>;
   };
 
-  const message = String(body.message || '').trim();
+  if (body.image !== undefined && !validImage(body.image)) return c.json({ ok: false, message: '图片格式无效或过大，请重新选择' }, 400);
+  const message = String(body.message || '').trim() || (body.image ? '请识别这张图片' : '');
   if (!message) {
     return c.json({ ok: false, message: '请输入内容' }, 400);
   }
@@ -425,6 +431,7 @@ app.post('/api/chat/stream', async (c) => {
         try {
           const result = await runAgentTurn({
             env: c.env,
+            image: body.image,
             userMessage: message,
             clientTime,
             requestId: body.requestId,
@@ -587,6 +594,15 @@ app.post('/api/analytics/refresh', async (c) => {
     mode: body.mode === 'incremental' ? 'incremental' : 'rebuild',
   });
   return c.json({ ok: true, ...result });
+});
+
+app.get('/api/chat/preview/:id', async c => {
+  c.header('Cache-Control', 'private, no-store');
+  const id = Number(c.req.param('id'));
+  if (!Number.isSafeInteger(id) || id < 1) return c.notFound();
+  const row = await c.env.DB.prepare('SELECT preview, expires_at FROM chat_previews WHERE message_id=? AND expires_at>?')
+    .bind(id, Date.now()).first<{preview:string; expires_at:number}>();
+  return c.json({ ok:true, preview: row?.preview || null, ttl: row ? row.expires_at - Date.now() : 0 });
 });
 
 app.get('/api/chat/history', async (c) => {
@@ -1686,6 +1702,9 @@ export default {
   /** Cloudflare Workers 每周日 23:55 (东八区) 定时任务：基于本周人工修改反面示例静默自优化提示词 + 清理30天前日志 */
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext) {
     await ensureCategoriesSeeded(env.DB);
+    if (_controller.cron === '55 15 * * SUN') {
+      await purgePreviews(env.DB);
+    }
     const today = getCronTargetDate();
     await weeklyReview(env, today).catch(() => console.warn('weekly review unavailable'));
     if (_controller.cron === '50 15 * * SUN') return;

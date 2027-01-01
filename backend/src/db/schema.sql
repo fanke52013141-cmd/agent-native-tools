@@ -419,3 +419,9 @@ CREATE TABLE IF NOT EXISTS personal_settings (
   report TEXT,
   version INTEGER NOT NULL DEFAULT 1
 );
+
+CREATE TABLE IF NOT EXISTS chat_previews (
+  message_id INTEGER PRIMARY KEY REFERENCES chat_messages(id) ON DELETE CASCADE,
+  preview TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);

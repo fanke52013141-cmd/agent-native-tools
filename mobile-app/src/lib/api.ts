@@ -243,7 +243,11 @@ export class ApiClient {
     return this.request(`/api/baseline?date=${encodeURIComponent(ct.date)}`);
   }
 
-  async sendChat(message: string, options?: { requestId?: string; context?: ChatContextHint }): Promise<{
+  getPreview(id: number) {
+    return this.request<{preview: string | null; ttl: number}>('/api/chat/preview/' + id, { cache: 'no-store', noRetry: true });
+  }
+
+  async sendChat(message: string, options?: { requestId?: string; context?: ChatContextHint; image?: { data: string; preview: string } }): Promise<{
     requestId?: string;
     status?: 'processing' | 'incomplete' | 'needs_input' | 'partial' | 'succeeded' | 'failed';
     actions?: AgentActionReceipt[];
@@ -261,6 +265,7 @@ export class ApiClient {
       body: JSON.stringify({
         message,
         clientTime: buildClientTime(),
+        image: options?.image,
         requestId: options?.requestId,
         selectedDate: options?.context?.selectedDate,
         source: options?.context?.source,
@@ -272,7 +277,7 @@ export class ApiClient {
 
   async sendChatStream(
     message: string,
-    options: { requestId?: string; context?: ChatContextHint } | undefined,
+    options: { requestId?: string; context?: ChatContextHint; image?: { data: string; preview: string } } | undefined,
     handlers: {
       onStatus?: (phase: string, label: string) => void;
       onCards?: (cards: AgentCard[]) => void;
@@ -308,6 +313,7 @@ export class ApiClient {
         body: JSON.stringify({
           message,
           clientTime: buildClientTime(),
+          image: options?.image,
           requestId: options?.requestId,
           selectedDate: options?.context?.selectedDate,
           source: options?.context?.source,
@@ -321,7 +327,7 @@ export class ApiClient {
         clientLogger.error('api_timeout', new Error('Timeout: /api/chat/stream'), { path: '/api/chat/stream' });
         throw new Error('网络响应超时，请稍后重试');
       }
-      throw this.sendChat(message, options);
+      return this.sendChat(message, options);
     }
 
     const renewed = resp.headers.get('X-Renewed-Token');

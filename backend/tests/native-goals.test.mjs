@@ -438,3 +438,36 @@ it('weekly prompt is separate, persists through legacy PATCH and rejects oversiz
   expect(llm.mock.calls[0][0].systemInstruction).toContain('每段一个表情');
   expect(llm.mock.calls[0][0].systemInstruction).not.toContain('日常短句');
 });
+
+const picture={data:'/9j/QUJD/9k=',preview:'/9j/REVH/9k='};
+it('image: caption authorizes bill, preview expires on Sunday and the records survive',async()=>{
+  const {purgePreviews,previewExpiry}=await import('../src/agent/image');
+  llm.mockResolvedValueOnce(turn(lunch)).mockResolvedValue({...turn(),text:'午餐32元'});
+  const payload={message:'帮我记账',image:picture,requestId:'test-photo-01',clientTime:ct};
+  const res=await request('chat','POST',payload);
+  expect(res.status).toBe(200);
+  expect(countBills()).toBe(1);
+  expect(JSON.stringify(llm.mock.calls[0][0].contents)).toContain(picture.data);
+  expect(await request('chat','POST',{...payload,image:{...picture,data:picture.preview}})).toMatchObject({status:409});
+  const id=res.data.userMessageId;
+  expect((await request('chat/preview/'+id)).data.preview).toBe(picture.preview);
+  const deadline=previewExpiry();
+  expect(new Date(deadline).toISOString()).toBe('2026-03-15T15:55:00.000Z');
+  await purgePreviews(db,deadline-1);
+  expect(row('SELECT count(*) n FROM chat_previews').n).toBe(1);
+  await purgePreviews(db,deadline);
+  expect((await request('chat/preview/'+id)).data.preview).toBeNull();
+  expect(countBills()).toBe(1);
+  const log=JSON.stringify((await request('chat/history')).data);
+  expect(log).toContain('🖼️');
+  expect(log).not.toContain(picture.data);
+  expect(log).not.toContain(picture.preview);
+});
+it('image: uncaptioned photo cannot initiate a write, invalid photos rejected',async()=>{
+  llm.mockResolvedValue(turn(lunch));
+  expect((await request('chat','POST',{image:picture,clientTime:ct})).status).toBe(200);
+  expect(llm.mock.calls[0][0].tools).toEqual([]);
+  expect(countBills()).toBe(0);
+  expect((await request('chat/stream','POST',{message:'记账',image:{...picture,preview:'x'.repeat(24001)}})).status).toBe(400);
+  expect((await request('chat','POST',{image:{...picture,data:'not-a-photo'}})).status).toBe(400);
+});
