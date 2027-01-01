@@ -226,7 +226,7 @@ it('T06 重发同一次点击仅加一，新点击可以继续加一',async()=>{
 it('T07 单周期超额不抵下一周期，达标次数和实际次数分离',async()=>{
   await tool('create_task_card',{name:'阅读',cycle_type:'daily',target_count:2},'每天阅读两次',{...ct,date:'2026-03-09',weekday:'周一'});
   run("UPDATE task_cards SET created_at='2026-03-09 00:00:00' WHERE id=1");
-  for(let i=0;i<4;i++)await tool('checkin_task_card',{task_card_id:1,checkin_date:'2026-03-09'});
+  for(let i=0;i<4;i++)await request('task-cards/1/checkins','POST',{date:'2026-03-09',expectedDone:i,extra:i>=2});
   const stats=await getTaskCardStats(db,'2026-03-09',NOW,NOW);
   expect(stats.cards[0]).toMatchObject({periodCheckins:4,periodTarget:4,currentCycleDone:0,completionRate:50});
 });
@@ -496,4 +496,59 @@ it('photo: multiple pseudo calls cannot claim success or write, reject too many 
   expect(res.data.status).toBe('needs_input');
   expect(res.data.reply).not.toContain('arguments');
   expect(countBills()).toBe(0);
+});
+
+it('checkins: stale concurrent clicks, replay and undo are isolated by card and date',async()=>{
+  await tool('create_task_card',{name:'喝水',cycle_type:'daily',target_count:3});
+  const hit=(actionId,expectedDone,date=NOW)=>request('task-cards/1/checkins','POST',{date,actionId,expectedDone});
+  const results=await Promise.all([hit('multi-device-1',0),hit('multi-device-2',0)]);
+  expect(results.map(r=>r.status).sort()).toEqual([200,409]);
+  const saved=results.find(r=>r.status===200).data;
+  expect((await hit(saved.requestId,0)).data.replayed).toBe(true);
+  expect((await hit(saved.requestId,0,'2026-03-09')).status).toBe(409);
+  expect(countHits()).toBe(1);
+  expect(row("SELECT COUNT(*) n FROM change_log WHERE entity_type='task_checkin'").n).toBe(1);
+  await request('task-cards/1/checkins/'+saved.checkinId,'DELETE');
+  expect((await hit(saved.requestId,0)).status).toBe(409);
+  expect(countHits()).toBe(0);
+  expect((await hit('after-undo',0)).data.done).toBe(1);
+});
+it('checkins: atomic target cap covers Agent and API, extra needs current count',async()=>{
+  await tool('create_task_card',{name:'刷牙',cycle_type:'daily',target_count:1});
+  const url='task-cards/1/checkins';
+  expect((await request(url,'POST',{date:'2026-02-30'})).status).toBe(400);
+  expect((await request(url,'POST',{date:'2026-03-11'})).status).toBe(400);
+  expect((await request(url,'POST',{date:NOW})).data.achieved).toBe(true);
+  expect((await tool('checkin_task_card',{task_card_id:1})).success).toBe(false);
+  expect((await request(url,'POST',{date:NOW,extra:true})).status).toBe(409);
+  expect((await request(url,'POST',{date:NOW,expectedDone:1,extra:true})).data.done).toBe(2);
+  expect((await request(url,'POST',{date:NOW,expectedDone:1,extra:true})).status).toBe(409);
+  const detail=(await request('views/task-cards/1?today='+NOW)).data;
+  expect(detail.checkins[0].suspected).toBe(1);
+  expect(detail.stat.completionRate).toBeLessThanOrEqual(100);
+});
+it.each([['daily',0],['monthly',0],['weekly',1]])('checkins: %s progress across New Year, schedule and detail agree',async(cycle,next)=>{
+  await tool('create_task_card',{name:'阅读',cycle_type:cycle,target_count:1});
+  const date='2025-12-31';
+  const hit=await request('task-cards/1/checkins','POST',{date,expectedDone:0});
+  expect(hit.data.done).toBe(1);
+  const schedule=async day=>(await request('views/schedule?date=2026-01-01&range=week&cycleDate='+day)).data.taskCards[0];
+  expect((await schedule(date)).currentCycleDone).toBe(1);
+  expect((await schedule('2026-01-01')).currentCycleDone).toBe(next);
+  expect((await request('views/task-cards/1?today='+date)).data.stat.currentCycleDone).toBe(1);
+  await request('task-cards/1/checkins/'+hit.data.checkinId,'DELETE');
+  expect((await schedule(date)).currentCycleDone).toBe(0);
+});
+
+it('checkins: failed change log rolls back the hit and the same operation can retry',async()=>{
+  await tool('create_task_card',{name:'测试',cycle_type:'daily',target_count:2});
+  const {checkinTaskCardRecord}=await import('../src/services/domain');
+  const body={taskCardId:1,checkinDate:NOW,today:NOW,actionId:'retry-atomic',expectedDone:0};
+  sqlite.exec("CREATE TRIGGER fail_event BEFORE INSERT ON change_log BEGIN SELECT RAISE(ABORT,'test'); END;");
+  await expect(checkinTaskCardRecord(db,body)).rejects.toThrow();
+  expect(countHits()).toBe(0);
+  sqlite.exec('DROP TRIGGER fail_event');
+  expect((await checkinTaskCardRecord(db,body)).data.done).toBe(1);
+  expect((await checkinTaskCardRecord(db,body)).replayed).toBe(true);
+  expect(countHits()).toBe(1);
 });

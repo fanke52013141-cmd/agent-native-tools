@@ -1,3 +1,4 @@
+import { invalidateViews } from './lib/cache';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -329,9 +330,10 @@ export default function App() {
   }, []);
 
   const handleDataMutated = useCallback(() => {
+    invalidateViews(username);
     setRefreshKey((k) => k + 1);
     fetchDueReminders(false);
-  }, [fetchDueReminders]);
+  }, [fetchDueReminders, username]);
 
   const handleDeleted = useCallback(
     (entity: UndoEntity, id: number, label: string) => {

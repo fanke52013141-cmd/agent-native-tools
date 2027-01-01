@@ -47,3 +47,13 @@ export function clearUserCache(scope?: string): void {
     // 忽略清理异常
   }
 }
+
+export function invalidateViews(scope: string) {
+  try {
+    const prefixes = ['schedule:', 'report:'].map(key => makeKey(scope, key));
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && prefixes.some(prefix => k.startsWith(prefix))) localStorage.removeItem(k);
+    }
+  } catch { /* The refresh key still triggers a network reload. */ }
+}

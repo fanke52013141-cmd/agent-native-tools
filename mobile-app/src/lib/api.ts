@@ -139,8 +139,10 @@ export class ApiClient {
     init?: RequestInit & { timeoutMs?: number; skipAuthIntercept?: boolean; noRetry?: boolean },
   ): Promise<T> {
     const method = (init?.method || 'GET').toUpperCase();
+    const retryCheckin = method === 'POST' && /^\/api\/task-cards\/\d+\/checkins$/.test(path)
+      && typeof init?.body === 'string' && !!JSON.parse(init.body).actionId;
     const canRetryGet = method === 'GET' && !init?.noRetry && !path.startsWith('/api/logs');
-    const maxAttempts = canRetryGet ? 2 : 1;
+    const maxAttempts = canRetryGet || retryCheckin ? 2 : 1;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const headers: Record<string, string> = {
@@ -183,7 +185,7 @@ export class ApiClient {
       }
 
       // 上游 502/503/504 临时波动时，只读 GET 自动轻重试一次
-      if (canRetryGet && attempt < maxAttempts && (resp.status === 502 || resp.status === 503 || resp.status === 504)) {
+      if ((canRetryGet || retryCheckin) && attempt < maxAttempts && (resp.status === 502 || resp.status === 503 || resp.status === 504)) {
         await new Promise((r) => setTimeout(r, 350));
         continue;
       }
@@ -646,11 +648,11 @@ export class ApiClient {
     return this.request(`/api/notes/${id}`, { method: 'DELETE' });
   }
 
-  async checkinTaskCard(id: number, date?: string, note?: string, actionId?: string) {
+  async checkinTaskCard(id: number, date?: string, note?: string, actionId?: string, expectedDone?: number, extra = false) {
     const ct = buildClientTime();
     return this.request<{ checkinId: number; done: number; target: number; achieved: boolean; replayed?: boolean }>(
       `/api/task-cards/${id}/checkins`,
-      { method: 'POST', body: JSON.stringify({ date: date || ct.date, note: note || '', actionId }) },
+      { method: 'POST', body: JSON.stringify({ date: date || ct.date, note: note || '', actionId, expectedDone, extra }) },
     );
   }
 
@@ -683,12 +685,13 @@ export class ApiClient {
   }
 
   // ============ 日程与四板块看板视图 ============
-  async getScheduleView(selectedDate?: string, range: 'day' | 'week' | 'month' = 'day') {
+  async getScheduleView(selectedDate?: string, range: 'day' | 'week' | 'month' = 'day', cycleDate = selectedDate) {
     const ct = buildClientTime();
     const d = selectedDate || ct.date;
     return this.request<{
       today: string;
       selectedDate: string;
+      cycleDate: string;
       range?: 'day' | 'week' | 'month';
       rangeStart?: string;
       rangeEnd?: string;
@@ -747,12 +750,12 @@ export class ApiClient {
         reminder_status: 'none' | 'pending' | 'done';
         tags?: string;
       }>;
-    }>(`/api/views/schedule?today=${encodeURIComponent(ct.date)}&date=${encodeURIComponent(d)}&range=${range}`);
+    }>(`/api/views/schedule?today=${encodeURIComponent(ct.date)}&date=${encodeURIComponent(d)}&range=${range}&cycleDate=${encodeURIComponent(cycleDate || d)}`);
   }
 
-  async getTaskCardDetail(id: number) {
-    const ct = buildClientTime();
+  async getTaskCardDetail(id: number, date = buildClientTime().date) {
     return this.request<{
+      cycleDate: string;
       card: {
         id: number;
         name: string;
@@ -767,6 +770,7 @@ export class ApiClient {
         tags?: string;
       };
       stat: {
+        cycleType: 'daily' | 'weekly' | 'monthly';
         currentCycleDone: number;
         targetCount: number;
         completionRate: number;
@@ -774,8 +778,8 @@ export class ApiClient {
         finalRate?: number | null;
         resultLabel?: '优秀' | '完成' | '失败' | null;
       } | null;
-      checkins: Array<{ id: number; checkin_date: string; note: string; created_at: string }>;
-    }>(`/api/views/task-cards/${id}?today=${encodeURIComponent(ct.date)}`);
+      checkins: Array<{ id: number; suspected?: number; checkin_date: string; note: string; created_at: string }>;
+    }>(`/api/views/task-cards/${id}?today=${encodeURIComponent(date)}`);
   }
 
   private buildTimeParams(tq: TimeQuery): URLSearchParams {

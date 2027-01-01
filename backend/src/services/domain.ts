@@ -637,47 +637,34 @@ export async function resolveTaskRuleForDate(
   };
 }
 
+export async function undoTaskCheckin(db: D1Database, cardId: number, hitId: number) {
+  const [update] = await db.batch([
+    db.prepare('UPDATE task_checkins SET is_deleted=1 WHERE id=? AND task_card_id=? AND is_deleted=0')
+      .bind(hitId,cardId),
+    db.prepare(`INSERT INTO change_log(domain,entity_type,entity_id,op,affected_dates_json,affected_dims_json)
+      SELECT 'task','task_checkin',id,'undo_checkin',json_array(checkin_date),
+        json_object('taskId', task_card_id, 'cycleKey', cycle_key)
+      FROM task_checkins WHERE id=? AND task_card_id=? AND changes()=1`).bind(hitId,cardId),
+  ]);
+  return Boolean(update.meta.changes);
+}
+
 export async function checkinTaskCardRecord(
   db: D1Database,
   params: {
     taskCardId: number;
     checkinDate: string;
     today: string;
+    expectedDone?: number;
+    extra?: boolean;
     note?: string;
     actionId?: string;
   },
 ): Promise<ActionEnvelope<{ checkinId: number; done: number; target: number; achieved: boolean; ruleVersion: number; cycleKey: string }>> {
-  // T06: 按 actionId 幂等去重；不限制同卡同日多次真实点击！
-  if (params.actionId) {
-    const existingHit = await db
-      .prepare(`SELECT id, cycle_key, rule_version FROM task_checkins WHERE action_id = ?`)
-      .bind(params.actionId)
-      .first<{ id: number; cycle_key: string; rule_version: number }>();
-    if (existingHit) {
-      const card = await db.prepare(`SELECT id, cycle_type, target_count, status, created_at FROM task_cards WHERE id = ?`).bind(params.taskCardId).first<{ id: number; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number; status: string; created_at: string }>();
-      const rule = card ? await resolveTaskRuleForDate(db, card, params.checkinDate) : { targetCount: 1, version: existingHit.rule_version };
-      const cntRow = await db
-        .prepare(`SELECT COUNT(*) AS cnt FROM task_checkins WHERE task_card_id = ? AND cycle_key = ? AND is_deleted = 0`)
-        .bind(params.taskCardId, existingHit.cycle_key)
-        .first<{ cnt: number }>();
-      const done = Number(cntRow?.cnt || 0);
-      return {
-        ok: true,
-        replayed: true,
-        entityType: 'checkin',
-        entityId: existingHit.id,
-        data: {
-          checkinId: existingHit.id,
-          done,
-          target: rule.targetCount,
-          achieved: done >= rule.targetCount,
-          ruleVersion: existingHit.rule_version,
-          cycleKey: existingHit.cycle_key,
-        },
-      };
-    }
+  const date = new Date(params.checkinDate + 'T00:00:00Z');
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== params.checkinDate) {
+    return { ok:false, status:400, errorCode:'invalid_date', message:'打卡日期无效，请重新选择' };
   }
-
   if (params.checkinDate > params.today) {
     return { ok: false, status: 400, errorCode: 'future_date', message: '未来日期暂不支持提前打卡' };
   }
@@ -694,49 +681,39 @@ export async function checkinTaskCardRecord(
   const cycleKey = getTaskCycleKey(rule.cycleType, params.checkinDate);
   const note = (params.note || '').trim().slice(0, 120);
 
-  let checkinId = 0;
-  try {
-    const ins = await db
-      .prepare(
-        `INSERT INTO task_checkins (task_card_id, checkin_date, cycle_key, rule_version, action_id, note)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(card.id, params.checkinDate, cycleKey, rule.version, params.actionId || null, note)
-      .run();
-    checkinId = Number(ins.meta.last_row_id);
-  } catch {
-    // 并发唯一键冲突重试时回查已写入记录
-    if (params.actionId) {
-      const existingHit = await db
-        .prepare(`SELECT id FROM task_checkins WHERE action_id = ?`)
-        .bind(params.actionId)
-        .first<{ id: number }>();
-      if (existingHit) checkinId = existingHit.id;
-      else throw new Error('打卡写入失败');
-    } else {
-      throw new Error('打卡写入失败');
-    }
-  }
-
-  const cntRow = await db
-    .prepare(`SELECT COUNT(*) AS cnt FROM task_checkins WHERE task_card_id = ? AND cycle_key = ? AND is_deleted = 0`)
-    .bind(card.id, cycleKey)
-    .first<{ cnt: number }>();
-  const done = Number(cntRow?.cnt || 0);
-
-  await db.batch([
-    buildChangeLogStmt(db, {
-      actionId: params.actionId,
-      domain: 'task',
-      entityType: 'task_checkin',
-      entityId: checkinId,
-      op: 'checkin',
-      affectedDates: [params.checkinDate],
-      affectedDims: { taskId: card.id, cycleKey },
-    }),
+  const actionId = params.actionId || crypto.randomUUID();
+  const expected = params.expectedDone ?? null;
+  const extra = params.extra === true && expected !== null;
+  // D1 batch serializes the conditional write, its change event and the authoritative count.
+  const [inserted, , hits, totals] = await db.batch([
+    db.prepare(`INSERT INTO task_checkins(task_card_id,checkin_date,cycle_key,rule_version,action_id,note)
+      SELECT ?,?,?,?,?,? FROM (
+        SELECT COUNT(*) AS done FROM task_checkins WHERE task_card_id=? AND cycle_key=? AND is_deleted=0
+      ) WHERE (? IS NULL OR done=?) AND (done < ? OR ?=1)
+      AND EXISTS (SELECT 1 FROM task_cards WHERE id=? AND is_deleted=0 AND status='active')
+      ON CONFLICT(action_id) WHERE action_id IS NOT NULL DO NOTHING`)
+      .bind(card.id,params.checkinDate,cycleKey,rule.version,actionId,note,
+        card.id,cycleKey,expected,expected,rule.targetCount,Number(extra),card.id),
+    db.prepare(`INSERT INTO change_log(action_id,domain,entity_type,entity_id,op,affected_dates_json,affected_dims_json)
+      SELECT ?, 'task','task_checkin',last_insert_rowid(),'checkin',?,? WHERE changes()=1`)
+      .bind(actionId, JSON.stringify([params.checkinDate]), JSON.stringify({taskId:card.id,cycleKey})),
+    db.prepare('SELECT id, task_card_id, checkin_date, note, is_deleted FROM task_checkins WHERE action_id=?').bind(actionId),
+    db.prepare('SELECT COUNT(*) AS done FROM task_checkins WHERE task_card_id=? AND cycle_key=? AND is_deleted=0')
+      .bind(card.id,cycleKey),
   ]);
-
+  const hit = hits.results[0] as {id:number;task_card_id:number;checkin_date:string;note:string;is_deleted:number} | undefined;
+  const done = Number((totals.results[0] as {done:number}).done);
+  if (!hit) {
+    const full = done >= rule.targetCount;
+    return {ok:false, status:409, errorCode:full ? 'target_reached' : 'progress_changed',
+      message:full ? '本周期已达标，未重复打卡' : '进度已变化，请刷新后再试'};
+  }
+  if (hit.task_card_id !== card.id || hit.checkin_date !== params.checkinDate || hit.is_deleted || (hit.note || '') !== note) {
+    return {ok:false,status:409,errorCode:'action_conflict',message:'本次请求已撤销或与原记录不符'};
+  }
+  const checkinId = hit.id;
   return {
+    replayed: !inserted.meta.changes,
     ok: true,
     entityType: 'checkin',
     entityId: checkinId,

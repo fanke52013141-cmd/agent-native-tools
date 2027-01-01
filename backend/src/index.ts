@@ -12,7 +12,7 @@ import { issueToken, resolveAuthSecrets, shouldRenewToken, verifyFixedCredential
 import { ensureCategoriesSeeded } from './db/bootstrap';
 import {
   buildChangeLogStmt,
-  checkinTaskCardRecord,
+  checkinTaskCardRecord, undoTaskCheckin,
   restoreTaskCard,
   setTodoStatusRecord,
   softDeleteTaskCard,
@@ -1006,27 +1006,29 @@ app.delete('/api/notes/:id', async (c) => {
 // ==================== 任务卡轻操作：手动打卡 / 补卡 / 撤卡 / 编辑 / 归档 / 删除 ====================
 app.post('/api/task-cards/:id/checkins', async (c) => {
   const cardId = Number(c.req.param('id'));
-  const body = (await c.req.json().catch(() => ({}))) as { date?: string; note?: string };
-  const card = await c.env.DB.prepare(
-    `SELECT id, name, cycle_type, target_count, status FROM task_cards WHERE id = ? AND is_deleted = 0`,
-  )
-    .bind(cardId)
-    .first<{ id: number; name: string; cycle_type: 'daily' | 'weekly' | 'monthly'; target_count: number; status: string }>();
-
-  if (!card) return c.json({ ok: false, message: '任务卡不存在' }, 404);
-  if (card.status === 'archived') return c.json({ ok: false, message: '任务已归档，请先恢复后再打卡' }, 400);
-
-  const checkinDate = body.date && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : getShanghaiYMD();
-  const note = String(body.note || '').trim().slice(0, 120);
-  const actionId = (body as { actionId?: string }).actionId;
-
+  const body = await c.req.json<{date?: string; note?: string; actionId?: string; expectedDone?:number; extra?: boolean}>().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !Number.isSafeInteger(cardId) || (body.date !== undefined && typeof body.date !== 'string') ||
+      (body.expectedDone !== undefined && (!Number.isSafeInteger(body.expectedDone) || body.expectedDone < 0)) ||
+      (body.actionId !== undefined && (typeof body.actionId !== 'string' || !body.actionId || body.actionId.length > 180))) {
+    return c.json({ok:false,message:'打卡请求无效'},400);
+  }
+  const checkinDate = body.date ?? getShanghaiYMD();
+  const note = String(body.note || '').trim().slice(0,120);
+  const actionId = body.actionId || crypto.randomUUID();
+  const started = Date.now();
   const res = await checkinTaskCardRecord(c.env.DB, {
     taskCardId: cardId,
     checkinDate,
     today: getShanghaiYMD(),
-    note,
-    actionId,
+    note, actionId, expectedDone: body.expectedDone, extra: body.extra === true,
   });
+  c.executionCtx.waitUntil(logEvent(c.env.DB, {
+    source:'api', event:'task_checkin', level:res.ok ? 'info' : 'warn',
+    message:res.errorCode || (res.replayed ? 'replayed' : 'saved'), requestId:actionId,
+    durationMs:Date.now()-started,
+    context:{cardId,checkinDate,expectedDone:body.expectedDone,extra:body.extra,
+      previous:res.data && !res.replayed ? res.data.done-1 : undefined, ...res.data},
+  }).catch(() => undefined));
   if (!res.ok || !res.data) {
     return c.json({ ok: false, errorCode: res.errorCode, message: res.message }, (res.status || 400) as 400 | 404);
   }
@@ -1034,7 +1036,7 @@ app.post('/api/task-cards/:id/checkins', async (c) => {
   if (!res.replayed) scheduleAnalyticsRefresh(c);
   return c.json({
     ok: true,
-    requestId: res.data!.checkinId,
+    requestId: actionId, checkinDate, cycleKey: res.data.cycleKey,
     replayed: Boolean(res.replayed),
     checkinId: res.data.checkinId,
     done: res.data.done,
@@ -1046,25 +1048,7 @@ app.post('/api/task-cards/:id/checkins', async (c) => {
 app.delete('/api/task-cards/:id/checkins/:checkinId', async (c) => {
   const cardId = Number(c.req.param('id'));
   const checkinId = Number(c.req.param('checkinId'));
-  const existing = await c.env.DB.prepare(
-    `SELECT checkin_date, cycle_key FROM task_checkins WHERE id = ? AND task_card_id = ? AND is_deleted = 0`,
-  )
-    .bind(checkinId, cardId)
-    .first<{ checkin_date: string; cycle_key: string }>();
-  if (existing) {
-    await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE task_checkins SET is_deleted = 1 WHERE id = ? AND task_card_id = ?`).bind(checkinId, cardId),
-      buildChangeLogStmt(c.env.DB, {
-        domain: 'task',
-        entityType: 'task_checkin',
-        entityId: checkinId,
-        op: 'undo_checkin',
-        affectedDates: [existing.checkin_date],
-        affectedDims: { taskId: cardId, cycleKey: existing.cycle_key },
-      }),
-    ]);
-    scheduleAnalyticsRefresh(c);
-  }
+  if (await undoTaskCheckin(c.env.DB,cardId,checkinId)) scheduleAnalyticsRefresh(c);
   return c.json({ ok: true });
 });
 
@@ -1336,6 +1320,8 @@ app.post('/api/reminders/:id/action', async (c) => {
 app.get('/api/views/schedule', async (c) => {
   const today = c.req.query('today') || getShanghaiYMD();
   const selectedDate = c.req.query('date') || today;
+  const cycleDate = c.req.query('cycleDate') || selectedDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cycleDate)) return c.json({ok:false,message:'日期无效'},400);
   const rawRange = (c.req.query('range') || 'day').toLowerCase();
   const range: 'day' | 'week' | 'month' =
     rawRange === 'week' ? 'week' : rawRange === 'month' ? 'month' : 'day';
@@ -1362,7 +1348,7 @@ app.get('/api/views/schedule', async (c) => {
     )
       .bind(today)
       .all(),
-    getTaskCardStats(c.env.DB, bounds.start, bounds.end, selectedDate),
+    getTaskCardStats(c.env.DB, bounds.start, bounds.end, getShanghaiYMD(), cycleDate),
     range === 'day'
       ? c.env.DB.prepare(
           `SELECT id, note_type, target_date, remind_at, content, tags, reminder_status, created_at
@@ -1386,7 +1372,7 @@ app.get('/api/views/schedule', async (c) => {
   return c.json({
     ok: true,
     today,
-    selectedDate,
+    selectedDate, cycleDate,
     range,
     rangeStart: bounds.start,
     rangeEnd: bounds.end,
@@ -1412,17 +1398,18 @@ app.get('/api/views/task-cards/:id', async (c) => {
   if (!card) return c.json({ ok: false, message: '任务卡不存在' }, 404);
 
   const checkinsRes = await c.env.DB.prepare(
-    `SELECT id, checkin_date, cycle_key, note, created_at
+    `SELECT id, checkin_date, cycle_key, note, created_at,
+       (unixepoch(created_at) - unixepoch(lag(created_at) OVER (PARTITION BY checkin_date ORDER BY id)) BETWEEN 0 AND 5) AS suspected
      FROM task_checkins WHERE task_card_id = ? AND is_deleted = 0
      ORDER BY checkin_date DESC, id DESC LIMIT 120`,
   )
     .bind(id)
     .all();
 
-  const stats = await getTaskCardStats(c.env.DB, mb.start, mb.end, today);
+  const stats = await getTaskCardStats(c.env.DB, mb.start, mb.end, getShanghaiYMD(), today);
   const matchedStat = stats.cards.find((x) => x.id === id) || null;
 
-  return c.json({ ok: true, card, stat: matchedStat, checkins: checkinsRes.results || [] });
+  return c.json({ ok: true, card, cycleDate: today, stat: matchedStat, checkins: checkinsRes.results || [] });
 });
 
 app.get('/api/views/stats/bills', async (c) => {

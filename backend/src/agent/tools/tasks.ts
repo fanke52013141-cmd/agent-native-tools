@@ -1,5 +1,6 @@
-import { buildChangeLogStmt } from '../../services/domain';
+import { undoTaskCheckin } from '../../services/domain';
 import {
+  resolveTaskRuleForDate,
   checkinTaskCardRecord,
   createTaskCardRecord,
   softDeleteTaskCard,
@@ -157,6 +158,9 @@ export async function toolCheckinTaskCard(
   }
 
   const explicitDate = typeof args.checkin_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.checkin_date) ? args.checkin_date : '';
+  if (args.checkin_date && !explicitDate) {
+    return { toolName:'checkin_task_card', success:false, compactSummary:'[打卡日期无效]', directReply:'请使用有效的打卡日期。', llmPayload:{error:'invalid_date'} };
+  }
   const checkinDate = explicitDate || ct.date;
 
   if (action === 'undo') {
@@ -189,11 +193,10 @@ export async function toolCheckinTaskCard(
       };
     }
 
-    await env.DB.batch([
-      env.DB.prepare(`UPDATE task_checkins SET is_deleted = 1 WHERE id = ?`).bind(latest.id),
-      buildChangeLogStmt(env.DB, { domain: 'task', entityType: 'checkin', entityId: latest.id,
-        op: 'undo', affectedDates: [latest.checkin_date] }),
-    ]);
+    const historical = await resolveTaskRuleForDate(env.DB, card, latest.checkin_date);
+    if (!await undoTaskCheckin(env.DB,card.id,latest.id)) {
+      return {toolName:'checkin_task_card',success:false,compactSummary:'[已撤销]',directReply:'这条打卡已撤销。',llmPayload:{error:'already_removed'}};
+    }
     const cntRow = await env.DB.prepare(
       `SELECT COUNT(*) AS cnt FROM task_checkins WHERE task_card_id = ? AND cycle_key = ? AND is_deleted = 0`,
     )
@@ -208,15 +211,15 @@ export async function toolCheckinTaskCard(
         {
           type: 'checkin',
           title: `已撤销打卡：${card.name}`,
-          subtitle: `${latest.checkin_date} · 进度 ${done} / ${card.target_count}`,
+          subtitle: `${latest.checkin_date} · 进度 ${done} / ${historical.targetCount}`,
           statusTag: '已撤销',
           badgeColor: 'slate',
-          data: { taskCardId: card.id, done, target: card.target_count },
+          data: { taskCardId: card.id, done, target: historical.targetCount },
         },
       ],
-      compactSummary: `[撤销打卡 T${card.id} ${card.name}(${latest.checkin_date}): ${done}/${card.target_count}]`,
-      directReply: `已撤销【${card.name}】${latest.checkin_date} 的一次打卡，进度 ${done}/${card.target_count}。`,
-      llmPayload: { taskCardId: card.id, checkinId: latest.id, removed: true, done, target: card.target_count },
+      compactSummary: `[撤销打卡 T${card.id} ${card.name}(${latest.checkin_date}): ${done}/${historical.targetCount}]`,
+      directReply: `已撤销【${card.name}】${latest.checkin_date} 的一次打卡，进度 ${done}/${historical.targetCount}。`,
+      llmPayload: { taskCardId: card.id, checkinId: latest.id, removed: true, done, target: historical.targetCount },
     };
   }
 
@@ -248,7 +251,7 @@ export async function toolCheckinTaskCard(
       {
         type: 'checkin',
         title: card.name,
-        subtitle: `${checkinDate} · ${cycleZh(card.cycle_type)} ${done}/${target}${note ? ` · ${note}` : ''}`,
+        subtitle: `${checkinDate} · ${cycleZh(hitRes.data.cycleKey.startsWith('D:') ? 'daily' : hitRes.data.cycleKey.startsWith('W:') ? 'weekly' : 'monthly')} ${done}/${target}${note ? ` · ${note}` : ''}`,
         statusTag: achieved ? '已达标' : `${done} / ${target}`,
         badgeColor: achieved ? 'emerald' : 'amber',
         data: { taskCardId: card.id, name: card.name, done, target, achieved, checkinDate },

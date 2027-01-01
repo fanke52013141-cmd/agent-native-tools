@@ -1,3 +1,4 @@
+import { clientLogger } from '../lib/logger';
 import { useHeaderOffset } from '../components/useHeaderOffset';
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -221,34 +222,36 @@ export function SchedulePage({
     });
   }, [registerBackHandler]);
 
-  const lastFetchRef = useRef<{ key: string; refreshKey: number; ts: number }>({ key: '', refreshKey: -1, ts: 0 });
-
-  const load = async (dateVal = selectedDate, mode = viewMode, force = false) => {
-    const cacheKey = `schedule:${dateVal}|${mode}`;
+  const actionTargetDate = viewMode === 'day' ? selectedDate : focusedDate || today;
+  const isPastDate = actionTargetDate < today;
+  const future = actionTargetDate > today;
+  const locks = useRef(new Set<number>());
+  const [undo, setUndo] = useState<{cardId:number; id:number; label:string} | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), 5000);
+    return () => clearTimeout(timer);
+  }, [undo]);
+  const load = async (dateVal: string, mode: ScheduleViewMode) => {
+    const cacheKey = `schedule:${dateVal}|${mode}|${actionTargetDate}`;
     const cached = readCache<Awaited<ReturnType<ApiClient['getScheduleView']>>>(username, cacheKey);
+    const seq = ++reqSeqRef.current;
     if (cached) {
+      setLoading(false);
       setData(cached);
     }
-    const now = Date.now();
-    const isFresh =
-      !force &&
-      lastFetchRef.current.key === cacheKey &&
-      lastFetchRef.current.refreshKey === refreshKey &&
-      now - lastFetchRef.current.ts < 30_000;
-    if (isFresh && cached) return;
-
-    const seq = ++reqSeqRef.current;
     if (!cached) setLoading(true);
     try {
-      const res = await api.getScheduleView(dateVal, mode);
+      const res = await api.getScheduleView(dateVal, mode, actionTargetDate);
       if (seq === reqSeqRef.current) {
         setData(res);
+        if (sectionTab === 'task') clientLogger.info('checkin_view_loaded', '习惯进度已刷新', {dateVal,mode,actionTargetDate});
         writeCache(username, cacheKey, res);
-        lastFetchRef.current = { key: cacheKey, refreshKey, ts: Date.now() };
       }
     } catch (err) {
-      if (seq === reqSeqRef.current && !cached) {
-        onToast(err instanceof Error ? err.message : '加载失败');
+      clientLogger.error('schedule_refresh_failed', err, {dateVal, mode, actionTargetDate});
+      if (seq === reqSeqRef.current) {
+        onToast('日程刷新失败，请重新打开核对进度');
       }
     } finally {
       if (seq === reqSeqRef.current) {
@@ -256,8 +259,6 @@ export function SchedulePage({
       }
     }
   };
-
-  const hasLoadedOnceRef = useRef(false);
 
   useEffect(() => {
     // Reset while hidden so returning never requests the previous mode first.
@@ -269,21 +270,23 @@ export function SchedulePage({
   }, [isActive]);
 
   useEffect(() => {
-    if (!isActive && !hasLoadedOnceRef.current) return;
-    if (isActive) {
-      hasLoadedOnceRef.current = true;
-      load(selectedDate, viewMode);
-    }
-  }, [isActive, selectedDate, viewMode, refreshKey]);
+    if (!isActive) { ++reqSeqRef.current; return; }
+    void load(selectedDate, viewMode);
+  }, [isActive, selectedDate, viewMode, actionTargetDate, refreshKey]);
 
   useEffect(() => {
-    if (detailTaskId !== null) {
-      api
-        .getTaskCardDetail(detailTaskId)
-        .then((d) => setTaskDetail(d))
-        .catch(() => setDetailTaskId(null));
-    }
-  }, [refreshKey]);
+    if (detailTaskId === null) return;
+    let active = true;
+    api.getTaskCardDetail(detailTaskId, manualCheckinDate).then(d => {
+      if (active) setTaskDetail(d);
+    }).catch(err => {
+      if (!active) return;
+      clientLogger.error('checkin_detail_refresh', err, {detailTaskId, manualCheckinDate});
+      onToast('详情刷新失败，请重新打开核对进度');
+      setDetailTaskId(null);
+    });
+    return () => { active = false; };
+  }, [detailTaskId, manualCheckinDate, refreshKey]);
 
   const switchMode = (next: ScheduleViewMode) => {
     if (next === viewMode) return;
@@ -336,7 +339,7 @@ export function SchedulePage({
             : prevData.overdueTodos,
       };
       setData(next);
-      writeCache(username, `schedule:${selectedDate}|${viewMode}`, next);
+      writeCache(username, `schedule:${selectedDate}|${viewMode}|${actionTargetDate}`, next);
       onToast(optimisticStatus === 'completed' ? '已完成' : '已取消完成');
     }
 
@@ -350,7 +353,7 @@ export function SchedulePage({
     } catch (err) {
       if (prevData) {
         setData(prevData);
-        writeCache(username, `schedule:${selectedDate}|${viewMode}`, prevData);
+        writeCache(username, `schedule:${selectedDate}|${viewMode}|${actionTargetDate}`, prevData);
       }
       onToast(err instanceof Error ? err.message : '操作失败，已恢复');
     } finally {
@@ -384,7 +387,7 @@ export function SchedulePage({
           todos: nextTodos,
         };
         setData(next);
-        writeCache(username, `schedule:${selectedDate}|${viewMode}`, next);
+        writeCache(username, `schedule:${selectedDate}|${viewMode}|${actionTargetDate}`, next);
         onToast(todoId ? '已顺延至今日' : `已将 ${moved.length} 项顺延至今日`);
       }
     }
@@ -399,7 +402,7 @@ export function SchedulePage({
     } catch (err) {
       if (prevData) {
         setData(prevData);
-        writeCache(username, `schedule:${selectedDate}|${viewMode}`, prevData);
+        writeCache(username, `schedule:${selectedDate}|${viewMode}|${actionTargetDate}`, prevData);
       }
       onToast(err instanceof Error ? err.message : '顺延失败，已恢复');
     } finally {
@@ -407,130 +410,68 @@ export function SchedulePage({
     }
   };
 
-  const actionTargetDate = viewMode === 'day' ? selectedDate : focusedDate || today;
-  const isPastDate = actionTargetDate < today;
 
-  const handleQuickCheckin = async (cardId: number, cardName: string) => {
-    const targetDate = actionTargetDate < today ? actionTargetDate : undefined;
-    const actionId = `ck_${cardId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const prevData = data;
-    const prevCard = prevData?.taskCards.find((c) => c.id === cardId);
 
-    // 乐观更新：打卡球水位与计数 0ms 立即上涨，后台静默落库校验
-    if (prevData && prevCard) {
-      const nextDone = prevCard.currentCycleDone + 1;
-      const nextAchieved = nextDone >= prevCard.targetCount;
-      const next = {
-        ...prevData,
-        taskCards: prevData.taskCards.map((c) =>
-          c.id === cardId
-            ? {
-                ...c,
-                currentCycleDone: nextDone,
-                currentCycleAchieved: nextAchieved,
-                totalCheckins: c.totalCheckins + 1,
-                recentDates: c.recentDates.includes(actionTargetDate)
-                  ? c.recentDates
-                  : [actionTargetDate, ...c.recentDates].slice(0, 31),
-              }
-            : c,
-        ),
-      };
-      setData(next);
-      writeCache(username, `schedule:${selectedDate}|${viewMode}`, next);
-      const label = targetDate
-        ? `${cardName} 已补打卡（${nextDone}/${prevCard.targetCount}）`
-        : nextAchieved
-          ? `${cardName} 已达标（${nextDone}/${prevCard.targetCount}）`
-          : `${cardName} +1（${nextDone}/${prevCard.targetCount}）`;
-      onToast(label);
-    }
-
-    setCheckingIds((prev) => new Set(prev).add(cardId));
+  const submitHit = async (cardId:number, name:string, date:string, done:number, note:string, extra=false) => {
+    if (date > buildClientTime().date || locks.current.has(cardId)) return;
+    locks.current.add(cardId);
+    const action = `ck_${cardId}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    setCheckingIds(new Set(locks.current));
     try {
-      const res = await api.checkinTaskCard(cardId, targetDate, '', actionId);
-      // 用服务端权威结果校正计数（防并发）
-      setData((cur) => {
-        if (!cur) return cur;
-        const reconciled = {
-          ...cur,
-          taskCards: cur.taskCards.map((c) =>
-            c.id === cardId
-              ? { ...c, currentCycleDone: res.done, currentCycleAchieved: res.achieved }
-              : c,
-          ),
-        };
-        writeCache(username, `schedule:${selectedDate}|${viewMode}`, reconciled);
-        return reconciled;
-      });
-      if (!prevData) {
-        const label = targetDate
-          ? `${cardName} 已补打卡（${res.done}/${res.target}）`
-          : res.achieved
-            ? `${cardName} 已达标（${res.done}/${res.target}）`
-            : `${cardName} +1（${res.done}/${res.target}）`;
-        onToast(label);
-      }
-      onDataMutated();
+      const res = await api.checkinTaskCard(cardId, date, note, action, done, extra);
+      ++reqSeqRef.current;
+      setLoading(false);
+      setData(cur => cur?.cycleDate === date ? {...cur, taskCards:cur.taskCards.map(card =>
+        card.id !== cardId ? card : {...card,currentCycleDone:res.done,currentCycleAchieved:res.achieved,targetCount:res.target}
+      )} : cur);
+      setTaskDetail(cur => cur?.card.id === cardId && cur.cycleDate === date && cur.stat ?
+        {...cur,stat:{...cur.stat,currentCycleDone:res.done,targetCount:res.target}} : cur);
+      setManualCheckinNote('');
+      setUndo({cardId,id:res.checkinId,label:`${name} · ${date.slice(5)} ${date < today ? '已补卡' : '已打卡'} ${res.done}/${res.target}`});
     } catch (err) {
-      if (prevData) {
-        setData(prevData);
-        writeCache(username, `schedule:${selectedDate}|${viewMode}`, prevData);
-      }
-      onToast(err instanceof Error ? err.message : '打卡失败，已恢复');
+      clientLogger.error('checkin_submit',err,{cardId,date,done,extra},action);
+      onToast(err instanceof Error && !/超时|无法连接/.test(err.message) ? err.message : '提交未确认，正在核对进度，请勿重复点击');
     } finally {
-      setCheckingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(cardId);
-        return next;
-      });
+      locks.current.delete(cardId);
+      setCheckingIds(new Set(locks.current));
+      onDataMutated();
     }
   };
 
-  const openTaskDetail = async (id: number) => {
+  const openTaskDetail = (id: number) => {
     setDetailTaskId(id);
     setTaskDetail(null);
-    setManualCheckinDate(buildClientTime().date);
+    setManualCheckinDate(actionTargetDate);
     setManualCheckinNote('');
-    try {
-      const d = await api.getTaskCardDetail(id);
-      setTaskDetail(d);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '加载失败');
-      setDetailTaskId(null);
-    }
   };
 
+  const stat = taskDetail?.stat;
+  const detailReady = taskDetail?.cycleDate === manualCheckinDate && !!stat;
+  const full = !!stat && stat.currentCycleDone >= stat.targetCount;
   const handleManualCheckin = async () => {
-    if (detailTaskId === null || submittingCheckin) return;
+    if (!taskDetail || !stat || !detailReady || submittingCheckin || manualCheckinDate > today) return;
+    if (full && !window.confirm(`本周期已达标。确认在 ${manualCheckinDate} 额外记录一次？完成率最多为 100%。`)) return;
     setSubmittingCheckin(true);
     try {
-      const res = await api.checkinTaskCard(detailTaskId, manualCheckinDate || buildClientTime().date, manualCheckinNote.trim());
-      setManualCheckinNote('');
-      onToast(`已补卡（当期 ${res.done}/${res.target}）`);
-      const d = await api.getTaskCardDetail(detailTaskId);
-      setTaskDetail(d);
-      onDataMutated();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '打卡失败');
-    } finally {
-      setSubmittingCheckin(false);
-    }
+      await submitHit(taskDetail.card.id,taskDetail.card.name,manualCheckinDate,stat.currentCycleDone,manualCheckinNote.trim(),full);
+    } finally { setSubmittingCheckin(false); }
   };
 
-  const handleUndoCheckin = async (checkinId: number) => {
-    if (detailTaskId === null || deletingCheckinId !== null) return;
+  const handleUndoCheckin = async (checkinId:number, cardId = detailTaskId) => {
+    if (cardId === null || deletingCheckinId !== null || locks.current.has(cardId)) return;
+    locks.current.add(cardId);
     setDeletingCheckinId(checkinId);
     try {
-      await api.deleteTaskCheckin(detailTaskId, checkinId);
+      await api.deleteTaskCheckin(cardId, checkinId);
+      setUndo(prev => prev?.id === checkinId ? null : prev);
       onToast('已撤销该次打卡');
-      const d = await api.getTaskCardDetail(detailTaskId);
-      setTaskDetail(d);
-      onDataMutated();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '撤销失败');
+      clientLogger.error('checkin_undo',err,{cardId,checkinId});
+      onToast('撤销未确认，请刷新核对');
     } finally {
+      locks.current.delete(cardId);
       setDeletingCheckinId(null);
+      onDataMutated();
     }
   };
 
@@ -551,7 +492,7 @@ export function SchedulePage({
     overdueTodosRaw.length > 0 && includesToday && (!focusedDate || focusedDate === today),
   );
   const overdueTodos = showOverdue ? overdueTodosRaw : [];
-  const taskCards = data?.taskCards || [];
+  const taskCards = data?.cycleDate === actionTargetDate ? data.taskCards : [];
   const activeTaskCards = useMemo(() => taskCards.filter((c) => c.status === 'active'), [taskCards]);
   const archivedTaskCards = useMemo(() => taskCards.filter((c) => c.status === 'archived'), [taskCards]);
   const visibleTaskCards = taskStatusTab === 'active' ? activeTaskCards : archivedTaskCards;
@@ -616,13 +557,13 @@ export function SchedulePage({
 
   const renderDots = (ymd: string) => {
     const m = dayMarkers.get(ymd);
-    if (!m) return null;
-    const dots: string[] = [];
-    if (m.overdueTodo) dots.push('#D83D3D');
-    else if (m.pendingTodo) dots.push('#F5C431');
-    else if (m.doneTodo) dots.push('#0C875E');
-    if (m.reminder) dots.push('#FB923C');
-    if (m.note && dots.length < 3) dots.push('#6366F1');
+    const checked = taskCards.some(card => card.recentDates?.includes(ymd));
+    const dots: string[] = checked ? ['#0D9488'] : [];
+    if (m?.overdueTodo) dots.push('#D83D3D');
+    else if (m?.pendingTodo) dots.push('#F5C431');
+    else if (m?.doneTodo) dots.push('#0C875E');
+    if (m?.reminder) dots.push('#FB923C');
+    if (m?.note && dots.length < 3) dots.push('#6366F1');
     if (dots.length === 0) return null;
     return (
       <div className="flex items-center justify-center gap-0.5 mt-1 h-1.5">
@@ -1128,7 +1069,9 @@ export function SchedulePage({
                     </div>
                   </div>
 
-                  {visibleTaskCards.length === 0 ? (
+                  {data?.cycleDate !== actionTargetDate ? (
+                    <p className="text-center py-6 text-sm text-slate-500">{loading ? '正在同步进度…' : '暂时无法加载，请重新选择日期'}</p>
+                  ) : visibleTaskCards.length === 0 ? (
                     <EmptyState
                       className="flex-1"
                       title={taskStatusTab === 'active' ? '暂无进行中的习惯' : '暂无已归档的习惯'}
@@ -1147,7 +1090,7 @@ export function SchedulePage({
                             : c.currentCycleDone <= 0
                               ? 0
                               : Math.min(100, Math.round((c.currentCycleDone / Math.max(1, c.targetCount)) * 100));
-                        const checking = checkingIds.has(c.id);
+                        const checking = checkingIds.has(c.id) || data?.cycleDate !== actionTargetDate;
                         const achieved = c.currentCycleAchieved;
                         const badge = cycleShortBadge(c.cycleType, c.targetCount);
                         return (
@@ -1187,9 +1130,11 @@ export function SchedulePage({
                                 <span className="text-sm font-bold text-[#1E293B] tabular-nums shrink-0 pt-0.5">
                                   {finalRateVal.toFixed(0)}%
                                 </span>
-                              ) : achieved && !isPastDate ? (
-                                <span className="h-8 px-4 rounded-full bg-[#ECFDF5] text-[#0C875E] text-xs font-bold inline-flex items-center shrink-0">
-                                  已达标
+                              ) : future ? (
+                                <span className="text-xs text-slate-400">不可提前打卡</span>
+                              ) : achieved && data?.cycleDate === actionTargetDate ? (
+                                <span className="motion-safe:animate-[pulse_0.45s_ease-out_1] h-8 px-4 rounded-full bg-[#ECFDF5] text-[#0C875E] text-xs font-bold inline-flex items-center shrink-0">
+                                  ✓ 已达标
                                 </span>
                               ) : (
                                 <button
@@ -1197,12 +1142,12 @@ export function SchedulePage({
                                   disabled={checking}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleQuickCheckin(c.id, c.name);
+                                    void submitHit(c.id, c.name, actionTargetDate, c.currentCycleDone, '');
                                   }}
                                   aria-label={isPastDate ? '补打卡' : '完成一次打卡'}
                                   className="h-8 px-4 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold inline-flex items-center shrink-0 shadow-xs transition active:scale-95 disabled:opacity-40"
                                 >
-                                  <span>{isPastDate ? '补打卡' : '打卡'}</span>
+                                  <span>{checking ? '同步中…' : isPastDate ? '补打卡' : '打卡'}</span>
                                 </button>
                               )}
                             </div>
@@ -1349,11 +1294,7 @@ export function SchedulePage({
                   <div className="flex items-center gap-2 flex-wrap">
                     <ClayIcon name="habit" size={24} />
                     <span className="px-2.5 py-0.5 rounded-full bg-[#EEF2FF] text-[#3730A3] text-[11px] font-bold tabular-nums">
-                      {taskDetail.card.cycle_type === 'daily'
-                        ? `每日 ${taskDetail.card.target_count} 次`
-                        : taskDetail.card.cycle_type === 'weekly'
-                          ? `每周 ${taskDetail.card.target_count} 次`
-                          : `每月 ${taskDetail.card.target_count} 次`}
+                      {detailReady && stat ? cycleShortBadge(stat.cycleType, stat.targetCount).text : '同步中…'}
                     </span>
                     {(taskDetail.card.start_date || taskDetail.card.end_date) && (
                       <span className="text-xs text-[#5B677B] tabular-nums">
@@ -1369,7 +1310,7 @@ export function SchedulePage({
                     <div className="rounded-2xl bg-white border border-[#E8ECF2] p-3.5 text-center shadow-xs">
                       <div className="text-xs text-[#5B677B]">当期</div>
                       <div className="text-lg font-bold text-[#1E293B] mt-1 tabular-nums">
-                        {taskDetail.stat?.currentCycleDone || 0}/{taskDetail.card.target_count}
+                        {detailReady && stat ? `${stat.currentCycleDone}/${stat.targetCount}` : '…'}
                       </div>
                     </div>
                     <div className="rounded-2xl bg-white border border-[#E8ECF2] p-3.5 text-center shadow-xs">
@@ -1406,11 +1347,11 @@ export function SchedulePage({
                         />
                         <button
                           type="button"
-                          disabled={submittingCheckin}
+                          disabled={submittingCheckin || !detailReady || manualCheckinDate > today}
                           onClick={handleManualCheckin}
                           className="px-4 py-2 rounded-full bg-[#F5C431] hover:bg-[#EAB308] text-[#1E293B] text-xs font-bold shrink-0 active:scale-95 transition disabled:opacity-50"
                         >
-                          {submittingCheckin ? '提交中' : manualCheckinDate < today ? '补卡' : '打卡'}
+                          {submittingCheckin ? '提交中' : manualCheckinDate > today ? '不可提前' : !detailReady ? '同步中' : full ? '额外打卡' : manualCheckinDate < today ? '补卡' : '打卡'}
                         </button>
                       </div>
                     </div>
@@ -1430,13 +1371,16 @@ export function SchedulePage({
                             className="flex items-center justify-between gap-2 text-xs bg-white border border-[#E8ECF2] rounded-2xl px-4 py-3 shadow-xs"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="font-bold text-[#5B677B] tabular-nums shrink-0">{ck.checkin_date.slice(5)}</span>
-                              <span className="text-sm font-medium text-[#1E293B] truncate">{ck.note || '已完成'}</span>
+                              <span className="font-bold text-[#5B677B] tabular-nums shrink-0">{ck.checkin_date}</span>
+                              <span className="truncate">{ck.note || '已完成'}</span>
+                              {!!ck.suspected && <span className="shrink-0 rounded-md bg-amber-50 px-1.5 py-1 text-amber-800">疑似重复</span>}
                             </div>
                             <button
                               type="button"
                               disabled={deletingCheckinId === ck.id}
-                              onClick={() => handleUndoCheckin(ck.id)}
+                              onClick={() => {
+                                if (window.confirm(`确认撤销 ${ck.checkin_date} 这一次打卡？`)) void handleUndoCheckin(ck.id);
+                              }}
                               className="inline-flex items-center gap-1 text-xs font-semibold text-[#D83D3D] bg-[#FEF2F2] px-3 py-1 rounded-full shrink-0 disabled:opacity-40"
                             >
                               <ClayIcon name="ui_undo" size={14} />
@@ -1454,6 +1398,11 @@ export function SchedulePage({
         </div>
       )}
 
+      {undo && isActive && <div role="status" className="fixed bottom-[16%] left-1/2 -translate-x-1/2 z-[110] rounded-2xl px-4 py-2 bg-slate-800 text-white text-sm shadow-lg flex items-center gap-3 max-w-[94vw] w-max">
+        <span className="truncate">{undo.label}</span>
+        <button className="text-amber-300 shrink-0 py-1 font-semibold" type="button" disabled={deletingCheckinId !== null}
+          onClick={() => handleUndoCheckin(undo.id,undo.cardId)}>撤销</button>
+      </div>}
       {/* 轻编辑抽屉（放在详情层之后，确保层级永远在详情页之上） */}
       <TodoEditDrawer
         todo={editingTodo}
@@ -1475,15 +1424,7 @@ export function SchedulePage({
         card={editingTaskCard}
         api={api}
         onClose={() => setEditingTaskCard(null)}
-        onSaved={async () => {
-          onDataMutated();
-          if (detailTaskId !== null) {
-            try {
-              const d = await api.getTaskCardDetail(detailTaskId);
-              setTaskDetail(d);
-            } catch {}
-          }
-        }}
+        onSaved={onDataMutated}
         onDeleted={(entity, id, label) => {
           setDetailTaskId(null);
           onDeleted(entity, id, label);

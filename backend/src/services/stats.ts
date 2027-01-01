@@ -244,6 +244,7 @@ export async function getTaskCardStats(
   start: string,
   end: string,
   today: string,
+  cycleDate = today,
 ): Promise<TaskStatsSummary> {
   const [cardsRes, rulesRes, periodCheckinsRes, totalCountsRes, currentCycleCountsRes] = await Promise.all([
     db
@@ -321,10 +322,10 @@ export async function getTaskCardStats(
   for (const card of rawCards) {
     const cardRules = allRules.filter((r) => r.task_card_id === card.id);
     const activeRuleToday =
-      cardRules.find((r) => r.effective_from <= today && (!r.effective_to || r.effective_to > today)) || null;
+      cardRules.find((r) => r.effective_from <= cycleDate && (!r.effective_to || r.effective_to > cycleDate)) || null;
     const todayCycleType = activeRuleToday ? activeRuleToday.cycle_type : card.cycle_type;
     const todayTargetCount = activeRuleToday ? activeRuleToday.target_count : card.target_count;
-    const currentCycleKey = getTaskCycleKey(todayCycleType, today);
+    const currentCycleKey = getTaskCycleKey(todayCycleType, cycleDate);
     const currentCycleDone = cycleCountMap.get(`${card.id}:${currentCycleKey}`) || 0;
 
     const cardPeriodRows = periodCheckinsAll.filter((c) => c.task_card_id === card.id);
