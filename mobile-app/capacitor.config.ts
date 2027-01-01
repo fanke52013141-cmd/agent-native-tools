@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.ailife.agent',
-  appName: 'AI随手记',
+  appName: '随心记',
   webDir: 'dist',
   server: {
     url: 'https://ai-life-agent-web.ai-life-agent-backend.workers.dev',

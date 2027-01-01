@@ -88,7 +88,7 @@ export async function syncStrongReminders(upcoming: DueReminder[]): Promise<bool
         if (Number.isNaN(fireAtMs) || fireAtMs <= nowMs + 1000) return null;
         return {
           id: r.id,
-          title: 'AI 随手记 · 强提醒',
+          title: '随心记 · 强提醒',
           content: r.content,
           fireAtMs,
           timeLabel: dtStr.replace(/^20\d{2}-/, '').slice(0, 11),
@@ -118,7 +118,7 @@ export async function triggerTestStrongAlarm(delaySeconds = 5): Promise<number> 
   }
   const res = await StrongReminders.testAlarm({
     delaySeconds,
-    title: 'AI 随手记 · 测试强提醒',
+    title: '随心记 · 测试强提醒',
     content: '到点响铃 + 亮屏全屏/悬浮窗弹窗正常生效！',
   });
   return res.scheduledAt;

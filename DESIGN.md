@@ -1,7 +1,7 @@
 ---
-name: 'AI随手记 — 简约轻盈设计系统'
-description: 'Unified minimalist, warm, and kawaii-friendly design system for AI随手记 across Assistant, Schedule, and Dashboard views.'
-title: 'AI随手记 — 简约轻盈设计系统'
+name: '随心记 — 简约轻盈设计系统'
+description: 'Unified minimalist, warm, and kawaii-friendly design system for 随心记 across Assistant, Schedule, and Dashboard views.'
+title: '随心记 — 简约轻盈设计系统'
 version: 2.0.0
 generated: false
 colors:
@@ -107,7 +107,7 @@ motion:
     timingFunction: ease-in-out
 ---
 
-# Design System Specification — AI随手记
+# Design System Specification — 随心记
 
 ## Overview
 A clean, airy, and approachable light-mode design system blending minimalist clarity with subtle, youthful kawaii warmth. Soft rounded surfaces (`rounded-xl`, `rounded-2xl`, `rounded-full`), warm butter-yellow (`#F5C431`) brand accents, and pastel-tinted semantic pills keep daily finance, tasks, and notes effortless and delightful.

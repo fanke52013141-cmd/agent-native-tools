@@ -77,34 +77,34 @@ jobs:
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
             export RELEASE_STORE_FILE="$GITHUB_WORKSPACE/release.keystore"
             ./gradlew assembleRelease -PAPP_VERSION_CODE="$APP_VERSION_CODE"
-            cp app/build/outputs/apk/release/app-release.apk out/AI随手记.apk
+            cp app/build/outputs/apk/release/app-release.apk out/随心记.apk
             rm -f "$GITHUB_WORKSPACE/release.keystore"
           else
             echo "::error::缺少正式签名，停止发布"
             exit 1
           fi
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$tools/apksigner" verify --print-certs out/AI随手记.apk | tee out/signature.txt
+          "$tools/apksigner" verify --print-certs out/随心记.apk | tee out/signature.txt
           grep -F 'certificate SHA-256 digest: d01e3fb002c9bd1c803b90aa2b12425674cfffe68e304590f030086a0527bc2e' out/signature.txt
-          "$tools/aapt" dump badging out/AI随手记.apk > out/info.txt
+          "$tools/aapt" dump badging out/随心记.apk > out/info.txt
           grep -F "name='com.ailife.agent.stable' versionCode='$APP_VERSION_CODE' versionName='3.3.$APP_VERSION_CODE'" out/info.txt
 
       - name: 上传 APK 下载产物
         uses: actions/upload-artifact@v4
         with:
-          name: AI随手记-Android-APK-v3.3-${{ github.run_number }}
-          path: mobile-app/android/out/AI随手记.apk
+          name: 随心记-Android-APK-v3.3-${{ github.run_number }}
+          path: mobile-app/android/out/随心记.apk
           retention-days: 30
 
       - name: 发布 GitHub Release（供 APK 内置检查更新直链下载）
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp mobile-app/android/out/AI随手记.apk mobile-app/android/out/ai-life-agent.apk
+          cp mobile-app/android/out/随心记.apk mobile-app/android/out/ai-life-agent.apk
           TAG="v3.3.${{ github.run_number }}"
           NOTES="versionCode: ${{ github.run_number }}
-          正式签名版。旧调试版（3.1.x）用户首次安装会保留旧应用，请打开 AI随手记·正式版，使用原账号登录，核对提醒与权限。正式版后续可覆盖升级。
+          正式签名版。旧调试版（3.1.x）用户首次安装会保留旧应用，请打开 随心记，使用原账号登录，核对提醒与权限。正式版后续可覆盖升级。
           本次变更：$(git log -1 --format=%s)
           周视图日程、看板布局、强提醒、AI 偏好与可选周报。"
           gh release create "$TAG" mobile-app/android/out/ai-life-agent.apk \
-            --target "$GITHUB_SHA" --title "AI随手记 $TAG" --notes "$NOTES" --latest
+            --target "$GITHUB_SHA" --title "随心记 $TAG" --notes "$NOTES" --latest

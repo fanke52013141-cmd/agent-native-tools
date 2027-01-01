@@ -45,7 +45,7 @@ export async function syncNativeReminderNotifications(upcoming: DueReminder[]): 
         if (Number.isNaN(fireMs) || fireMs <= nowMs + 5000) return null;
         return {
           id: 10000 + (r.id % 900000),
-          title: 'AI 随手记 · 提醒',
+          title: '随心记 · 提醒',
           body: r.content,
           schedule: { at: new Date(fireMs), allowWhileIdle: true },
         };

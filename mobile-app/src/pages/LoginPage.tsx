@@ -90,7 +90,7 @@ export function LoginPage({ initialApiBase, initialUsername = '', notice, onSucc
           <div className="mb-2">
             <MascotHero size={116} />
           </div>
-          <h1 className="text-[28px] font-bold text-[#1E293B] tracking-tight leading-tight">AI 随手记</h1>
+          <h1 className="text-[28px] font-bold text-[#1E293B] tracking-tight leading-tight">随心记</h1>
           <p className="text-sm text-[#5B677B] mt-1.5">记账 · 习惯 · 待办 · 笔记</p>
         </div>
 

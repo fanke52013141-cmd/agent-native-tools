@@ -1,10 +1,10 @@
-# AI 随手记 — 零代码保姆级部署 & 安卓 APK 获取指南（V3.1）
+# 随心记 — 零代码保姆级部署 & 安卓 APK 获取指南（V3.1）
 
 > **完全免费 · 全程免绑信用卡 · 鹅黄极简 · 智能助手驱动**：
 > - **AI 模型**：Google AI Studio 免费层级（主力 `Gemini 2.5 Flash-Lite`，复杂分析自动切换 `Gemini 2.5 Flash`）
 > - **云端后端 + 数据库**：Cloudflare Workers + D1（5GB 免费 SQLite，永不休眠、毫秒响应）
 > - **每周静默自学习**：你在页面里修改过的任何分类、备注或时间，每周日 23:55 由云端定时任务静默提炼习惯规则，越用越懂你
-> - **安卓 App（APK）**：GitHub Actions 免费云端编译生成 `AI随手记.apk`，电脑无需安装 Android Studio
+> - **安卓 App（APK）**：GitHub Actions 免费云端编译生成 `随心记.apk`，电脑无需安装 Android Studio
 
 ---
 
@@ -80,14 +80,14 @@ npm run deploy
 
 ---
 
-## 第二步：用 GitHub 免费云端打包「AI随手记.apk」（3 分钟）
+## 第二步：用 GitHub 免费云端打包「随心记.apk」（3 分钟）
 
 1. 打开 https://github.com 注册/登录免费账号，右上角 `+` → **New repository** 创建一个**私有仓库（Private）**，例如 `ai-life-agent`。
 2. 将当前整个项目文件夹上传/推送到该仓库。
 3. 在 GitHub 仓库顶部点击 **Actions** → 左侧点 **「免费云端打包安卓 APK」** → 右侧点 **「Run workflow」**：
    - 在 `api_base_url` 输入框粘贴你的云端后端网址（不填也可以，打开 App 时在登录页展开「服务地址」填入并点「测试连接」）；
    - 点击绿色 **「Run workflow」** 开始打包。
-4. 等待约 2~3 分钟出现绿色对勾后，点进去拉到底部 **Artifacts**，下载 `AI随手记-Android-APK-v3.1-xxx` 解压，把里面的 `AI随手记.apk` 发到安卓手机安装即可！
+4. 等待约 2~3 分钟出现绿色对勾后，点进去拉到底部 **Artifacts**，下载 `随心记-Android-APK-v3.3-xxx` 解压，把里面的 `随心记.apk` 发到安卓手机安装即可！
 
 ### 可选：配置固定签名密钥（以后更新 App 直接覆盖安装，不丢登录态）
 默认打包生成的是 Debug APK；如果你希望未来升级直接覆盖安装，只需在本地装有 JDK 的电脑上生成一次密钥，并填入 GitHub 仓库的 `Settings → Secrets and variables → Actions`：

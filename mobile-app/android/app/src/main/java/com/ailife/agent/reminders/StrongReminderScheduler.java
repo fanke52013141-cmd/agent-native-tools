@@ -210,7 +210,7 @@ public final class StrongReminderScheduler {
             JSONObject obj = alarms.optJSONObject(i);
             if (obj == null) continue;
             int id = obj.optInt("id");
-            String title = obj.optString("title", "AI 随手记 · 强提醒");
+            String title = obj.optString("title", "随心记 · 强提醒");
             String content = obj.optString("content", "");
             long fireAtMs = obj.optLong("fireAtMs", 0L);
             String timeLabel = obj.optString("timeLabel", "");
@@ -264,7 +264,7 @@ public final class StrongReminderScheduler {
         return new NotificationCompat.Builder(ctx, channelId(mode(ctx)))
             .setOnlyAlertOnce(true)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title != null && !title.isEmpty() ? title : "AI 随手记 · 提醒")
+            .setContentTitle(title != null && !title.isEmpty() ? title : "随心记 · 提醒")
             .setContentText(content != null && !content.isEmpty() ? content : sub)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(
                 (content != null ? content : "") + "\n" + sub

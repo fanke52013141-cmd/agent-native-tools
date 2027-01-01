@@ -1,4 +1,4 @@
--- AI 随手记 支出+收入分类种子数据（按用户支出分类管理截图重构：15 支出大类 / 50 二级分类 + 5 收入分类）
+-- 随心记 支出+收入分类种子数据（按用户支出分类管理截图重构：15 支出大类 / 50 二级分类 + 5 收入分类）
 DELETE FROM categories WHERE flow_type = 'expense';
 
 INSERT OR IGNORE INTO categories (flow_type, major_name, minor_name, description, sort_order) VALUES

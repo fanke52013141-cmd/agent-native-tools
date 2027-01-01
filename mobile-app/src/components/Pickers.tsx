@@ -266,7 +266,7 @@ export function BrandMark({ size = 36, blend = true }: { size?: number; blend?: 
   return (
     <img
       src="./mascot.png"
-      alt="AI 随手记"
+      alt="随心记"
       width={size}
       height={size}
       style={{ width: size, height: size }}
@@ -285,7 +285,7 @@ export function MascotHero({ size = 132 }: { size?: number }) {
     >
       <img
         src="./mascot.png"
-        alt="AI 随手记吉祥物"
+        alt="随心记吉祥物"
         width={size}
         height={size}
         style={{ width: size, height: size }}

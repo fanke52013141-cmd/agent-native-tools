@@ -23,7 +23,7 @@ import com.ailife.agent.MainActivity;
  */
 public class ReminderAlarmActivity extends AppCompatActivity {
     private int alarmId = -1;
-    private String alarmTitle = "AI 随手记 · 强提醒";
+    private String alarmTitle = "随心记 · 强提醒";
     private String alarmContent = "";
     private String alarmTimeLabel = "";
 
@@ -75,7 +75,7 @@ public class ReminderAlarmActivity extends AppCompatActivity {
         String t = intent.getStringExtra(StrongReminderScheduler.EXTRA_TITLE);
         String c = intent.getStringExtra(StrongReminderScheduler.EXTRA_CONTENT);
         String tl = intent.getStringExtra(StrongReminderScheduler.EXTRA_TIME_LABEL);
-        alarmTitle = (t != null && !t.isEmpty()) ? t : "AI 随手记 · 强提醒";
+        alarmTitle = (t != null && !t.isEmpty()) ? t : "随心记 · 强提醒";
         alarmContent = c != null ? c : "";
         alarmTimeLabel = tl != null ? tl : "";
     }
@@ -210,7 +210,7 @@ public class ReminderAlarmActivity extends AppCompatActivity {
         root.addView(row, rowLp);
 
         TextView openApp = new TextView(this);
-        openApp.setText("打开 AI 随手记查看");
+        openApp.setText("打开 随心记查看");
         openApp.setTextColor(0xFF0F172A);
         openApp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         openApp.setGravity(Gravity.CENTER);

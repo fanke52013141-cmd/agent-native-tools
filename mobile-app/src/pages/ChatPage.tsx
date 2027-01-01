@@ -805,7 +805,7 @@ export function ChatPage({
           <div className="py-16 text-center text-xs text-[#94A3B8]">加载中…</div>
         ) : messages.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center py-4 max-w-md mx-auto w-full">
-            <ClayIcon name="mascot" size={168} alt="AI 随手记吉祥物" />
+            <ClayIcon name="mascot" size={168} alt="随心记吉祥物" />
             <h2 className="text-[22px] font-bold text-[#1E293B] tracking-tight mt-2 mb-6">说点什么</h2>
             <div className="w-full grid grid-cols-2 gap-3">
               {QUICK_PROMPT_CARDS.map((card) => (

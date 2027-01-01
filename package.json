@@ -2,7 +2,7 @@
   "name": "ai-life-agent",
   "version": "1.0.0",
   "private": true,
-  "description": "AI 随手记 - 纯 Agent 驱动个人记账/记事/待办/任务卡助手（Cloudflare Workers + D1 + Android APK）",
+  "description": "随心记 - 纯 Agent 驱动个人记账/记事/待办/任务卡助手（Cloudflare Workers + D1 + Android APK）",
   "scripts": {
     "dev:backend": "npm --prefix backend run dev",
     "dev:web": "npm --prefix mobile-app run dev",

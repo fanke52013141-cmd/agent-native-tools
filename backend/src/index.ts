@@ -136,7 +136,7 @@ app.get('/api/app/version', async (c) => {
     ok: true, available: true, versionCode: 9, versionName: '3.3.9',
     downloadUrl: new URL('/api/app/download/v3.3.9/ai-life-agent.apk', c.req.url).href,
     sizeBytes: 5147587, publishedAt: '2026-12-31T15:59:10Z',
-    notes: '正式签名版。首次安装与旧调试版并存，打开 AI随手记·正式版，使用原账号登录并核对提醒。支持周视图、AI 偏好和可选周报。',
+    notes: '正式签名版。首次安装与旧调试版并存，打开 随心记，使用原账号登录并核对提醒。支持周视图、AI 偏好和可选周报。',
   });
   try {
     const resp = await fetch(`https://api.github.com/repos/${repo}/releases/latest?channel=stable`, {

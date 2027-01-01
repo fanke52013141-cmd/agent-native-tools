@@ -433,7 +433,7 @@ export default function App() {
         <div className="space-y-8">
           <div className="flex items-center gap-2.5 px-2.5">
             <BrandMark size={34} />
-            <div className="text-[16px] font-bold text-[#1E293B] tracking-tight truncate">AI 随手记</div>
+            <div className="text-[16px] font-bold text-[#1E293B] tracking-tight truncate">随心记</div>
           </div>
 
           <nav className="space-y-1.5" aria-label="主导航">

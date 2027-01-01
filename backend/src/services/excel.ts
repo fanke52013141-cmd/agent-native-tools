@@ -310,7 +310,7 @@ export async function generateDualSheetExcel(params: {
     todo: '待办报表',
     note: '记事报表',
   };
-  const filename = `AI随手记_${domainZh[domain]}_${start}_${end}.xlsx`;
+  const filename = `随心记_${domainZh[domain]}_${start}_${end}.xlsx`;
 
   return {
     filename,

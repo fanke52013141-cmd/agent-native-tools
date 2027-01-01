@@ -298,7 +298,7 @@ function buildSystemPrompt(item, trees) {
     return `${ymd}(${wdNames[new Date(`${ymd}T12:00:00Z`).getUTCDay()]})`;
   }).join(', ');
 
-  return `你是「AI 随手记」规划器，只负责把用户输入拆解为精确的工具调用计划（严禁编造或遗漏任何一项）。
+  return `你是「随心记」规划器，只负责把用户输入拆解为精确的工具调用计划（严禁编造或遗漏任何一项）。
 【当前时钟】${clock.date} ${clock.time} (${clock.weekday}, ${clock.timezone})
 昨天=${addD(-1)}，明天=${addD(1)}，后天=${addD(2)}，后续=${upcoming}
 【固定支出分类树】${trees.expenseTree}

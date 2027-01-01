@@ -26,7 +26,7 @@ public class ReminderActionReceiver extends BroadcastReceiver {
                 StrongReminderScheduler.handleReminderDecision(
                     appCtx,
                     id,
-                    title != null ? title : "AI 随手记 · 强提醒",
+                    title != null ? title : "随心记 · 强提醒",
                     content != null ? content : "",
                     timeLabel != null ? timeLabel : "",
                     action != null ? action : "done",

@@ -68,7 +68,7 @@ public class ReminderOverlayService extends Service {
         String content = intent.getStringExtra(StrongReminderScheduler.EXTRA_CONTENT);
         String timeLabel = intent.getStringExtra(StrongReminderScheduler.EXTRA_TIME_LABEL);
 
-        if (title == null || title.isEmpty()) title = "AI 随手记 · 强提醒";
+        if (title == null || title.isEmpty()) title = "随心记 · 强提醒";
         if (content == null) content = "";
         if (timeLabel == null) timeLabel = "";
 
@@ -208,7 +208,7 @@ public class ReminderOverlayService extends Service {
         header.setPadding(dp(22), dp(20), dp(22), dp(18));
 
         TextView badge = new TextView(this);
-        badge.setText(title.isEmpty() ? "AI 随手记 · 强提醒" : title);
+        badge.setText(title.isEmpty() ? "随心记 · 强提醒" : title);
         badge.setTextColor(Color.BLACK);
         badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         badge.setTypeface(badge.getTypeface(), Typeface.BOLD);

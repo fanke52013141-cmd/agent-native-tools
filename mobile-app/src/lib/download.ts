@@ -106,6 +106,6 @@ export async function downloadDirectReportExcel(
   onUnauthorized?: () => void,
 ): Promise<string> {
   const url = api.getDirectExportUrl(domain, tq);
-  const { buffer, filename } = await fetchExcelBuffer(api, url, `AI随手记_${fallbackLabel}.xlsx`, onUnauthorized);
+  const { buffer, filename } = await fetchExcelBuffer(api, url, `随心记_${fallbackLabel}.xlsx`, onUnauthorized);
   return saveBufferAsExcel(buffer, filename);
 }

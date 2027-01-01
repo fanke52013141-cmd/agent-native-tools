@@ -66,7 +66,7 @@ export function AgentCardView({
 
   const handleDownload = async () => {
     const exportId = String(card.data.exportId || '');
-    const filename = String(card.data.filename || 'AI随手记报表.xlsx');
+    const filename = String(card.data.filename || '随心记报表.xlsx');
     if (!exportId || downloading) return;
     setDownloading(true);
     try {

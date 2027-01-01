@@ -63,7 +63,7 @@ public class StrongRemindersPlugin extends Plugin {
     public void testAlarm(PluginCall call) {
         int delaySeconds = call.getInt("delaySeconds", 5);
         if (delaySeconds < 2) delaySeconds = 2;
-        String title = call.getString("title", "AI 随手记 · 测试强提醒");
+        String title = call.getString("title", "随心记 · 测试强提醒");
         String content = call.getString("content", "这是一条系统级强制提醒测试，锁屏亮屏与桌面悬浮窗都会弹出。");
         long fireAt = System.currentTimeMillis() + delaySeconds * 1000L;
         StrongReminderScheduler.ensureChannel(getContext());

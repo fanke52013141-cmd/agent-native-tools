@@ -59,7 +59,7 @@ function makeSqliteDb() {
   return { sqlite, db };
 }
 
-describe('AI 随手记 V4.0 扩展验收套件（X01–X12 离线核心项）', () => {
+describe('随心记 V4.0 扩展验收套件（X01–X12 离线核心项）', () => {
   it('X03 时间边界：闰年 2-29 钳制、短月截断、反向区间纠正、超过 401 天无提前截断', () => {
     expect(shiftYearsClamped('2024-02-29', 1)).toBe('2025-02-28');
     const shortMonth = resolveAnalyticsWindow('mtd', '2026-03-31');

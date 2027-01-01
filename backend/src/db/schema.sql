@@ -1,4 +1,4 @@
--- AI 随手记 Cloudflare D1 (SQLite) 全量数据库结构（V4.0 Agent 原生可靠执行 + 轻量数仓版）
+-- 随心记 Cloudflare D1 (SQLite) 全量数据库结构（V4.0 Agent 原生可靠执行 + 轻量数仓版）
 
 CREATE TABLE IF NOT EXISTS categories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

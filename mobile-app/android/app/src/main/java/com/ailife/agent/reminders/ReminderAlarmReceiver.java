@@ -23,7 +23,7 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         String content = intent.getStringExtra(StrongReminderScheduler.EXTRA_CONTENT);
         String timeLabel = intent.getStringExtra(StrongReminderScheduler.EXTRA_TIME_LABEL);
 
-        if (title == null || title.isEmpty()) title = "AI 随手记 · 强提醒";
+        if (title == null || title.isEmpty()) title = "随心记 · 强提醒";
         if (content == null) content = "";
         if (timeLabel == null) timeLabel = "";
 

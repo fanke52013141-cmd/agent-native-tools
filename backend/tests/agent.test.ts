@@ -70,7 +70,7 @@ function makeEnv(db: D1Database, overrides: Partial<Env> = {}): Env {
   };
 }
 
-describe('AI 随手记 V3.1 终审回归测试套件', () => {
+describe('随心记 V3.1 终审回归测试套件', () => {
   it('安全鉴权：生产禁用默认弱密码，改密码后旧 Token 立即作废', async () => {
     const db = createInMemoryD1();
     const unconfigured = resolveAuthSecrets({ DB: db });
