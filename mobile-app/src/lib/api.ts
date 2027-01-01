@@ -244,10 +244,10 @@ export class ApiClient {
   }
 
   getPreview(id: number) {
-    return this.request<{preview: string | null; ttl: number}>('/api/chat/preview/' + id, { cache: 'no-store', noRetry: true });
+    return this.request<{preview: string | null; previews?: string[]; ttl: number}>('/api/chat/preview/' + id, { cache: 'no-store', noRetry: true });
   }
 
-  async sendChat(message: string, options?: { requestId?: string; context?: ChatContextHint; image?: { data: string; preview: string } }): Promise<{
+  async sendChat(message: string, options?: { requestId?: string; context?: ChatContextHint; image?: { data: string; preview: string }[] }): Promise<{
     requestId?: string;
     status?: 'processing' | 'incomplete' | 'needs_input' | 'partial' | 'succeeded' | 'failed';
     actions?: AgentActionReceipt[];
@@ -277,7 +277,7 @@ export class ApiClient {
 
   async sendChatStream(
     message: string,
-    options: { requestId?: string; context?: ChatContextHint; image?: { data: string; preview: string } } | undefined,
+    options: { requestId?: string; context?: ChatContextHint; image?: { data: string; preview: string }[] } | undefined,
     handlers: {
       onStatus?: (phase: string, label: string) => void;
       onCards?: (cards: AgentCard[]) => void;

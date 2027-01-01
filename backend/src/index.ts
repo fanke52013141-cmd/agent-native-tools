@@ -1,4 +1,4 @@
-import { purgePreviews, validImage, type ChatImage } from './agent/image';
+import { purgePreviews, parsePhotos, toolJson, type ChatImage } from './agent/image';
 import { loadPreferences, savePreferences, weeklyReview } from './services/personal';
 import { saveNoteEdit, removeRecord, saveTodoEdit } from './services/domain';
 import { Hono } from 'hono';
@@ -338,7 +338,8 @@ app.post('/api/chat', async (c) => {
     clientTime?: Partial<ClientTimeInfo>;
   };
 
-  if (body.image !== undefined && !validImage(body.image)) return c.json({ ok: false, message: '图片格式无效或过大，请重新选择' }, 400);
+  const photos = parsePhotos(body.image);
+  if (!photos) return c.json({ ok: false, message: '图片格式无效或过大，请重新选择' }, 400);
   const message = String(body.message || '').trim() || (body.image ? '请识别这张图片' : '');
   if (!message) {
     return c.json({ ok: false, message: '请输入内容' }, 400);
@@ -353,7 +354,7 @@ app.post('/api/chat', async (c) => {
   try {
     const result = await runAgentTurn({
       env: c.env,
-      image: body.image,
+      image: photos[0], extraImages: photos.slice(1),
       userMessage: message,
       clientTime,
       requestId: body.requestId,
@@ -400,7 +401,8 @@ app.post('/api/chat/stream', async (c) => {
     clientTime?: Partial<ClientTimeInfo>;
   };
 
-  if (body.image !== undefined && !validImage(body.image)) return c.json({ ok: false, message: '图片格式无效或过大，请重新选择' }, 400);
+  const photos = parsePhotos(body.image);
+  if (!photos) return c.json({ ok: false, message: '图片格式无效或过大，请重新选择' }, 400);
   const message = String(body.message || '').trim() || (body.image ? '请识别这张图片' : '');
   if (!message) {
     return c.json({ ok: false, message: '请输入内容' }, 400);
@@ -431,7 +433,7 @@ app.post('/api/chat/stream', async (c) => {
         try {
           const result = await runAgentTurn({
             env: c.env,
-            image: body.image,
+            image: photos[0], extraImages: photos.slice(1),
             userMessage: message,
             clientTime,
             requestId: body.requestId,
@@ -602,7 +604,8 @@ app.get('/api/chat/preview/:id', async c => {
   if (!Number.isSafeInteger(id) || id < 1) return c.notFound();
   const row = await c.env.DB.prepare('SELECT preview, expires_at FROM chat_previews WHERE message_id=? AND expires_at>?')
     .bind(id, Date.now()).first<{preview:string; expires_at:number}>();
-  return c.json({ ok:true, preview: row?.preview || null, ttl: row ? row.expires_at - Date.now() : 0 });
+  const previews: string[] = !row ? [] : row.preview.startsWith('[') ? JSON.parse(row.preview) : [row.preview];
+  return c.json({ ok:true, preview: previews[0] || null, previews, ttl: row ? row.expires_at - Date.now() : 0 });
 });
 
 app.get('/api/chat/history', async (c) => {
@@ -629,12 +632,14 @@ app.get('/api/chat/history', async (c) => {
   const hasMore = rows.length > limit;
   const sliced = (hasMore ? rows.slice(0, limit) : rows).reverse();
 
-  const messages = sliced.map((m) => ({
+  const messages = sliced.map((m, index) => ({
     id: m.id,
     sessionDate: m.session_date,
     isWeekly: m.request_id?.startsWith('weekly-review:') || undefined,
     role: m.role,
-    content: m.content,
+    content: m.role === 'assistant' && sliced[index - 1]?.content.startsWith('🖼️ ') &&
+      m.cards_json === '[]' && toolJson(m.content)
+      ? '这次只生成了操作描述，未收到工具回执。请核对记录后再操作。' : m.content,
     cards: (() => {
       try {
         return JSON.parse(m.cards_json || '[]');

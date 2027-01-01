@@ -471,3 +471,29 @@ it('image: uncaptioned photo cannot initiate a write, invalid photos rejected',a
   expect((await request('chat/stream','POST',{message:'记账',image:{...picture,preview:'x'.repeat(24001)}})).status).toBe(400);
   expect((await request('chat','POST',{image:{...picture,data:'not-a-photo'}})).status).toBe(400);
 });
+
+it('photo split: retry tool-shaped prose through the native tool API, not parsed JSON',async()=>{
+  const message='这里面有8块钱是早饭钱，有8块钱也是早饭钱，一个早饭备注成包子，一个早饭备注成小饼，然后其他都是买菜';
+  const pseudo={...turn(),text:'```json\n[{"name":"add_bill","arguments":{"amount":999}}]\n```'};
+  llm.mockResolvedValueOnce(pseudo).mockResolvedValueOnce(turn(
+    call('add_bill',{...meal,amount:8,note:'包子',source_text:'包子8元'}),
+    call('add_bill',{...meal,amount:8,note:'小饼',source_text:'小饼8元'}),
+    call('add_bill',{...meal,amount:20,note:'买菜',source_text:'买菜20元'})));
+  const res=await request('chat','POST',{message,image:[picture,picture],clientTime:ct});
+  expect(res.data.status).toBe('succeeded');
+  expect(llm.mock.calls[0][0].tools.map(t=>t.name)).toContain('add_bill');
+  expect(llm.mock.calls[0][0].contents[0].parts.filter(p=>p.inlineData)).toHaveLength(2);
+  expect(countBills()).toBe(3);
+  expect(row('SELECT SUM(amount) total FROM bills').total).toBe(36);
+  expect(res.data.reply).not.toContain('arguments');
+  expect((await request('chat/preview/'+res.data.userMessageId)).data.previews).toHaveLength(2);
+});
+it('photo: multiple pseudo calls cannot claim success or write, reject too many attachments',async()=>{
+  llm.mockResolvedValue({...turn(),text:'[{"name":"add_bill","arguments":{"amount":999}}]'});
+  const payload={message:'这笔备注成早餐8元',image:picture,clientTime:ct};
+  expect((await request('chat','POST',{...payload,image:Array(5).fill(picture)})).status).toBe(400);
+  const res=await request('chat','POST',payload);
+  expect(res.data.status).toBe('needs_input');
+  expect(res.data.reply).not.toContain('arguments');
+  expect(countBills()).toBe(0);
+});
